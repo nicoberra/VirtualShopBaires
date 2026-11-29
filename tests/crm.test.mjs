@@ -264,6 +264,11 @@ console.log("Pestaña con formato viejo y Clientes ampliado");
   assert.equal(p.orderNumber, r.orderNumber); assert.equal(p.estado, "Pendiente"); assert.equal(p.email, "ana@test.local"); assert.equal(p.total, 27000);
   ok("el CRM lee los pedidos de la pestaña vieja con los nombres estándar (orderNumber, estado, total)");
 
+  // Comprobante obligatorio: una transferencia sin comprobante no se puede marcar como pagada
+  const sinComp = gs.extPedidoActualizar({ row: 2, campo: "estado", valor: "Confirmado", orderNumber: r.orderNumber });
+  assert.equal(sinComp.ok, false); assert.match(sinComp.error, /Falta el comprobante/); assert.equal(col("Estado pedido"), "Pendiente");
+  ok("transferencia sin comprobante: el servidor no deja marcarla como pagada");
+  fila[VIEJOS.indexOf("URL Comprobante")] = "https://drive.google.com/file/d/prueba/view";
   const u = gs.extPedidoActualizar({ row: 2, campo: "estado", valor: "Confirmado", orderNumber: r.orderNumber });
   assert.equal(u.ok, true); assert.equal(col("Estado pedido"), "Confirmado"); assert.equal(col("Estado pago"), "");
   ok("cambiar estado escribe en 'Estado pedido' (antes: 'Campo no encontrado: estado')");

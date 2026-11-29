@@ -144,7 +144,7 @@ function manejar(e) {
       'ext_categorias_list':1,'ext_categoria_foto':1,'fotos_papelera':1,
       'ext_pedidos_list':1,'ext_pedidos_listar':1,'ext_pedido_update':1,
       'push_suscribir':1,'push_desuscribir':1,'push_probar':1,
-      'leads_list':1, 'mp_conciliar':1,
+      'leads_list':1, 'mp_conciliar':1, 'ext_pedido_comprobante':1,
       // Viejas, sin uso en la web (la tienda usa registerUser / loginUser): públicas dejaban tomar la ficha de otro
       'registrar':1, 'login':1, 'comprobante_subir':1
     };
@@ -191,9 +191,10 @@ function manejar(e) {
     else if (accion === 'ext_pedidos_list')     out = { ok:true, rows: extPedidosListar(p) };
     else if (accion === 'ext_pedidos_listar')   out = extPedidosListar(p);
     else if (accion === 'ext_pedido_update')    out = extPedidoActualizar(p);
+    else if (accion === 'ext_pedido_comprobante') out = extPedidoComprobante(p);
     else if (accion === 'leads_list')           out = leadsListar();
     else if (accion === 'createOrder')          out = crearPedido(p);
-    else if (accion === 'version')              out = { ok:true, version: 'v29-pagos-mp-al-abrir' };
+    else if (accion === 'version')              out = { ok:true, version: 'v30-comprobante-obligatorio' };
     else if (accion === 'aviso_stock')          out = avisoStockGuardar(p);
     else if (accion === 'loginPanel')           out = loginPanel(p);
     else if (accion === 'verifyPanel')          out = verifyPanel(p);
@@ -3144,6 +3145,83 @@ function tiendaPedido(p) {
     estadoPago: o.estadoPago, estadoPedido: o.estadoPedido, productos: [], urlComprobante: '', numeroSeguimiento: '' } };
 }
 
+// ¿La fila del pedido ya tiene comprobante? («Comprobante: <link>» al principio de Observaciones, o una columna de comprobante con link)
+function _filaTieneComprobante(headers, fila, mapa) {
+  var obs = mapa.observaciones !== undefined ? String(fila[mapa.observaciones] || '').trim() : '';
+  if (/^Comprobante:\s*https:\/\//.test(obs)) return true;
+  for (var i = 0; i < headers.length; i++)
+    if (_normH(headers[i]).indexOf('comprobante') >= 0 && /^https:\/\//.test(String(fila[i] || '').trim())) return true;
+  return false;
+}
+
+// Desde el CRM: adjuntar el comprobante que el cliente mandó por WhatsApp.
+// Queda en la misma carpeta privada y con el mismo formato que cuando lo sube el cliente.
+function extPedidoComprobante(p) {
+  var row = parseInt(p.row, 10);
+  if (!row || row < 2 || !p.fileBase64) return { ok:false, error:'Faltan datos' };
+  var datos = String(p.fileBase64).replace(/^data:[^;]+;base64,/, '');
+  if (datos.length > 7000000) return { ok:false, error:'El archivo es muy grande (máx. 5 MB).' };
+  var mime = String(p.fileMimeType || 'image/jpeg');
+  if (!/^(image\/(jpeg|png|webp|heic)|application\/pdf)$/.test(mime)) return { ok:false, error:'Subí una imagen o un PDF.' };
+  var sh = ss().getSheetByName('Pedidos externos') || ss().getSheetByName('Pedidos Externos');
+  if (!sh) return { ok:false, error:'Hoja no encontrada' };
+  var headers = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0], mapa = _mapaPedidos(headers);
+  if (mapa.observaciones === undefined || mapa.orderNumber === undefined) return { ok:false, error:'La hoja de pedidos no tiene la columna Observaciones' };
+  var numero = String(sh.getRange(row, mapa.orderNumber + 1).getValue() || '');
+  if (!numero || numero !== String(p.orderNumber || ''))
+    return { ok:false, error:'El pedido cambió de lugar en la planilla. Tocá actualizar y volvé a intentar.' };
+  var carpetas = DriveApp.getFoldersByName('VSB-Comprobantes');
+  var carpeta = carpetas.hasNext() ? carpetas.next() : DriveApp.createFolder('VSB-Comprobantes');
+  var url = carpeta.createFile(Utilities.newBlob(Utilities.base64Decode(datos), mime, numero.replace(/[^\w\-]/g, '') + '-comprobante-crm')).getUrl();
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(10000)) return { ok:false, error:'El sistema está ocupado. Probá de nuevo en unos segundos.' };
+  try {
+    var obs = String(sh.getRange(row, mapa.observaciones + 1).getValue() || '').replace(/^Comprobante:\s*\S+\s*\|?\s*/, '');
+    sh.getRange(row, mapa.observaciones + 1).setValue(('Comprobante: ' + url + (obs ? ' | ' + obs : '')).slice(0, 5000));
+  } finally { lock.releaseLock(); }
+  return { ok:true, url: url };
+}
+
+// ─── COPIA DE SEGURIDAD DIARIA ───────────────────────────────
+// La corre sola el activador «backupDiario» (una vez por día). Guarda pedidos, clientes, suscriptores y avisos
+// en una planilla nueva dentro de la carpeta privada «VSB-Copias de seguridad» del Drive.
+// Conserva las últimas 30: las más viejas van a la papelera del Drive (se pueden recuperar 30 días más).
+function backupDiario() {
+  var HOJAS = ['Pedidos externos', 'Pedidos', 'Clientes', 'Suscriptores', 'Avisos'];
+  var libro = ss();
+  var nombre = 'VSB copia ' + Utilities.formatDate(new Date(), 'GMT-3', 'yyyy-MM-dd');
+  var carpetas = DriveApp.getFoldersByName('VSB-Copias de seguridad');
+  var carpeta = carpetas.hasNext() ? carpetas.next() : DriveApp.createFolder('VSB-Copias de seguridad');
+  if (carpeta.getFilesByName(nombre).hasNext()) return 'Ya estaba hecha la copia de hoy';
+  var copia = SpreadsheetApp.create(nombre), filas = 0, primera = true;
+  HOJAS.forEach(function(h) {
+    var sh = null;
+    try { sh = libro.getSheetByName(h); } catch (e) {}
+    if (!sh) return;
+    var datos = sh.getDataRange().getValues();
+    if (!datos.length || !datos[0].length) return;
+    var ancho = datos.reduce(function(m, r) { return Math.max(m, r.length); }, 1);
+    datos = datos.map(function(r) {
+      r = r.slice();
+      while (r.length < ancho) r.push('');
+      return r.map(function(v) {
+        if (v instanceof Date) return Utilities.formatDate(v, 'GMT-3', 'yyyy-MM-dd HH:mm');
+        // Un texto que empieza con = + - @ se guarda como texto, nunca como fórmula
+        return (typeof v === 'string' && /^[=+\-@]/.test(v)) ? "'" + v : v;
+      });
+    });
+    var dest = primera ? copia.getSheets()[0].setName(h) : copia.insertSheet(h);
+    primera = false;
+    dest.getRange(1, 1, datos.length, ancho).setValues(datos);
+    filas += datos.length - 1;
+  });
+  DriveApp.getFileById(copia.getId()).moveTo(carpeta);
+  var copias = [], it = carpeta.getFiles();
+  while (it.hasNext()) { var a = it.next(); if (/^VSB copia \d{4}-\d{2}-\d{2}$/.test(a.getName())) copias.push(a); }
+  copias.sort(function(x, y) { return x.getName() < y.getName() ? 1 : -1; }).slice(30).forEach(function(a) { a.setTrashed(true); });
+  return 'Copia guardada: ' + nombre + ' (' + filas + ' filas)';
+}
+
 // Comprobante de transferencia: se guarda PRIVADO en Drive (carpeta "VSB-Comprobantes")
 // y el link queda en las observaciones del pedido para verlo desde el CRM.
 function tiendaComprobante(p) {
@@ -3260,6 +3338,13 @@ function extPedidoActualizar(p) {
   if (p.orderNumber && mapa.orderNumber !== undefined &&
       String(sh.getRange(row, mapa.orderNumber + 1).getValue()) !== String(p.orderNumber))
     return { ok:false, error:'El pedido cambió de lugar en la planilla. Tocá actualizar y volvé a intentar.' };
+
+  // Transferencia: no se puede marcar pagada sin comprobante cargado (lo sube el cliente o se adjunta desde el CRM)
+  if (canon === 'estado' && String(valor).trim() === 'Confirmado' && mapa.metodoPago !== undefined) {
+    var filaV = sh.getRange(row, 1, 1, sh.getLastColumn()).getValues()[0];
+    if (/transfer/i.test(String(filaV[mapa.metodoPago] || '')) && !_filaTieneComprobante(headers, filaV, mapa))
+      return { ok:false, error:'Falta el comprobante de la transferencia. Adjuntalo y después marcá el pago.' };
+  }
 
   // Lock: si el dueño y la oficina cambian el mismo pedido a la vez, no se pisan
   var lock = LockService.getScriptLock();

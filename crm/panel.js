@@ -339,8 +339,10 @@ const _COBRADO = ['Confirmado', 'En camino', 'Entregado'];
 // Botones grandes para el día a día: pagado / entregado / eliminar
 function _botonesPedidoHTML(p) {
   const est = p.estado || 'Pendiente', k = hx(_claveDe(p));
-  return `<div class="ped-rapidos">
-    ${_COBRADO.includes(est) ? '' : `<button type="button" class="btn-primary btn-sm" onclick="event.stopPropagation();marcarEstado('${k}','Confirmado')"><i class="fa-solid fa-circle-check"></i> Marcar pagado</button>`}
+  return `${typeof avisoComprobanteHTML === 'function' && !_COBRADO.includes(est) && est !== 'Cancelado' ? avisoComprobanteHTML(p) : ''}<div class="ped-rapidos">
+    ${_COBRADO.includes(est) || est === 'Cancelado' ? '' : (typeof faltaComprobante === 'function' && faltaComprobante(p))
+        ? `<button type="button" class="btn-primary btn-sm" disabled title="Falta el comprobante"><i class="fa-solid fa-circle-check"></i> Marcar pagado</button>`
+        : `<button type="button" class="btn-primary btn-sm" onclick="event.stopPropagation();marcarEstado('${k}','Confirmado')"><i class="fa-solid fa-circle-check"></i> Marcar pagado</button>`}
     ${est === 'Entregado' || est === 'Cancelado' ? '' : `<button type="button" class="btn-secondary btn-sm" onclick="event.stopPropagation();marcarEstado('${k}','Entregado')"><i class="fa-solid fa-box-open"></i> Marcar entregado</button>`}
     <button type="button" class="btn-danger btn-sm" onclick="event.stopPropagation();eliminarPedido('${k}')"><i class="fa-solid fa-trash"></i> Eliminar</button>
   </div>`;
@@ -1249,7 +1251,8 @@ async function _guardarEstado(clave, estado) {
   const m = String(clave).match(/^(mp|row):(.*)$/);
   const tipo = m ? m[1] : 'row', ref = m ? m[2] : String(clave);
   const p = _pedidos.find(x => tipo === 'mp' ? String(x._mpId) === ref : String(x._row) === ref);
-  const anterior = p ? (p.estado || 'Pendiente') : null;
+  // Transferencia sin comprobante: no se puede marcar pagada
+  if (estado === 'Confirmado' && p && typeof faltaComprobante === 'function' && faltaComprobante(p)) { toast('Falta el comprobante de la transferencia. Adjuntalo primero.', 'err'); return false; }
   try {
     if (tipo === 'mp') {
       const r = await crmOk({ action: 'update', tab: 'Pedidos', id: ref, estado });

@@ -154,3 +154,65 @@ function fechaHoraPedido(s) {
   const hora = /\d{1,2}:\d{2}/.test(t) ? ' · ' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0') + ' hs' : '';
   return d.toLocaleDateString('es-AR') + hora;
 }
+
+// ─── Comprobante obligatorio en las transferencias ────────────
+function esTransferencia(p) { return p && p.fuente !== 'mp' && /transfer/i.test(String(p.metodoPago || p.metodo || '')); }
+function faltaComprobante(p) { return esTransferencia(p) && typeof _comprobante === 'function' && !_comprobante(p); }
+// Aviso + botón para adjuntar el comprobante que el cliente mandó por WhatsApp
+function avisoComprobanteHTML(p) {
+  if (!faltaComprobante(p)) return '';
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  return `<div class="ped-falta-comp" onclick="event.stopPropagation()">
+    <span><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> Falta el comprobante de la transferencia. Sin comprobante no se puede marcar como pagado.</span>
+    <button type="button" class="btn-secondary btn-sm" data-adjuntar-row="${Number(p._row) || 0}" data-adjuntar-num="${esc(p.orderNumber || '')}"><i class="fa-solid fa-paperclip" aria-hidden="true"></i> Adjuntar comprobante</button>
+  </div>`;
+}
+// Las fotos se achican a 1600 px antes de subir (suben rápido aunque el celular saque fotos enormes)
+function _archivoParaSubir(file) {
+  return new Promise((resolve, reject) => {
+    const leer = (blob, mime) => { const r = new FileReader(); r.onload = () => resolve({ base64: r.result, mime }); r.onerror = () => reject(new Error('No se pudo leer el archivo')); r.readAsDataURL(blob); };
+    if (!/^image\/(jpeg|png|webp)$/.test(file.type)) return leer(file, file.type || 'application/pdf');
+    const img = new Image(), url = URL.createObjectURL(file);
+    img.onload = () => {
+      const k = Math.min(1, 1600 / Math.max(img.naturalWidth, img.naturalHeight));
+      const c = document.createElement('canvas'); c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(url);
+      c.toBlob(b => b ? leer(b, 'image/jpeg') : leer(file, file.type), 'image/jpeg', 0.85);
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); leer(file, file.type); };
+    img.src = url;
+  });
+}
+function adjuntarComprobante(row, numero) {
+  const inp = document.createElement('input');
+  inp.type = 'file'; inp.accept = 'image/*,application/pdf';
+  inp.onchange = async () => {
+    const file = inp.files && inp.files[0];
+    if (!file) return;
+    if (!/^(image\/(jpeg|png|webp|heic)|application\/pdf)$/.test(file.type)) { toast('Elegí una foto o un PDF', 'err'); return; }
+    toast('Subiendo comprobante…');
+    try {
+      const a = await _archivoParaSubir(file);
+      if (a.base64.length > 6500000) { toast('El archivo es muy grande (máx. 4 MB)', 'err'); return; }
+      const r = await crmEnviar({ action: 'ext_pedido_comprobante', row: String(row), orderNumber: numero, fileBase64: a.base64, fileMimeType: a.mime });
+      if (!r || r.ok === false) throw new Error((r && r.error) || 'No se pudo subir');
+      const p = _pedidos.find(x => x.fuente !== 'mp' && String(x._row) === String(row) && String(x.orderNumber || '') === String(numero));
+      if (p) {
+        const obs = String(p.observaciones || '').trim();
+        p.observaciones = 'Comprobante: ' + r.url + (obs ? ' | ' + obs : '');
+        if (typeof lsGuardar === 'function') lsGuardar('pedidos', _pedidos);
+      }
+      toast('Comprobante adjuntado ✓ Ya podés marcarlo como pagado');
+      if (typeof filtrarPedidos === 'function') filtrarPedidos();
+      if (typeof currentSec !== 'undefined' && currentSec === 'panel' && typeof loadPanel === 'function') loadPanel();
+    } catch (e) { toast('Error al subir el comprobante: ' + e.message, 'err'); }
+  };
+  inp.click();
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest && e.target.closest('[data-adjuntar-row]');
+  if (!b) return;
+  e.preventDefault(); e.stopPropagation();
+  adjuntarComprobante(b.dataset.adjuntarRow, b.dataset.adjuntarNum);
+}, true);

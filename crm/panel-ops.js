@@ -744,6 +744,7 @@ function renderPedidos(list) {
       ${_comprobante(p) ? `<div><a href="${/^https?:\/\//i.test(_comprobante(p)) ? hx(_comprobante(p)) : '#'}" target="_blank" rel="noopener" class="btn-secondary btn-sm" style="text-decoration:none"><i class="fa-solid fa-receipt"></i> Ver comprobante de pago</a></div>` : ''}
       ${_notasSinComprobante(p) ? `<div><span class="ped-label">Notas:</span> ${hx(_notasSinComprobante(p))}</div>` : ''}
       ${(p.subtotal && Number(p.descuento) > 0) ? `<div><span class="ped-label">Subtotal:</span> $${Number(p.subtotal).toLocaleString('es-AR')} · <span class="ped-label">Descuento:</span> -$${Number(p.descuento).toLocaleString('es-AR')}</div>` : ''}
+      ${typeof avisoComprobanteHTML === 'function' && (p.estado || 'Pendiente') === 'Pendiente' ? `<div style="flex-basis:100%">${avisoComprobanteHTML(p)}</div>` : ''}
       <div style="margin-top:4px;flex-basis:100%">
         <span class="ped-label">Estado:</span>
         <select class="sel sel-sm" onchange="cambiarEstadoPedido(this,'${hx(p.fuente === 'mp' ? 'mp:' + p._mpId : 'row:' + (p._row || 0))}')">
@@ -775,6 +776,8 @@ async function cambiarEstadoPedido(sel, clave) {
   const tipo = m ? m[1] : 'row', ref = m ? m[2] : String(clave);
   const p = _pedidos.find(x => tipo === 'mp' ? String(x._mpId) === ref : String(x._row) === ref);
   const anterior = p ? (p.estado || 'Pendiente') : null;
+  // Transferencia sin comprobante: no se puede marcar pagada
+  if (estado === 'Confirmado' && p && typeof faltaComprobante === 'function' && faltaComprobante(p)) { toast('Falta el comprobante de la transferencia. Adjuntalo primero.', 'err'); if (anterior) sel.value = anterior; return; }
   try {
     if (tipo === 'mp') {
       const r = await crmOk({ action: 'update', tab: 'Pedidos', id: ref, estado });

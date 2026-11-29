@@ -4,11 +4,11 @@
   "trailingSlash": true,
   "redirects": [
     {
-      "source": "/:ruta*",
+      "source": "/(.*)",
       "has": [
         {
           "type": "host",
-          "value": "inflables.virtualshopbaires.com.ar"
+          "value": "inflables\\.virtualshopbaires\\.com\\.ar"
         }
       ],
       "destination": "https://virtualshopbaires.com.ar/inflables-verano.html",

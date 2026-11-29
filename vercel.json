@@ -4,6 +4,17 @@
   "trailingSlash": true,
   "redirects": [
     {
+      "source": "/:ruta*",
+      "has": [
+        {
+          "type": "host",
+          "value": "inflables.virtualshopbaires.com.ar"
+        }
+      ],
+      "destination": "https://virtualshopbaires.com.ar/inflables-verano.html",
+      "statusCode": 302
+    },
+    {
       "source": "/checkout",
       "destination": "/checkout.html",
       "statusCode": 301

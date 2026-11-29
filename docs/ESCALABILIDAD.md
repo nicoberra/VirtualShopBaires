@@ -225,6 +225,46 @@ Costos en ARS: multiplicar por la cotización del día (no se asume un tipo de c
 documento). Nada de microservicios ni servidores propios: todo es serverless y gratuito hasta
 la etapa 1 inclusive.
 
+### Etapa 1 sobre Vercel (rediseño del 2026-11-28; reemplaza la fila «Worker como puerta única»)
+
+Desde el 28/11/2026 la web corre en Vercel (proyecto `virtual-shop-baires`), así que la puerta única son
+**funciones de Vercel en `/api/`**, no el Worker de Cloudflare (`worker/` queda sin uso).
+
+**Por qué hace falta (medido en el código, no supuesto):**
+- Cada pedido pasa hoy por Apps Script, que guarda los datos en Supabase imitando una planilla (`crm_filas`):
+  para agregar o buscar un pedido lee **la pestaña entera**. Con 30.000 pedidos por mes son 30 lecturas por pedido.
+- Cuenta de Gmail común: **100 emails por día** (`MailApp`) y **20.000 llamadas por día** (`UrlFetchApp`).
+  Un pedido pago gasta hoy entre 12 y 20 llamadas, más las del CRM abierto: el tope aparece cerca de los
+  700–1.000 pedidos por día, y el de emails mucho antes (cada pedido manda al menos uno).
+- 30 ejecuciones simultáneas: alcanza para 1.000 por día; no es el primer límite.
+
+**Diseño:**
+1. `POST /api/pedidos/` (transferencia / efectivo) y `POST /api/mp/preferencia/`: validan el carrito con
+   `api/_lib/precios.mjs`, piden idempotencia por carrito y escriben **una sola fila** en `crm_filas` con el
+   mismo formato de siempre. El CRM no cambia.
+2. `POST /api/mp/webhook/`: recibe el aviso de Mercado Pago, valida la firma `x-signature` (Apps Script no
+   podía), reconsulta el pago y confirma el pedido con una búsqueda filtrada (no lee toda la lista).
+3. Avisos (Telegram, push al CRM, email): fuera del camino de la compra. Si fallan, el pedido igual queda guardado.
+4. El checkout llama primero a `/api/…` y, si no responde, cae a Apps Script como hoy (se prende y apaga con
+   una sola línea). Recién se saca el respaldo cuando la puerta nueva lleve una semana sin errores.
+5. Límite de intentos por IP con el firewall de Vercel (plan Pro), en lugar del antiabuso en memoria.
+
+**Hecho (rama `etapa1-api`, sin publicar en producción):** `api/_lib/precios.mjs`, `api/cotizar`, `api/salud`
+y `tests/api-precios.test.mjs` (13 carritos: mismo resultado que `Codigo.gs`). Probado en una dirección de
+prueba de Vercel con un producto real: precio manipulado ignorado, 1,4 s en frío y 0,35 s en caliente.
+
+**Falta para prenderla:**
+- Claves en Vercel (las carga el dueño, no van en el repo): `MP_ACCESS_TOKEN` y `SUPABASE_SERVICE_ROLE_KEY`.
+  `/api/salud/` dice cuáles faltan sin mostrar valores.
+- Que `/api/*` llegue a Vercel: hoy en el dominio real lo intercepta la ruta del Worker viejo de Cloudflare
+  (`virtualshopbaires.com.ar/api/*`). Se resuelve con el cambio de servidores en NIC o quitando esa ruta.
+- Emails: `MailApp` no pasa de 100 por día. Elegir un servicio de envío (decisión y costo del dueño).
+- Escribir pedidos, preferencia y webhook, con pruebas, y una prueba de carga contra una tabla de ensayo.
+- No prender nada del checkout durante una promoción (Black Friday hasta el 30/11).
+
+**Lo que la etapa 1 NO resuelve:** el CRM sigue leyendo listas enteras. Con miles de pedidos hay que pasar a
+tablas reales con índice y listas paginadas (etapa 2).
+
 ### Indicadores a mirar (una vez por semana)
 - Filas en `Pedidos externos` + `Pedidos` por día (umbral etapa 1: 200/día).
 - Pedidos con `⚠ PRECIOS SIN VERIFICAR` (debe ser 0; si aparece, un producto fue renombrado o borrado).

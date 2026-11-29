@@ -1,5 +1,5 @@
 /* Service Worker — VSB CRM / Operaciones */
-const CACHE_NAME = 'vsb-crm-v29';
+const CACHE_NAME = 'vsb-crm-v30';
 
 const PRECACHE_URLS = [
   '/crm/panel.css',

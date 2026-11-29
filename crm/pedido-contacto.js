@@ -115,6 +115,13 @@ function _itemsPedido(p) {
     return { cant: +m[1], nombre: nombre.trim(), variante: resto.join(' · ').trim() };
   }).filter(Boolean);
 }
+// Resumen en una línea para listas: los pedidos viejos guardaban los productos en JSON y se veía el código crudo
+function textoProductos(p) {
+  const t = String((p && (p.productos || p.producto || p.detalle)) || '').trim();
+  if (!t.startsWith('[')) return t;
+  const items = _itemsPedido({ productos: t });
+  return items.length ? items.map(i => i.cant + '× ' + i.nombre + (i.variante ? ' · ' + i.variante : '')).join(', ') : t;
+}
 function _fotoItem(it) {
   const lista = typeof _productos !== 'undefined' && Array.isArray(_productos) ? _productos : [];
   const n = it.nombre.toLowerCase();

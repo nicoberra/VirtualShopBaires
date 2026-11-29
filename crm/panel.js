@@ -369,7 +369,7 @@ function _detalleClienteHTML(c) {
     ${c.telefono ? `<div><span class="ped-label">Teléfono:</span> ${hx(c.telefono)}${tel ? ` · <a href="https://wa.me/${tel.length <= 10 ? '549' + tel : tel}" target="_blank" rel="noopener">WhatsApp</a>` : ''}</div>` : ''}
     ${c.direccion || c.ciudad ? `<div><span class="ped-label">Dirección:</span> ${hx([c.direccion, c.ciudad].filter(Boolean).join(' · '))}</div>` : ''}
     <div><span class="ped-label">Compras:</span> ${ped.length}${gastado ? ` · ${fmtMoney(gastado)} pagado` : ''}</div>
-    ${ped.slice(0, 3).map(p => `<div class="panel-rec-sub">${fmtFecha(p.timestamp || p.fecha || '')} · ${hx(p.productos || p.detalle || '')} · ${badgeEstado(p.estado || 'Pendiente')}</div>`).join('')}
+    ${ped.slice(0, 3).map(p => `<div class="panel-rec-sub">${fmtFecha(p.timestamp || p.fecha || '')} · ${hx(textoProductos(p))} · ${badgeEstado(p.estado || 'Pendiente')}</div>`).join('')}
     <div class="ped-rapidos"><button type="button" class="btn-secondary btn-sm" data-historial><i class="fa-solid fa-clock-rotate-left"></i> Ver todo el historial</button></div>
   </div>`;
 }
@@ -869,7 +869,7 @@ function verHistorialCliente(cli) {
           <span class="hist-fecha">${fecha}</span>
           <span class="badge ${estadoCls}">${hx(p.estado||'—')}</span>
         </div>
-        <div class="hist-productos">${hx(p.productos||p.detalle||'—')}</div>
+        <div class="hist-productos">${hx(textoProductos(p)||'—')}</div>
         <div class="hist-meta">
           <span><i class="fa-solid fa-${esEnvio?'truck':'store-alt'}" style="margin-right:4px;color:var(--text2)"></i>${esEnvio?'Envío a domicilio':'Retiro en local'}</span>
           <span><i class="fa-solid fa-credit-card" style="margin-right:4px;color:var(--text2)"></i>${hx(p.metodoPago||'—')}</span>

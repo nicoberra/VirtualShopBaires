@@ -267,7 +267,7 @@ async function loadPanel() {
         const cls    = est === 'Entregado' ? 'badge-entre' : est === 'En camino' ? 'badge-camino' : 'badge-pend';
         const item   = document.createElement('div');
         item.className = 'panel-rec-item panel-rec-clickable';
-        item.innerHTML = `<div class="panel-rec-left"><div class="panel-rec-name">${hx(nombre)}</div><div class="panel-rec-sub">${hx(p.productos||p.producto||p.detalle||'')}</div></div><span class="badge ${cls}">${hx(est)}</span>`;
+        item.innerHTML = `<div class="panel-rec-left"><div class="panel-rec-name">${hx(nombre)}</div><div class="panel-rec-sub">${hx(textoProductos(p))}</div></div><span class="badge ${cls}">${hx(est)}</span>`;
         item.addEventListener('click', () => goTo('pedidos'));
         pedWrap.appendChild(item);
       });
@@ -451,7 +451,7 @@ function verHistorialCliente(cli) {
           <span class="hist-fecha">${fecha}</span>
           <span class="badge ${estadoCls}">${hx(p.estado||'—')}</span>
         </div>
-        <div class="hist-productos">${hx(p.productos||'—')}</div>
+        <div class="hist-productos">${hx(textoProductos(p)||'—')}</div>
         <div class="hist-meta">
           <span><i class="fa-solid fa-${esEnvio?'truck':'store-alt'}" style="margin-right:4px;color:var(--text2)"></i>${esEnvio?'Envío a domicilio':'Retiro en local'}</span>
           <span><i class="fa-solid fa-credit-card" style="margin-right:4px;color:var(--text2)"></i>${hx(p.metodoPago||'—')}</span>

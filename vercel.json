@@ -1,0 +1,127 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "trailingSlash": true,
+  "redirects": [
+    {
+      "source": "/checkout",
+      "destination": "/checkout.html",
+      "statusCode": 301
+    },
+    {
+      "source": "/checkout/",
+      "destination": "/checkout.html",
+      "statusCode": 301
+    },
+    {
+      "source": "/contacto",
+      "destination": "/contacto.html",
+      "statusCode": 301
+    },
+    {
+      "source": "/contacto/",
+      "destination": "/contacto.html",
+      "statusCode": 301
+    },
+    {
+      "source": "/faq",
+      "destination": "/faq.html",
+      "statusCode": 301
+    },
+    {
+      "source": "/faq/",
+      "destination": "/faq.html",
+      "statusCode": 301
+    },
+    {
+      "source": "/favoritos",
+      "destination": "/favoritos.html",
+      "statusCode": 301
+    },
+    {
+      "source": "/favoritos/",
+      "destination": "/favoritos.html",
+      "statusCode": 301
+    },
+    {
+      "source": "/gracias",
+      "destination": "/gracias.html",
+      "statusCode": 301
+    },
+    {
+      "source": "/gracias/",
+      "destination": "/gracias.html",
+      "statusCode": 301
+    },
+    {
+      "source": "/inflables-verano",
+      "destination": "/inflables-verano.html",
+      "statusCode": 301
+    },
+    {
+      "source": "/inflables-verano/",
+      "destination": "/inflables-verano.html",
+      "statusCode": 301
+    },
+    {
+      "source": "/mi-cuenta",
+      "destination": "/mi-cuenta.html",
+      "statusCode": 301
+    },
+    {
+      "source": "/mi-cuenta/",
+      "destination": "/mi-cuenta.html",
+      "statusCode": 301
+    },
+    {
+      "source": "/mis-compras",
+      "destination": "/mis-compras.html",
+      "statusCode": 301
+    },
+    {
+      "source": "/mis-compras/",
+      "destination": "/mis-compras.html",
+      "statusCode": 301
+    },
+    {
+      "source": "/nosotros",
+      "destination": "/nosotros.html",
+      "statusCode": 301
+    },
+    {
+      "source": "/nosotros/",
+      "destination": "/nosotros.html",
+      "statusCode": 301
+    },
+    {
+      "source": "/ofertas",
+      "destination": "/ofertas.html",
+      "statusCode": 301
+    },
+    {
+      "source": "/ofertas/",
+      "destination": "/ofertas.html",
+      "statusCode": 301
+    },
+    {
+      "source": "/order-status",
+      "destination": "/order-status.html",
+      "statusCode": 301
+    },
+    {
+      "source": "/order-status/",
+      "destination": "/order-status.html",
+      "statusCode": 301
+    },
+    {
+      "source": "/productos",
+      "destination": "/productos.html",
+      "statusCode": 301
+    },
+    {
+      "source": "/productos/",
+      "destination": "/productos.html",
+      "statusCode": 301
+    }
+  ]
+}

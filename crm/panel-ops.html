@@ -14,7 +14,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800&display=swap">
-  <link rel="stylesheet" href="panel.css?v=62">
+  <link rel="stylesheet" href="panel.css?v=63">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
 </head>
 <body>
@@ -71,6 +71,13 @@
     <!-- PANEL -->
     <section id="sec-panel" class="sec">
       <h1 class="sec-title">Panel</h1>
+      <div class="panel-ops-buscar">
+        <div class="panel-ops-buscar-caja">
+          <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+          <input type="search" id="panel-ops-buscar" placeholder="Buscar producto por nombre, color o SKU…" aria-label="Buscar producto" autocomplete="off" oninput="panelBuscarProductos()">
+        </div>
+        <div id="panel-ops-buscar-res" class="card panel-ops-buscar-res" aria-live="polite" hidden></div>
+      </div>
       <div id="panel-ops-cards" class="stats-grid"></div>
       <div class="card panel-ops-compras" style="margin-top:16px">
         <div class="card-title"><i class="fa-solid fa-bag-shopping" style="color:var(--red)"></i> Compras recientes</div>
@@ -454,7 +461,7 @@
 
 <script src="estados.js?v=1"></script>
 <script src="pedido-contacto.js?v=6"></script>
-<script src="panel-ops.js?v=40"></script>
+<script src="panel-ops.js?v=41"></script>
 <script src="version-crm.js?v=4"></script>
 <script src="orden-fotos.js?v=1"></script>
 <script src="productos-crm.js?v=44"></script>

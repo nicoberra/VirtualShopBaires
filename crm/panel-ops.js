@@ -232,6 +232,45 @@ function loadSection(sec) {
   if (loaders[sec]) loaders[sec]();
 }
 
+// Buscador de productos del Panel (Operaciones): busca en la lista ya cargada y muestra precio y stock.
+// Al tocar un resultado se abre en la sección Productos con ese nombre buscado.
+function panelBuscarProductos() {
+  const campo = $('panel-ops-buscar'), caja = $('panel-ops-buscar-res');
+  if (!campo || !caja) return;
+  const q = String(campo.value || '').trim().toLowerCase();
+  if (q.length < 2) { caja.hidden = true; caja.innerHTML = ''; return; }
+  caja.hidden = false;
+  if (!_productos.length) { caja.innerHTML = '<p class="text-muted panel-ops-buscar-msj">Cargando productos…</p>'; return; }
+  const palabras = q.split(/\s+/);
+  const lista = _productos.filter(p => {
+    const t = [p.nombre, p.color, p.talle, p.marca, p.sku, p.categoria].join(' ').toLowerCase();
+    return palabras.every(w => t.includes(w));
+  });
+  if (!lista.length) { caja.innerHTML = `<p class="text-muted panel-ops-buscar-msj">No hay productos con «${hx(campo.value.trim())}».</p>`; return; }
+  const MAX = 8;
+  caja.innerHTML = lista.slice(0, MAX).map((p, i) => {
+    const variante = [p.color, p.talle].filter(Boolean).join(' · ');
+    const hay = p.stock !== false && p.cantidad !== 0;
+    const stock = !hay ? 'Sin stock' : (p.cantidad === '' || p.cantidad === undefined || p.cantidad === null) ? 'Con stock' : 'Stock: ' + p.cantidad;
+    return `<button type="button" class="panel-ops-prod" data-i="${i}">
+      ${typeof prodThumb === 'function' ? prodThumb(p.imagen, 52) : ''}
+      <span class="panel-ops-prod-txt"><strong>${hx(p.nombre || '—')}</strong>
+        <span class="text-muted">${hx([variante, p.categoria, p.sku ? 'SKU ' + p.sku : ''].filter(Boolean).join(' · '))}</span></span>
+      <span class="panel-ops-prod-der"><span class="panel-ops-prod-precio">${fmtMoney(p.precio)}</span>
+        <span class="panel-ops-prod-stock${hay ? '' : ' sin'}">${hx(stock)}</span></span>
+    </button>`;
+  }).join('') + (lista.length > MAX ? `<button type="button" class="btn-secondary btn-sm panel-ops-buscar-mas">Ver los ${lista.length} resultados en Productos</button>` : '');
+  const abrir = nombre => {
+    _prodCatFil = 'Todos';
+    const s = $('prod-search'); if (s) s.value = nombre;
+    goTo('productos');
+    if (typeof filtrarProductos === 'function') filtrarProductos();
+  };
+  caja.querySelectorAll('.panel-ops-prod').forEach(b => b.addEventListener('click', () => abrir(lista[Number(b.dataset.i)].nombre || '')));
+  const mas = caja.querySelector('.panel-ops-buscar-mas');
+  if (mas) mas.addEventListener('click', () => abrir(campo.value.trim()));
+}
+
 async function loadPanel() {
   // En Operaciones el Panel muestra solo las compras, en grande (sin clientes)
   const cards = $('panel-ops-cards');
@@ -244,6 +283,7 @@ async function loadPanel() {
     ]);
     if (!_productos.length && productos.length) _productos = productos;
     if (!_pedidos.length   && pedidos.length)   _pedidos   = pedidos;
+    panelBuscarProductos();
 
     const pendientes = pedidos.filter(p => !p.estado || p.estado === 'Pendiente').length;
     const enCamino   = pedidos.filter(p => p.estado === 'En camino').length;

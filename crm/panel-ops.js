@@ -547,13 +547,12 @@ let _productos = [], _prodCatFil = 'Todos';
 async function loadProductos(force=false) {
   if (!force && _productos.length) { buildProdCats(); filtrarProductos(); return; }
   const key = 'ext_productos_list';
-  // Al instante desde la caché local; se actualiza en segundo plano si tiene más de 40 s
+  // Los textos aparecen al instante desde la copia local, pero las fotos SIEMPRE esperan a la lista actual
+  // (pedido del dueño, 30/11/2026: nunca mostrar fotos de productos que ya se cambiaron o borraron).
   const local = !force && lsLeer('productos');
   if (local) {
-    const reciente = Date.now() - local.t < LS_TTL;
-    _fotosDeCopia = !reciente;   // con más de 40 s, las fotos esperan a la lista actual
+    _fotosDeCopia = true;
     _productos = local.d; _cache[key] = _productos; buildProdCats(); filtrarProductos();
-    if (reciente) return;
   } else {
     $('prod-table').innerHTML = uiCargando(6, true);
   }

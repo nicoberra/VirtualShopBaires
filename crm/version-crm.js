@@ -14,10 +14,10 @@
   // Ojo: este archivo corre ANTES de que se lean los scripts que van debajo en el HTML, así que la lista de
   // la página se arma en cada revisión (no al cargar). Hay versión nueva solo si la publicada trae un archivo
   // (o un ?v=) que esta página no tiene; que la página tenga de más (scripts agregados por JS) no cuenta.
-  let hayNueva = false, revisando = false;
+  let hayNueva = false, revisando = false, descartada = '';
 
   async function revisar() {
-    if (revisando || hayNueva) return;
+    if (revisando) return;
     revisando = true;
     try {
       const r = await fetch(location.pathname + '?v=' + Date.now(), { cache: 'no-store' });
@@ -25,7 +25,9 @@
         const html = await r.text();
         const nuevos = propios(new DOMParser().parseFromString(html, 'text/html'));
         const actuales = new Set(propios(document));
-        if (nuevos.length && nuevos.some(u => !actuales.has(u))) { hayNueva = true; avisar(); }
+        // Si cerraste el aviso, no vuelve a salir por esa misma versión (solo si después se publica otra)
+        const firma = nuevos.join('|');
+        if (nuevos.length && nuevos.some(u => !actuales.has(u))) { hayNueva = true; if (firma !== descartada) avisar(firma); }
       }
     } catch (e) { /* sin conexión: se revisa la próxima vez */ }
     revisando = false;
@@ -43,14 +45,17 @@
   }
   function actualizar() { location.reload(); }
 
-  function avisar() {
+  // Aviso chico, abajo a la izquierda (no tapa los otros avisos ni lo que estás haciendo) y se puede cerrar
+  function avisar(firma) {
     if (document.getElementById('crm-version-nueva')) return;
     const b = document.createElement('div');
     b.id = 'crm-version-nueva';
     b.setAttribute('role', 'status');
-    b.innerHTML = '<span><i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i> Hay una versión nueva del CRM</span>' +
-      '<button type="button">Actualizar</button>';
-    b.querySelector('button').addEventListener('click', actualizar);
+    b.innerHTML = '<span><i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i> Versión nueva</span>' +
+      '<button type="button" class="cv-act">Actualizar</button>' +
+      '<button type="button" class="cv-x" aria-label="Cerrar este aviso" title="Cerrar: se actualiza la próxima vez que abras el CRM">&times;</button>';
+    b.querySelector('.cv-act').addEventListener('click', actualizar);
+    b.querySelector('.cv-x').addEventListener('click', () => { descartada = firma || ''; b.remove(); });
     document.body.appendChild(b);
   }
 
@@ -74,11 +79,15 @@
 
   const s = document.createElement('style');
   s.textContent = `
-    #crm-version-nueva { position: fixed; z-index: 400; left: 50%; top: 14px; transform: translateX(-50%); display: flex; align-items: center; gap: 12px;
-      max-width: calc(100vw - 24px); padding: 10px 10px 10px 16px; border-radius: 14px; background: #111827; color: #fff; font-size: .9rem; font-weight: 600;
-      box-shadow: 0 12px 30px rgba(0,0,0,.25); animation: crmVer .35s cubic-bezier(.22,1,.36,1); }
-    #crm-version-nueva button { min-height: 40px; padding: 0 16px; border: 0; border-radius: 10px; background: var(--red, #e11d2a); color: #fff; font: inherit; font-weight: 800; cursor: pointer; }
-    @keyframes crmVer { from { opacity: 0; transform: translate(-50%, -8px); } }
+    #crm-version-nueva { position: fixed; z-index: 400; left: 14px; bottom: calc(14px + env(safe-area-inset-bottom, 0px)); display: flex; align-items: center; gap: 6px;
+      max-width: calc(100vw - 28px); padding: 5px 5px 5px 12px; border-radius: 999px; background: rgba(17, 24, 39, .94); color: #fff; font-size: .8rem; font-weight: 600;
+      box-shadow: 0 8px 20px rgba(0,0,0,.2); animation: crmVer .3s cubic-bezier(.22,1,.36,1); }
+    #crm-version-nueva span { white-space: nowrap; }
+    #crm-version-nueva button { min-height: 32px; border: 0; border-radius: 999px; color: #fff; font: inherit; cursor: pointer; }
+    #crm-version-nueva .cv-act { padding: 0 12px; background: var(--red, #e11d2a); font-weight: 800; }
+    #crm-version-nueva .cv-x { width: 32px; padding: 0; background: transparent; font-size: 1.15rem; line-height: 1; opacity: .8; }
+    #crm-version-nueva .cv-x:hover { opacity: 1; background: rgba(255,255,255,.12); }
+    @keyframes crmVer { from { opacity: 0; transform: translateY(8px); } }
     @media (prefers-reduced-motion: reduce) { #crm-version-nueva { animation: none; } }`;
   document.head.appendChild(s);
 })();

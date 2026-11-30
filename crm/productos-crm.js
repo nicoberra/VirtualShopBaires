@@ -291,20 +291,11 @@ function abrirModalEditarCats() {
 
 // Foto que hoy muestra la tienda para cada categoría (la misma que usa la portada si no se subió otra)
 const _CAT_IMG_TIENDA = {
-  "Bazar, baño y cocina": "/Productos/Bazar,%20ba%C3%B1o%20y%20cocina/categoria-web.webp",
-  "Camping": "/Productos/Camping/categoria-web.webp",
-  "Fitness y musculacion": "/Productos/Fitness%20y%20musculacion/categoria-web.webp",
-  "Herramientas": "/Productos/Herramientas/categoria-web.webp",
-  "Inflables": "/Productos/Inflables/Categoria.jpg",
-  "Jardin y aire libre": "/Productos/Jardin,%20Caza%20y%20Pesca/categoria-web.webp",
-  "Juguetes": "/Productos/Juguetes/Categoria.webp",
-  "Mascotas": "/Productos/Mascotas/categoria-web.webp",
-  "Muebles para el hogar": "/Productos/Muebles%20para%20el%20hogar/categoria-web.webp",
-  "Pilates y Yoga": "/Productos/Pilates%20y%20Yoga/categoria-web.webp",
-  "Playa": "/Productos/Playa/categoria-web.webp",
+  "Herramientas": "/Productos/Herramientas/categoria-web.webp",   // externa: la única con foto fija
 };
 function _fotoCatTienda(c) {
   if (_CAT_IMG_TIENDA[c]) return _CAT_IMG_TIENDA[c];
+  if (_fotosDeCopia) return '';   // la lista todavía es la copia guardada: no se muestran sus fotos
   const p = _productos.find(x => x.categoria === c && x.imagen);
   if (!p) return '';
   const u = String(p.imagen).split('#')[0];

@@ -68,12 +68,10 @@ function _writeCache(key, data) {
 // ---------------------------------------------------------------------------
 
 async function cargarImagenes() {
-  const cached = _readCache(_CACHE_IMAGES, _TTL_IMAGES);
-  if (cached) { IMAGE_MAP = cached; return; }
+  // Sin copia guardada en el navegador: una lista vieja de fotos mostraba imágenes que ya no existen
   try {
     const res = await _fetchWithTimeout("images-manifest.json", 8000);
     IMAGE_MAP = await res.json();
-    _writeCache(_CACHE_IMAGES, IMAGE_MAP);
   } catch (e) {
     console.warn("No se pudo cargar el manifest de imágenes:", e.message);
   }
@@ -384,15 +382,9 @@ const CATEGORY_ALIASES = {
 };
 
 async function cargarProductos() {
-  // Servir desde cache si existe (carga instantánea)
-  const cached = _readCache(_CACHE_DATA, _TTL_DATA);
-  if (cached) {
-    PRODUCTOS  = cached.productos;
-    CATEGORIAS = cached.categorias;
-    IMAGE_MAP  = cached.imageMap || {};
-    return PRODUCTOS;
-  }
-
+  // Siempre el catálogo actual. Antes se mostraba hasta 5 minutos una copia guardada en el navegador, con
+  // productos y fotos que ya se habían cambiado o borrado (pedido del dueño, 30/11/2026: nunca imágenes viejas).
+  try { localStorage.removeItem(_CACHE_DATA); localStorage.removeItem(_CACHE_IMAGES); } catch {}
   mostrarCargando();
   try {
     // 1. Cargar imágenes desde Drive (en paralelo con categorías)
@@ -428,7 +420,6 @@ async function cargarProductos() {
     const catsExternas     = hojas.filter(h => Object.keys(CATS_EXTERNAS).includes(h.toLowerCase().trim()));
     CATEGORIAS = ["Todos", ...catsConProductos, ...catsExternas];
 
-    _writeCache(_CACHE_DATA, { productos: PRODUCTOS, categorias: CATEGORIAS, imageMap: IMAGE_MAP });
     CATALOGO_ERROR = false;
     ocultarCargando();
     return PRODUCTOS;

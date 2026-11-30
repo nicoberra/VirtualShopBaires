@@ -3987,3 +3987,7 @@ body { background: #f4f5f7; }
   .btn-wa-product:hover, .iv-ya.btn-comprar-ya:hover,
   .btn-wa-product:active:not(:disabled), .iv-ya.btn-comprar-ya:active:not(:disabled) { transform: none; }
 }
+
+/* Carrusel de categorías: lugares vacíos mientras llega la lista actual (nunca fotos de antes) */
+.cat-slide-espera { pointer-events: none; }
+.cat-slide-espera .cat-slide-img { background: #eceef1; border-color: transparent; }

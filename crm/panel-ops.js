@@ -233,17 +233,15 @@ function loadSection(sec) {
 }
 
 async function loadPanel() {
+  // En Operaciones el Panel muestra solo las compras, en grande (sin clientes)
   const cards = $('panel-ops-cards');
-  cards.innerHTML = '<div class="stat-card skeleton"></div>'.repeat(4);
-  $('panel-ops-pedidos-rec').innerHTML = uiCargando(5);
-  $('panel-ops-clientes-rec').innerHTML = uiCargando(5);
+  cards.innerHTML = '<div class="stat-card skeleton"></div>'.repeat(3);
+  $('panel-ops-pedidos-rec').innerHTML = uiCargando(6);
   try {
-    const [clientes, productos, pedidos] = await Promise.all([
-      getData('list', 'Clientes', false),
+    const [productos, pedidos] = await Promise.all([
       getData('ext_productos_list', null, false),
       _pedidos.length ? Promise.resolve(_pedidos) : crm({ action: 'ext_pedidos_listar' }).then(r => Array.isArray(sinError(r)) ? _sinEliminados([...r].reverse()) : []),
     ]);
-    if (!_clientes.length  && clientes.length)  _clientes  = clientes;
     if (!_productos.length && productos.length) _productos = productos;
     if (!_pedidos.length   && pedidos.length)   _pedidos   = pedidos;
 
@@ -251,13 +249,12 @@ async function loadPanel() {
     const enCamino   = pedidos.filter(p => p.estado === 'En camino').length;
 
     cards.innerHTML = `
-      <div class="stat-card stat-card-link" onclick="goTo('clientes')"><div class="stat-label">Clientes</div><div class="stat-val">${clientes.length}</div></div>
-      <div class="stat-card stat-card-link" onclick="goTo('productos')"><div class="stat-label">Productos</div><div class="stat-val">${productos.length}</div></div>
       <div class="stat-card stat-card-link" onclick="goTo('pedidos')"><div class="stat-label">Pedidos pendientes</div><div class="stat-val">${pendientes}</div></div>
-      <div class="stat-card stat-card-link" onclick="goTo('pedidos')"><div class="stat-label">En camino</div><div class="stat-val">${enCamino}</div></div>`;
+      <div class="stat-card stat-card-link" onclick="goTo('pedidos')"><div class="stat-label">En camino</div><div class="stat-val">${enCamino}</div></div>
+      <div class="stat-card stat-card-link" onclick="goTo('productos')"><div class="stat-label">Productos</div><div class="stat-val">${productos.length}</div></div>`;
 
-    // Pedidos recientes
-    const recPed = pedidos.slice(0, 5);
+    // Compras recientes: nombre, qué compró, cuándo y cómo paga, total y estado
+    const recPed = pedidos.slice(0, 8);
     const pedWrap = $('panel-ops-pedidos-rec');
     pedWrap.innerHTML = '';
     if (recPed.length) {
@@ -265,35 +262,24 @@ async function loadPanel() {
         const nombre = [p.nombre, p.apellido].filter(Boolean).join(' ') || p.cliente || '—';
         const est    = p.estado || 'Pendiente';
         const cls    = est === 'Entregado' ? 'badge-entre' : est === 'En camino' ? 'badge-camino' : 'badge-pend';
+        const total  = p.total ? fmtMoney(p.total) : p.monto ? fmtMoney(p.monto) : '';
+        const cuando = typeof fechaHoraPedido === 'function' ? fechaHoraPedido(p.timestamp || p.fecha || '') : '';
+        const pago   = typeof pagoVisible === 'function' ? pagoVisible(p) : (p.metodoPago || '');
         const item   = document.createElement('div');
         item.className = 'panel-rec-item panel-rec-clickable';
-        item.innerHTML = `<div class="panel-rec-left"><div class="panel-rec-name">${hx(nombre)}</div><div class="panel-rec-sub">${hx(textoProductos(p))}</div></div><span class="badge ${cls}">${hx(est)}</span>`;
+        item.innerHTML = `<div class="panel-rec-left"><div class="panel-rec-name">${hx(nombre)}</div>` +
+          `<div class="panel-rec-sub">${hx(textoProductos(p))}</div>` +
+          `<div class="panel-rec-sub panel-ops-cuando">${hx([cuando, pago].filter(Boolean).join(' · '))}</div></div>` +
+          `<div class="panel-rec-right">${total ? `<div class="panel-rec-total">${hx(total)}</div>` : ''}<span class="badge ${cls}">${hx(est)}</span></div>`;
         item.addEventListener('click', () => goTo('pedidos'));
         pedWrap.appendChild(item);
       });
     } else {
       pedWrap.innerHTML = uiVacio('fa-inbox', 'Todavía no hay pedidos', 'Los pedidos de la tienda van a aparecer acá.', { texto: 'Ir a Pedidos', onclick: "goTo('pedidos')" });
     }
-
-    // Clientes recientes
-    const recCli = [...clientes].reverse().slice(0, 5);
-    const cliWrap = $('panel-ops-clientes-rec');
-    cliWrap.innerHTML = '';
-    if (recCli.length) {
-      recCli.forEach(c => {
-        const item = document.createElement('div');
-        item.className = 'panel-rec-item panel-rec-clickable';
-        item.innerHTML = `<div class="panel-rec-left"><div class="panel-rec-name">${hx(c.nombre||'—')}</div><div class="panel-rec-sub">${hx(c.email||c.telefono||'')}</div></div><div style="font-size:0.78rem;color:var(--text2)">${hx(c.ciudad||'')}</div>`;
-        item.addEventListener('click', () => { goTo('clientes'); verHistorialCliente(c); });
-        cliWrap.appendChild(item);
-      });
-    } else {
-      cliWrap.innerHTML = uiVacio('fa-user', 'Todavía no hay clientes', 'Cuando alguien compre o se registre va a aparecer acá.', { texto: 'Ir a Clientes', onclick: "goTo('clientes')" });
-    }
   } catch(e) {
     cards.innerHTML = `<div class="stat-card" style="grid-column:1/-1">${uiError(e.message, 'loadPanel()')}</div>`;
     $('panel-ops-pedidos-rec').innerHTML = '';
-    $('panel-ops-clientes-rec').innerHTML = '';
   }
 }
 

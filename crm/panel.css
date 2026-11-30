@@ -2056,3 +2056,19 @@ html.arrastrando-foto, html.arrastrando-foto * { cursor: grabbing !important; us
   .papelera-prod-fila { flex-wrap: wrap; }
   .papelera-prod-fila .btn-sm { width: 100%; justify-content: center; }
 }
+
+/* Operaciones: el Panel muestra solo las compras, en grande */
+.panel-ops-compras .card-title { font-size: 1.15rem; }
+.panel-ops-compras .panel-rec-item { padding: 16px 10px; gap: 16px; align-items: center; }
+.panel-ops-compras .panel-rec-name { font-size: 1.15rem; white-space: normal; }
+.panel-ops-compras .panel-rec-sub { font-size: .95rem; margin-top: 4px; line-height: 1.35; }
+.panel-ops-compras .panel-ops-cuando { font-size: .85rem; }
+.panel-ops-compras .panel-rec-right { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+.panel-ops-compras .panel-rec-total { font-size: 1.25rem; }
+.panel-ops-compras .badge { font-size: .85rem; padding: 6px 12px; }
+@media (max-width: 480px) {
+  .panel-ops-compras .panel-rec-name { font-size: 1.05rem; }
+  .panel-ops-compras .panel-rec-total { font-size: 1.1rem; }
+}
+#panel-ops-cards { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+@media (max-width: 640px) { #panel-ops-cards { grid-template-columns: 1fr 1fr; } }

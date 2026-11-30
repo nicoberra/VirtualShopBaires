@@ -142,7 +142,7 @@ function manejar(e) {
       'gh_estado':1,'sb_estado':1,'producto_foto_subir':1,'producto_fotos_set':1,'ext_variante_agregar':1,
       'ext_producto_eliminar':1,'ext_categoria_agregar':1,'ext_categoria_eliminar':1,
       'ext_categorias_list':1,'ext_categoria_foto':1,'fotos_papelera':1,
-      'ext_productos_papelera':1,'ext_producto_restaurar':1,
+      'ext_productos_papelera':1,'ext_producto_restaurar':1,'ext_categoria_encuadre':1,
       'ext_pedidos_list':1,'ext_pedidos_listar':1,'ext_pedido_update':1,
       'push_suscribir':1,'push_desuscribir':1,'push_probar':1,
       'leads_list':1, 'mp_conciliar':1, 'ext_pedido_comprobante':1,
@@ -195,7 +195,7 @@ function manejar(e) {
     else if (accion === 'ext_pedido_comprobante') out = extPedidoComprobante(p);
     else if (accion === 'leads_list')           out = leadsListar();
     else if (accion === 'createOrder')          out = crearPedido(p);
-    else if (accion === 'version')              out = { ok:true, version: 'v31-papelera-productos' };
+    else if (accion === 'version')              out = { ok:true, version: 'v32-encuadre-categorias' };
     else if (accion === 'aviso_stock')          out = avisoStockGuardar(p);
     else if (accion === 'loginPanel')           out = loginPanel(p);
     else if (accion === 'verifyPanel')          out = verifyPanel(p);
@@ -1601,7 +1601,7 @@ var CATALOGO_PROHIBIDAS  = SYSTEM_TABS.concat(['Usuarios', 'Errores', 'Categoria
 var CAMBIAN_CATALOGO = {
   'ext_producto_update':1, 'ext_producto_guardar':1, 'variante_foto_subir':1, 'variante_fotos_set':1, 'ext_producto_agregar':1, 'ext_variantes_set':1, 'ext_variante_agregar':1,
   'ext_producto_eliminar':1, 'ext_categoria_agregar':1, 'ext_categoria_eliminar':1, 'ext_categoria_foto':1,
-  'ext_producto_restaurar':1,
+  'ext_producto_restaurar':1, 'ext_categoria_encuadre':1,
   'producto_foto_subir':1, 'producto_fotos_set':1, 'productos_save':1, 'productos_add':1
 };
 var CATALOGO_CACHE_SEG = 300;
@@ -1935,6 +1935,22 @@ var SBP = {
     return { ok: true, categorias: _sbR(r, 'Categorías') };
   },
 
+  // Encuadre de la foto de una categoría (moverla y acercarla a mano desde el CRM): guarda la dirección de la
+  // foto con su #vsb=x,y,zoom. Solo fotos de la propia tienda.
+  ext_categoria_encuadre: function(p) {
+    var nombre = String(p.nombre || '').trim(), url = String(p.url || '').trim();
+    if (!nombre || !url) return { ok: false, error: 'Faltan parámetros' };
+    var corte = url.indexOf('#'), base = corte < 0 ? url : url.slice(0, corte), enc = corte < 0 ? '' : url.slice(corte + 1);
+    var ruta = base.indexOf(STORE_BASE_URL) === 0 ? base.slice(STORE_BASE_URL.length) : '';
+    if (!/^img\/[A-Za-z0-9._\-\/]+\.(jpe?g|png|webp|gif|avif)$/i.test(ruta) || ruta.indexOf('..') >= 0)
+      return { ok: false, error: 'Solo se pueden usar fotos de la tienda' };
+    if (enc && !/^vsb=\d+(\.\d+)?,\d+(\.\d+)?,\d+(\.\d+)?$/.test(enc)) return { ok: false, error: 'Encuadre inválido' };
+    if (!_sbR(_sb('get', 'categorias?select=nombre&nombre=eq.' + encodeURIComponent(nombre)), 'Categoría').length)
+      return { ok: false, error: 'No existe esa categoría' };
+    _sbR(_sb('patch', 'categorias?nombre=eq.' + encodeURIComponent(nombre), { imagen_url: url }, 'return=minimal'), 'Categoría');
+    return { ok: true, url: url };
+  },
+
   ext_categoria_foto: function(p) {
     var nombre = String(p.nombre || '').trim();
     if (!nombre) return { ok: false, error: 'Falta la categoría' };
@@ -2006,6 +2022,37 @@ var SBP = {
     return { ok: true, fotos: fotos };
   }
 };
+
+// Ejecutar UNA vez desde el editor (30/11/2026). Las fotos de las categorías eran recortes cuadrados y cortaban
+// cabezas; pasan a ser la foto entera del producto con su encuadre (altura del recorte), para poder moverlas
+// a mano desde el CRM (ventana Categorías → Encuadrar).
+function categoriasFotosEnteras() {
+  var M = {
+    "Autos a escala": ["img/productos/autos-a-escala/auto-burago-escala-124-lamborghini-huracan-performante-naran-1794838425062.jpg", 64],
+    "Bazar, baño y cocina": ["img/productos/bazar-bano-y-cocina/organizador-soporte-cuelga-porta-escobas-ganchos-escobero-gr-1794979760684.jpg", 30],
+    "Camping": ["img/productos/camping/carpa-4-personas-escape-outdoor-210cm-x-210cm-x-130cm-verde1-1794838960530.jpg", 64],
+    "Fitness y musculacion": ["img/productos/fitness-y-musculacion/rueda-abdominales-doble-silicona-2-en-1-alfombra-31-1794838765925.jpg", 52],
+    "Inflables": ["img/productos/inflables/inflable-salvavidas-montable-infantil-bestway-flamingo-138m--1794884334491.jpg", 46],
+    "Jardin y aire libre": ["img/productos/jardin-y-aire-libre/par-de-sogas-para-colgar-columpios-negro-con-costuras-naranj-1794979995165.jpg", 79],
+    "Juguetes": ["img/productos/juguetes/lego-technic-auto-bugatti-bolide-42151-cantidad-de-piezas-90-1794980030832.jpg", 48],
+    "Mascotas": ["img/productos/mascotas/arnes-perros-senior-golden-labrador-ovejero-l-m-pet-dog-1794860753591.jpg", 36],
+    "Muebles para el hogar": ["img/productos/muebles-para-el-hogar/mesa-baja-ratona-hierro-cano-y-mdf-living-nordico-80x40-cm-g-1794979682175.jpg", 52],
+    "Pilates y Yoga": ["img/productos/pilates-y-yoga/yoga-colchoneta-neoprene-15-mm-fitness-gym-fitness-mat-bolso-1794855936329.jpg", 40],
+    "Playa": ["img/productos/playa/sombrilla-playa-2-m-reforzada-soporte-arena-1794972645317.jpg", 46],
+    "Salud": ["img/productos/salud/masajeador-espalda-estirador-spine-alivia-corregidor-dolores-1794979954098.jpg", 58],
+    "Varios": ["img/productos/varios/aro-led-3-colores-25-ring-anillo-maquillaje-selfie-3-soporte-1794979875359.jpg", 48]
+  };
+  var hechas = [], fallas = [];
+  Object.keys(M).forEach(function(nombre) {
+    var url = STORE_BASE_URL + M[nombre][0] + '#vsb=50,' + M[nombre][1] + ',1';
+    var r = _sb('patch', 'categorias?nombre=eq.' + encodeURIComponent(nombre), { imagen_url: url }, 'return=minimal');
+    (r.code >= 200 && r.code < 300 ? hechas : fallas).push(nombre);
+  });
+  _catalogoInvalidar();
+  var txt = 'Fotos enteras en ' + hechas.length + ' categorías' + (fallas.length ? ' | FALLARON: ' + fallas.join(', ') : '');
+  Logger.log(txt);
+  return txt;
+}
 
 // ─── PAPELERA DE PRODUCTOS ───────────────────────────────────
 // Un producto (o una variante) borrado desde el CRM queda 3 días en la papelera con todos sus datos y se

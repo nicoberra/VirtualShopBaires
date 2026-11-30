@@ -411,7 +411,7 @@ document.addEventListener("DOMContentLoaded", () => {
       const href = ext || "productos.html?cat=" + encodeURIComponent(c).replace(/%20/g, "+");
       const foto = fotoDe(c);
       return `<a href="${esc(href)}" class="nav-cat${foto ? " nav-cat-foto" : ""}"${ext ? ' target="_blank" rel="noopener"' : ""} tabindex="-1">` +
-             (foto ? `<span class="nav-cat-img" aria-hidden="true"><img src="${esc(foto)}" alt="" loading="lazy" decoding="async" onerror="this.parentElement.textContent='${ICONO[c] || "🛍️"}'"></span>`
+             (foto ? `<span class="nav-cat-img" aria-hidden="true"><img src="${esc(typeof fotoSrc === "function" ? fotoSrc(foto) : String(foto).split("#")[0])}" style="${typeof fotoEstilo === "function" ? fotoEstilo(foto) : ""}" alt="" loading="lazy" decoding="async" onerror="this.parentElement.textContent='${ICONO[c] || "🛍️"}'"></span>`
                    : `<span aria-hidden="true">${ICONO[c] || "🛍️"}</span>`) +
              `<span class="nav-cat-nombre">${esc(CORTO[c] || c)}</span></a>`;
     }).join("");

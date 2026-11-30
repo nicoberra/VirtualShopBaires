@@ -259,6 +259,7 @@ function abrirModalEditarCats() {
           </label>
           <span class="cat-tarjeta-txt"><strong>${escHtml(c)}</strong> <span class="text-muted">${contar(c)} productos</span></span>
           <span class="cat-tarjeta-acc">
+            <button class="btn-secondary btn-sm btn-enc-cat" data-cat="${escHtml(c)}" title="Mover y acercar la foto para que quede centrada a tu gusto"><i class="fa-solid fa-crop-simple"></i> Encuadrar</button>
             <button class="btn-secondary btn-sm btn-ver-cat" data-cat="${escHtml(c)}"><i class="fa-solid fa-eye"></i> Ver</button>
             <button class="btn-danger btn-sm btn-del-cat" data-cat="${escHtml(c)}"><i class="fa-solid fa-trash"></i> Eliminar</button>
           </span>
@@ -266,6 +267,9 @@ function abrirModalEditarCats() {
     : uiVacio('fa-tags', 'Todavía no hay categorías', 'Creá la primera para empezar a cargar productos.', { texto: 'Crear categoría', icono: 'fa-plus', onclick: "$('nueva-cat-nombre').focus()" });
   lista.querySelectorAll('.btn-ver-cat').forEach(btn => {
     btn.addEventListener('click', () => { hide('modal-editar-cats'); setProdCat(btn.dataset.cat); });
+  });
+  lista.querySelectorAll('.btn-enc-cat').forEach(btn => {
+    btn.addEventListener('click', () => encuadrarCategoria(btn.dataset.cat));
   });
   lista.querySelectorAll('.btn-del-cat').forEach(btn => {
     btn.addEventListener('click', () => eliminarCategoria(btn.dataset.cat));
@@ -310,17 +314,56 @@ async function cargarFotosCategorias() {
   } catch (e) { /* sin fotos: quedan los íconos */ }
 }
 
+// Mover y acercar a mano la foto de una categoría (misma ventana que el encuadre de las fotos de productos).
+// Se guarda la foto entera más su encuadre; la tienda y esta tarjeta la muestran igual que se ve en el editor.
+const _fotosCatUrl = {};
+const _TIENDA_URL = 'https://virtualshopbaires.com.ar';
+function encuadrarCategoria(cat) {
+  let url = _fotosCatUrl[cat] || _fotoCatTienda(cat);
+  if (!url) { toast('Primero subí una foto para esa categoría', 'err'); return; }
+  if (url.startsWith('/')) url = _TIENDA_URL + url;
+  if (!url.startsWith(_TIENDA_URL + '/img/')) { toast('Esa foto no se puede encuadrar: subí una foto nueva', 'err'); return; }
+  abrirEncuadre(url, 'Foto de la categoría «' + cat + '»', async nueva => {
+    const corte = String(nueva).indexOf('#');
+    const final = url.split('#')[0] + (corte < 0 ? '' : String(nueva).slice(corte));   // siempre la dirección de la tienda
+    const r = await crmOk({ action: 'ext_categoria_encuadre', nombre: cat, url: final });
+    pintarFotoCategoria(cat, r.url || final);
+  }, { sinEntera: true });
+}
+
 function pintarFotoCategoria(cat, url) {
   const lbl = [...document.querySelectorAll('#editar-cats-lista .cat-foto')].find(l => l.dataset.cat === cat);
   if (!lbl) return;
   const img = lbl.querySelector('img');
+  if (url) _fotosCatUrl[cat] = url;   // la guardada en la base, con su encuadre (#vsb=x,y,zoom)
   url = url || _fotoCatTienda(cat);
   img.hidden = !url;
-  if (url) img.src = url; else img.removeAttribute('src');
+  if (url) { img.src = fotoSrcCRM(url); img.style.cssText = fotoEstiloCRM(url); } else { img.removeAttribute('src'); img.style.cssText = ''; }
   lbl.title = url ? 'Cambiar la foto del carrusel de la portada' : 'Subir foto para el carrusel de la portada';
 }
 
-// Recorte cuadrado al centro (el carrusel muestra las fotos cuadradas)
+// Foto de categoría: se guarda ENTERA (lado más largo hasta 1600 px) y después se acomoda con «Encuadrar».
+// Antes se recortaba un cuadrado del centro y se perdían cabezas y bordes sin poder moverla.
+function _prepararFotoEntera(file) {
+  return new Promise((res, rej) => {
+    const img = new Image();
+    const url = URL.createObjectURL(file);
+    img.onload = () => {
+      const k = Math.min(1, 1600 / Math.max(img.width, img.height));
+      const c = document.createElement('canvas');
+      c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
+      ctx.drawImage(img, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(url);
+      res(c.toDataURL('image/jpeg', 0.88));
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); rej(new Error('No se pudo leer la imagen')); };
+    img.src = url;
+  });
+}
+
+// Recorte cuadrado al centro (ya no se usa para las categorías)
 function _prepararFotoCuadrada(file) {
   return new Promise((res, rej) => {
     const img = new Image();
@@ -346,7 +389,7 @@ async function subirFotoCategoria(input, archivo) {
   if (!file) return;
   lbl.classList.add('subiendo');
   try {
-    const data = await _prepararFotoCuadrada(file);
+    const data = await _prepararFotoEntera(file);
     const r = await crmEnviar({ action: 'ext_categoria_foto', nombre: cat, data });
     if (!r.ok) throw new Error(r.error || 'No se pudo guardar');
     pintarFotoCategoria(cat, r.url);
@@ -1583,11 +1626,11 @@ function encuadrarVariante(p, v) {
 }
 
 // Editor: cuadro igual a la tarjeta de la tienda. Arrastrar mueve la foto, el control acerca.
-function abrirEncuadre(url, titulo, onGuardar) {
+function abrirEncuadre(url, titulo, onGuardar, op) {
   const base = fotoSrcCRM(url);
   const inicial = _leerEncuadre(url);
   let e = inicial ? { ...inicial } : { x: 50, y: 50, z: 1 };
-  let entera = !inicial;
+  let entera = !inicial && !(op && op.sinEntera);
 
   document.getElementById('modal-encuadre')?.remove();
   const m = document.createElement('div');
@@ -1621,6 +1664,7 @@ function abrirEncuadre(url, titulo, onGuardar) {
     </div>`;
   document.body.appendChild(m);
   m.querySelector('.mprod-head-sub').textContent = titulo || '';
+  if (op && op.sinEntera) m.querySelector('.enc-modo').style.display = 'none';
   const marco = m.querySelector('.enc-marco'), img = marco.querySelector('img'), zoom = m.querySelector('input[type=range]');
   img.src = base;
 

@@ -637,7 +637,7 @@
 <script src="js/sheets.js?v=23"></script>
 <script src="js/productos.js?v=23"></script>
 <script src="js/cart.js?v=7"></script>
-<script src="js/main.js?v=10"></script>
+<script src="js/main.js?v=11"></script>
 <script src="js/mejoras-ui.js"></script>
 <script>
   // Mapa de categoría → ícono FA (para las más comunes)
@@ -855,7 +855,7 @@
       const img = CAT_IMG[c] || (deCat.find(p => !/mlstatic/.test(p.imagen)) || deCat[0] || {}).imagen || "";
       const nombre = CAT_NOMBRE_CORTO[c] || c;
       return `<a href="${escAttr(href)}"${ext ? ' target="_blank" rel="noopener"' : ""} class="cat-slide">
-        <div class="cat-slide-img">${img ? `<img src="${escAttr(img)}" alt="${escAttr(nombre)}"${lazy ? ' loading="lazy"' : ""} />` : ""}</div>
+        <div class="cat-slide-img">${img ? `<img src="${escAttr(typeof fotoSrc === "function" ? fotoSrc(img) : String(img).split("#")[0])}" style="${typeof fotoEstilo === "function" ? fotoEstilo(img) : ""}" alt="${escAttr(nombre)}"${lazy ? ' loading="lazy"' : ""} />` : ""}</div>
         <span class="cat-slide-name">${escAttr(nombre)}</span>
       </a>`;
     };

@@ -1425,7 +1425,7 @@ function _silentRefreshPedidos() {
 // ─── GESTIÓN DE PRODUCTOS Y CATEGORÍAS ───────────────────────
 
 function abrirModalNuevoProd() {
-  const cats = [...new Set(_productos.map(p => p.categoria).filter(Boolean))].sort();
+  const cats = [...new Set(_productos.map(p => p.categoria).filter(Boolean).concat(typeof _catsBase !== 'undefined' ? _catsBase : []))].sort();
   const sel = $('np-categoria');
   sel.innerHTML = cats.map(c => `<option value="${hx(c)}">${hx(c)}</option>`).join('');
   if (_prodCatFil !== 'Todos') sel.value = _prodCatFil;
@@ -1472,6 +1472,7 @@ async function guardarNuevaCat() {
     const r = await crm({ action:'ext_categoria_agregar', nombre });
     if (!r.ok) { toast(r.error || 'Error', 'err'); return; }
     toast('Categoría creada ✓');
+    if (typeof _catsBase !== 'undefined' && !_catsBase.includes(nombre)) _catsBase.push(nombre);   // aparece aunque todavía no tenga productos
     hide('modal-editar-cats');
     delete _cache['ext_productos_list']; _productos = []; loadProductos(true);
   } catch(e) { toast('Error al crear categoría', 'err'); }
@@ -1482,6 +1483,7 @@ function eliminarCategoria(cat) {
     try {
       await crmOk({ action:'ext_categoria_eliminar', nombre: cat });
       toast('Categoría eliminada');
+      if (typeof _catsBase !== 'undefined') _catsBase = _catsBase.filter(c => c !== cat);
       _prodCatFil = 'Todos';
       hide('modal-editar-cats');
       delete _cache['ext_productos_list']; _productos = []; loadProductos(true);

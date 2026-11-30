@@ -213,13 +213,24 @@ function _stockATodas(p) {
     .catch(e => { if (e.message !== 'auth') toast('No se pudo copiar el stock a las otras variantes', 'err'); });
 }
 
+// Categorías reales de la tienda (las de la base): incluye las recién creadas, que todavía no tienen productos.
+// Antes la lista salía solo de los productos y una categoría nueva no aparecía en ningún lado.
+let _catsBase = [], _catsBasePedido = false;
+async function cargarCategoriasBase() {
+  try {
+    const r = await crmEnviar({ action: 'ext_categorias_list' });
+    if (r && Array.isArray(r.categorias)) _catsBase = r.categorias.map(c => String(c.nombre || '').trim()).filter(Boolean);
+  } catch (e) { /* sin conexión o servidor viejo: quedan las de los productos */ }
+  return _catsBase;
+}
 function categoriasProductos() {
   return [...new Set(_productos
     .filter(p => !HOJAS_NO_PRODUCTO.includes(p._sheet))
-    .map(p => p.categoria).filter(Boolean))];
+    .map(p => p.categoria).filter(Boolean).concat(_catsBase))];
 }
 
 function buildProdCats() {
+  if (!_catsBasePedido) { _catsBasePedido = true; cargarCategoriasBase().then(c => { if (c.length) buildProdCats(); }); }
   const cats = ['Todos', ...categoriasProductos()];
   $('prod-cats').innerHTML = cats.map(c => {
     const active = c === _prodCatFil ? ' active' : '';

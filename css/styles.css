@@ -3940,3 +3940,50 @@ body { background: #f4f5f7; }
   /* Foto vertical: llena todo el ancho; se recorta un poco de abajo (el piso), nunca de arriba */
   .modal-img.foto-vertical img { object-fit: cover; object-position: center 20%; }
 }
+
+/* 2026-11-30 (pedido del dueño): botón «Comprar ahora» con degradado azul, borde celeste, resplandor suave,
+   brillo que lo recorre cada 6 s y rayo con pulso. Clase común: .btn-wa-product (catálogo y ventana del producto)
+   y .btn-comprar-ya (landings). Solo cambia el aspecto: no toca tamaños, textos ni la lógica de compra. */
+.btn-wa-product, .iv-ya.btn-comprar-ya {
+  position: relative; overflow: hidden; isolation: isolate;
+  background: linear-gradient(90deg, #003B85 0%, #008CFF 100%);
+  border: 1px solid #00A8FF; color: #fff;
+  box-shadow: 0 6px 16px -6px rgba(0, 140, 255, .55), 0 0 16px -4px rgba(0, 168, 255, .45);
+  transition: transform .25s cubic-bezier(.22, 1, .36, 1), box-shadow .25s ease, filter .25s ease;
+}
+.btn-wa-product:hover, .iv-ya.btn-comprar-ya:hover { background: linear-gradient(90deg, #003B85 0%, #008CFF 100%); color: #fff; }
+@media (hover: hover) and (pointer: fine) {
+  .btn-wa-product:hover, .iv-ya.btn-comprar-ya:hover {
+    transform: scale(1.02); filter: brightness(1.08);
+    box-shadow: 0 10px 22px -6px rgba(0, 140, 255, .7), 0 0 22px -2px rgba(0, 168, 255, .6);
+  }
+}
+.btn-wa-product:active:not(:disabled), .iv-ya.btn-comprar-ya:active:not(:disabled) { transform: scale(.97); filter: brightness(.98); }
+/* Brillo diagonal que cruza el botón de izquierda a derecha cada 6 segundos */
+.btn-wa-product::after, .iv-ya.btn-comprar-ya::after {
+  content: ""; position: absolute; top: -20%; bottom: -20%; left: 0; width: 38%; z-index: 1; pointer-events: none;
+  background: linear-gradient(100deg, rgba(255, 255, 255, 0) 0%, rgba(255, 255, 255, .34) 50%, rgba(255, 255, 255, 0) 100%);
+  transform: translateX(-140%) skewX(-18deg);
+  animation: vsb-brillo-compra 6s cubic-bezier(.4, 0, .2, 1) infinite;
+}
+@keyframes vsb-brillo-compra {
+  0%, 78% { transform: translateX(-140%) skewX(-18deg); }
+  100%    { transform: translateX(340%) skewX(-18deg); }
+}
+/* Pulso sutil del rayo */
+.btn-wa-product .fa-bolt, .iv-ya.btn-comprar-ya .fa-bolt { animation: vsb-rayo-compra 2.4s ease-in-out infinite; }
+@keyframes vsb-rayo-compra {
+  0%, 100% { transform: scale(1); opacity: .92; }
+  50%      { transform: scale(1.16); opacity: 1; }
+}
+/* Sin opción elegida o sin stock: gris, sin borde celeste, sin brillo y sin pulso */
+.btn-wa-product:disabled, .btn-wa-product.btn-variant-disabled { border-color: transparent; filter: none; transform: none; }
+.btn-wa-product:disabled::after, .btn-wa-product.btn-variant-disabled::after { display: none; }
+.btn-wa-product:disabled .fa-bolt, .btn-wa-product.btn-variant-disabled .fa-bolt { animation: none; }
+@media (prefers-reduced-motion: reduce) {
+  .btn-wa-product, .iv-ya.btn-comprar-ya { transition: none; }
+  .btn-wa-product::after, .iv-ya.btn-comprar-ya::after { display: none; }
+  .btn-wa-product .fa-bolt, .iv-ya.btn-comprar-ya .fa-bolt { animation: none; }
+  .btn-wa-product:hover, .iv-ya.btn-comprar-ya:hover,
+  .btn-wa-product:active:not(:disabled), .iv-ya.btn-comprar-ya:active:not(:disabled) { transform: none; }
+}

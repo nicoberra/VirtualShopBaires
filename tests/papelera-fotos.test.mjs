@@ -137,9 +137,14 @@ console.log("Papelera de fotos");
 {
   const s = cargar();
   assert.equal(s.pedir({ action: "ext_producto_eliminar", row: "v20" }).ok, true);
-  assert.equal(papelera(s, "Carpa").length, 2);
+  const deFotos = () => s.db.crm_filas.filter(f => f.hoja === "papelera-fotos").length;
+  assert.equal(deFotos(), 0);
+  s.pasar(6); s.purgar(); assert.ok(existe(s, "c1") && existe(s, "c2"));
+  ok("al eliminar un producto queda 3 días en la papelera de productos y sus fotos no se tocan");
+  s.pasar(3 * 24 * 60); assert.equal(s.pedir({ action: "ext_productos_papelera" }).items.length, 0);
+  assert.equal(deFotos(), 2);
   s.pasar(6); s.purgar(); assert.ok(!existe(s, "c1") && !existe(s, "c2"));
-  ok("al eliminar un producto, sus fotos pasan por la papelera y después se borran");
+  ok("vencidos los 3 días, sus fotos pasan por la papelera de fotos y después se borran");
 }
 {
   const s = cargar();

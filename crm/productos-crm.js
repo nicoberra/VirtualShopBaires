@@ -2023,7 +2023,7 @@ function cambiarStockTarjeta(p, boton, inputCant) {
 // confirma que cada fila siga siendo ese producto.
 function eliminarGrupo(g) {
   const nombre = g[0].nombre;
-  confirmar(`¿Eliminar "${nombre}" con sus ${g.length} variantes? No se puede deshacer.`, () => unaVez('eliminar-grupo-' + grupoClave(g[0]), async () => {
+  confirmar(`¿Eliminar "${nombre}" con sus ${g.length} variantes? Lo podés recuperar durante 3 días desde «Papelera».`, () => unaVez('eliminar-grupo-' + grupoClave(g[0]), async () => {
     const filas = [...g].sort((a, b) => Number(b._row) - Number(a._row));
     let hechas = 0;
     try {
@@ -2031,7 +2031,7 @@ function eliminarGrupo(g) {
         await crmOk({ action: 'ext_producto_eliminar', sheet: v._sheet, row: v._row, nombre: v.nombre });
         hechas++;
       }
-      toast(`"${nombre}" eliminado ✓`);
+      toast(`"${nombre}" eliminado. Queda 3 días en «Papelera».`);
     } catch (e) {
       toast(`Se eliminaron ${hechas} de ${filas.length}: ${e.message}`, 'err');
     }
@@ -2066,3 +2066,87 @@ _conBotonGuardando('guardarPedido', 'modal-pedido');
   };
   window.loadProductos._fotos = true;
 })();
+
+// ── Papelera de productos: lo borrado queda 3 días y se puede restaurar ─────────────────────
+function _papeleraProdModal() {
+  let m = $('modal-papelera-prod');
+  if (m) return m;
+  m = document.createElement('div');
+  m.id = 'modal-papelera-prod'; m.className = 'modal-backdrop'; m.style.display = 'none';
+  m.addEventListener('click', e => { if (e.target === m) hide('modal-papelera-prod'); });
+  m.innerHTML = `<div class="modal" role="dialog" aria-modal="true" aria-labelledby="papelera-prod-titulo">
+    <div class="modal-header"><h3 id="papelera-prod-titulo">Papelera de productos</h3>
+      <button class="modal-close" aria-label="Cerrar" onclick="hide('modal-papelera-prod')">&times;</button></div>
+    <div class="modal-body">
+      <p class="text-muted papelera-prod-ayuda">Lo que borrás queda acá 3 días y no se ve en la tienda. Después se elimina para siempre.</p>
+      <div id="papelera-prod-lista" aria-live="polite"></div>
+    </div>
+    <div class="modal-footer"><button class="btn-secondary" onclick="hide('modal-papelera-prod')">Cerrar</button></div>
+  </div>`;
+  document.body.appendChild(m);
+  return m;
+}
+function _papeleraProdFalta(seg) {
+  const h = Math.floor(seg / 3600);
+  if (h >= 24) { const d = Math.floor(h / 24), r = h % 24; return `Se borra en ${d} día${d === 1 ? '' : 's'}${r ? ` y ${r} h` : ''}`; }
+  if (h >= 1) return `Se borra en ${h} h`;
+  return `Se borra en ${Math.max(1, Math.round(seg / 60))} min`;
+}
+// Agrupa por producto: si se borró entero, sus variantes se restauran juntas
+function _papeleraProdGrupos(items) {
+  const grupos = new Map();
+  (items || []).forEach(it => {
+    const k = it.categoria + '\u0001' + it.nombre;
+    if (!grupos.has(k)) grupos.set(k, []);
+    grupos.get(k).push(it);
+  });
+  return [...grupos.values()].map(g => ({
+    ids: g.map(x => x.id).join(','), nombre: g[0].nombre, categoria: g[0].categoria,
+    variantes: g.map(x => [x.color, x.talle].filter(Boolean).join(' ')).filter(Boolean),
+    foto: (g.find(x => x.foto) || {}).foto || '', quedan: Math.min(...g.map(x => Number(x.quedan) || 0)),
+  }));
+}
+function _papeleraProdPintar(items) {
+  const lista = $('papelera-prod-lista');
+  const grupos = _papeleraProdGrupos(items);
+  if (!grupos.length) { lista.innerHTML = '<p class="papelera-prod-vacia"><i class="fa-solid fa-trash-can"></i> La papelera está vacía.</p>'; return; }
+  lista.innerHTML = grupos.map(g => `
+    <div class="papelera-prod-fila">
+      ${g.foto ? `<img src="${escHtml(fotoSrcCRM(g.foto))}" alt="" loading="lazy" onerror="this.style.visibility='hidden'">`
+               : '<span class="papelera-prod-sinfoto"><i class="fa-solid fa-box-open"></i></span>'}
+      <span class="papelera-prod-txt">
+        <strong>${escHtml(g.nombre)}</strong>
+        <span class="text-muted">${escHtml(g.categoria)}${g.variantes.length ? ' · ' + escHtml(g.variantes.join(', ')) : ''}</span>
+        <span class="papelera-prod-tiempo">${_papeleraProdFalta(g.quedan)}</span>
+      </span>
+      <button type="button" class="btn-primary btn-sm" data-ids="${escHtml(g.ids)}" data-nombre="${escHtml(g.nombre)}"><i class="fa-solid fa-rotate-left"></i> Restaurar</button>
+    </div>`).join('');
+  lista.querySelectorAll('button[data-ids]').forEach(b => b.addEventListener('click', () => restaurarProducto(b)));
+}
+async function abrirPapeleraProductos() {
+  _papeleraProdModal(); show('modal-papelera-prod', 'flex');
+  const lista = $('papelera-prod-lista');
+  if (!lista.children.length) lista.innerHTML = '<p class="text-muted">Cargando…</p>';
+  try {
+    const r = await crmOk({ action: 'ext_productos_papelera' });
+    _papeleraProdPintar(r.items || []);
+  } catch (e) {
+    if (e.message !== 'auth') lista.innerHTML = `<p class="text-muted">No se pudo abrir la papelera: ${escHtml(e.message)}</p>`;
+  }
+}
+function restaurarProducto(btn) {
+  const ids = btn.dataset.ids, nombre = btn.dataset.nombre;
+  return unaVez('restaurar-' + ids, async () => {
+    const antes = btn.innerHTML;
+    btn.disabled = true; btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Restaurando…';
+    try {
+      await crmOk({ action: 'ext_producto_restaurar', ids });
+      toast(`"${nombre}" volvió a la tienda ✓`);
+      delete _cache['ext_productos_list']; _productos = []; loadProductos(true);
+      await abrirPapeleraProductos();   // la ventana queda abierta, con lo que sigue en la papelera
+    } catch (e) {
+      btn.disabled = false; btn.innerHTML = antes;
+      if (e.message !== 'auth') toast('No se pudo restaurar: ' + e.message, 'err');
+    }
+  });
+}

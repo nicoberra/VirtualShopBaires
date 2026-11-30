@@ -1456,10 +1456,10 @@ async function guardarNuevoProd() {
 }
 
 function eliminarProducto(p) {
-  confirmar(`¿Eliminar "${p.nombre}"? Esta acción no se puede deshacer.`, async () => {
+  confirmar(`¿Eliminar "${p.nombre}"? Lo podés recuperar durante 3 días desde «Papelera».`, async () => {
     try {
       await crmOk({ action:'ext_producto_eliminar', sheet: p._sheet, row: p._row, nombre: p.nombre });
-      toast('Producto eliminado');
+      toast('Producto eliminado. Queda 3 días en «Papelera».');
       delete _cache['ext_productos_list']; _productos = []; loadProductos(true);
     } catch(e) { toast('Error al eliminar: ' + e.message, 'err'); }
   });

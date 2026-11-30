@@ -142,6 +142,7 @@ function manejar(e) {
       'gh_estado':1,'sb_estado':1,'producto_foto_subir':1,'producto_fotos_set':1,'ext_variante_agregar':1,
       'ext_producto_eliminar':1,'ext_categoria_agregar':1,'ext_categoria_eliminar':1,
       'ext_categorias_list':1,'ext_categoria_foto':1,'fotos_papelera':1,
+      'ext_productos_papelera':1,'ext_producto_restaurar':1,
       'ext_pedidos_list':1,'ext_pedidos_listar':1,'ext_pedido_update':1,
       'push_suscribir':1,'push_desuscribir':1,'push_probar':1,
       'leads_list':1, 'mp_conciliar':1, 'ext_pedido_comprobante':1,
@@ -194,7 +195,7 @@ function manejar(e) {
     else if (accion === 'ext_pedido_comprobante') out = extPedidoComprobante(p);
     else if (accion === 'leads_list')           out = leadsListar();
     else if (accion === 'createOrder')          out = crearPedido(p);
-    else if (accion === 'version')              out = { ok:true, version: 'v30-comprobante-obligatorio' };
+    else if (accion === 'version')              out = { ok:true, version: 'v31-papelera-productos' };
     else if (accion === 'aviso_stock')          out = avisoStockGuardar(p);
     else if (accion === 'loginPanel')           out = loginPanel(p);
     else if (accion === 'verifyPanel')          out = verifyPanel(p);
@@ -1600,6 +1601,7 @@ var CATALOGO_PROHIBIDAS  = SYSTEM_TABS.concat(['Usuarios', 'Errores', 'Categoria
 var CAMBIAN_CATALOGO = {
   'ext_producto_update':1, 'ext_producto_guardar':1, 'variante_foto_subir':1, 'variante_fotos_set':1, 'ext_producto_agregar':1, 'ext_variantes_set':1, 'ext_variante_agregar':1,
   'ext_producto_eliminar':1, 'ext_categoria_agregar':1, 'ext_categoria_eliminar':1, 'ext_categoria_foto':1,
+  'ext_producto_restaurar':1,
   'producto_foto_subir':1, 'producto_fotos_set':1, 'productos_save':1, 'productos_add':1
 };
 var CATALOGO_CACHE_SEG = 300;
@@ -1860,18 +1862,55 @@ var SBP = {
     var v = _sbVariante(_sbVid(p.row));
     if (p.nombre && v.productos && v.productos.nombre !== String(p.nombre).trim())
       return { ok: false, error: 'La lista de productos está desactualizada: tocá actualizar y volvé a intentar.' };
-    var fila = _sbR(_sb('get', 'variantes?select=imagenes,imagen_url&id=eq.' + v.id), 'Eliminar')[0] || {};
-    var fotos = (fila.imagenes || []).concat(fila.imagen_url ? [fila.imagen_url] : []);
+    // Se guarda entero en la papelera ANTES de borrar (si eso falla, no se borra nada): se puede recuperar 3 días
+    var varianteEntera = _sbR(_sb('get', 'variantes?select=*&id=eq.' + v.id), 'Eliminar')[0];
+    if (!varianteEntera) return { ok: false, error: 'La lista de productos está desactualizada: tocá actualizar y volvé a intentar.' };
+    var productoEntero = _sbR(_sb('get', 'productos?select=*&id=eq.' + v.producto_id), 'Eliminar')[0] || null;
+    var t = new Date().getTime();
+    _sbR(_sb('post', 'crm_filas', [{ hoja: PAPELERA_PROD_HOJA, orden: t, valores: { borrado: t,
+      categoria: v.productos.categoria, nombre: v.productos.nombre, variante: varianteEntera, producto: productoEntero } }],
+      'return=minimal'), 'Papelera');
     _sbR(_sb('delete', 'variantes?id=eq.' + v.id, undefined, 'return=minimal'), 'Eliminar');
     var quedan = _sbR(_sb('get', 'variantes?select=id&producto_id=eq.' + v.producto_id), 'Eliminar');
-    if (!quedan.length) {
-      var prod = _sbR(_sb('get', 'productos?select=imagenes&id=eq.' + v.producto_id), 'Eliminar')[0] || {};
-      fotos = fotos.concat(prod.imagenes || []);
-      _sbR(_sb('delete', 'productos?id=eq.' + v.producto_id, undefined, 'return=minimal'), 'Eliminar');
-    }
-    // Sus fotos van a la papelera: a los 5 minutos se borran, salvo que otro producto las use
-    try { _papeleraAnotar(fotos, [], { categoria: v.productos.categoria, nombre: v.productos.nombre, vid: v.id }); } catch (e) {}
-    return { ok: true };
+    if (!quedan.length) _sbR(_sb('delete', 'productos?id=eq.' + v.producto_id, undefined, 'return=minimal'), 'Eliminar');
+    // Sus fotos NO se tocan mientras esté en la papelera: recién al vencer pasan a la papelera de fotos
+    return { ok: true, papelera: true, dias: PAPELERA_PROD_DIAS };
+  },
+
+  // Productos borrados hace menos de 3 días (el CRM los muestra con "Restaurar")
+  ext_productos_papelera: function() {
+    try { purgarProductosPapelera(); } catch (e) {}
+    var ahora = new Date().getTime();
+    var items = _papeleraProdLeer().map(function(f) {
+      var d = f.valores || {}, va = d.variante || {};
+      var fotos = _papeleraProdFotos(d);
+      return { id: f.id, categoria: d.categoria || '', nombre: d.nombre || '', color: va.color || '', talle: va.talle || '',
+               precio: va.precio == null ? '' : va.precio, foto: fotos[0] || '', borrado: Number(d.borrado) || 0,
+               quedan: Math.max(0, Math.round((Number(d.borrado) + PAPELERA_PROD_MS - ahora) / 1000)) };
+    }).filter(function(x) { return x.quedan > 0; });
+    return { ok: true, items: items, dias: PAPELERA_PROD_DIAS };
+  },
+
+  // Devuelve a la tienda uno o varios borrados (ids de la papelera separados por coma)
+  ext_producto_restaurar: function(p) {
+    var ids = String(p.ids || p.id || '').split(',').map(function(x) { return parseInt(x, 10); }).filter(function(x) { return x > 0; });
+    if (!ids.length) return { ok: false, error: 'Falta qué restaurar' };
+    var lock = LockService.getScriptLock(); lock.waitLock(20000);
+    try {
+      var ahora = new Date().getTime(), hechos = 0;
+      var filas = _papeleraProdLeer().filter(function(f) { return ids.indexOf(Number(f.id)) >= 0; });
+      if (!filas.length) return { ok: false, error: 'Ya no está en la papelera: pasaron los 3 días o ya se restauró.' };
+      filas.sort(function(a, b) { return (Number(((a.valores || {}).variante || {}).orden) || 0) - (Number(((b.valores || {}).variante || {}).orden) || 0); });
+      if (filas.some(function(f) { return Number((f.valores || {}).borrado) + PAPELERA_PROD_MS <= ahora; }))
+        return { ok: false, error: 'Pasaron los 3 días: ya no se puede restaurar.' };
+      filas.forEach(function(f) {
+        var d = f.valores || {};
+        _papeleraProdRestaurar(d);
+        _papeleraBorrarFilas([f.id]);
+        hechos++;
+      });
+      return { ok: true, restaurados: hechos };
+    } finally { lock.releaseLock(); }
   },
 
   ext_categoria_agregar: function(p) {
@@ -1967,6 +2006,64 @@ var SBP = {
     return { ok: true, fotos: fotos };
   }
 };
+
+// ─── PAPELERA DE PRODUCTOS ───────────────────────────────────
+// Un producto (o una variante) borrado desde el CRM queda 3 días en la papelera con todos sus datos y se
+// puede restaurar. Mientras tanto no aparece en la tienda y sus fotos no se tocan. Al vencer, sus fotos
+// pasan a la papelera de fotos (que las borra a los 5 minutos si nadie más las usa).
+var PAPELERA_PROD_HOJA = 'papelera-productos';
+var PAPELERA_PROD_DIAS = 3;
+var PAPELERA_PROD_MS = PAPELERA_PROD_DIAS * 24 * 60 * 60 * 1000;
+
+function _papeleraProdLeer() {
+  return _sbR(_sb('get', 'crm_filas?select=id,valores&hoja=eq.' + PAPELERA_PROD_HOJA + '&order=orden'), 'Papelera') || [];
+}
+function _papeleraProdFotos(d) {
+  var va = d.variante || {};
+  return (va.imagenes || []).concat(va.imagen_url ? [va.imagen_url] : []).concat((d.producto && d.producto.imagenes) || []);
+}
+// Vuelve a crear una fila borrada. Primero con su mismo id; si la base no deja elegirlo, con uno nuevo.
+function _sbReinsertar(tabla, fila) {
+  var r = _sb('post', tabla, [fila], 'return=representation');
+  if (r.code < 200 || r.code >= 300) {
+    var sinId = {};
+    for (var k in fila) if (k !== 'id') sinId[k] = fila[k];
+    r = _sb('post', tabla, [sinId], 'return=representation');
+  }
+  return _sbR(r, 'Restaurar')[0];
+}
+function _papeleraProdRestaurar(d) {
+  var va = d.variante, pr = d.producto;
+  if (!va) throw 'La papelera no tiene los datos de ese producto';
+  // El producto puede seguir existiendo (se había borrado solo una variante) o haberse vuelto a crear
+  var prodId = null;
+  var porId = _sbR(_sb('get', 'productos?select=id&id=eq.' + Number(va.producto_id)), 'Restaurar');
+  if (porId.length) prodId = porId[0].id;
+  if (!prodId) {
+    var porNombre = _sbR(_sb('get', 'productos?select=id&categoria=eq.' + encodeURIComponent(d.categoria) +
+      '&nombre=eq.' + encodeURIComponent(d.nombre)), 'Restaurar');
+    if (porNombre.length) prodId = porNombre[0].id;
+  }
+  if (!prodId) {
+    if (!pr) throw 'La papelera no tiene los datos de ese producto';
+    prodId = _sbReinsertar('productos', pr).id;
+  }
+  var copia = {};
+  for (var k in va) copia[k] = va[k];
+  copia.producto_id = prodId;
+  _sbReinsertar('variantes', copia);
+}
+// Saca de la papelera lo que ya pasó los 3 días. Corre al abrir la papelera en el CRM y con la copia diaria.
+function purgarProductosPapelera() {
+  var limite = new Date().getTime() - PAPELERA_PROD_MS;
+  var vencidas = _papeleraProdLeer().filter(function(f) { return f.valores && Number(f.valores.borrado) <= limite; }).slice(0, 30);
+  vencidas.forEach(function(f) {
+    var d = f.valores, va = d.variante || {};
+    try { _papeleraAnotar(_papeleraProdFotos(d), [], { categoria: d.categoria, nombre: d.nombre, vid: va.id }); } catch (e) {}
+    _papeleraBorrarFilas([f.id]);
+  });
+  return { vencidas: vencidas.length };
+}
 
 // ─── PAPELERA DE FOTOS ───────────────────────────────────────
 // Una foto quitada de un producto o de una variante queda 5 minutos en la papelera (el CRM la
@@ -3187,6 +3284,7 @@ function extPedidoComprobante(p) {
 // en una planilla nueva dentro de la carpeta privada «VSB-Copias de seguridad» del Drive.
 // Conserva las últimas 30: las más viejas van a la papelera del Drive (se pueden recuperar 30 días más).
 function backupDiario() {
+  try { if (_productosEnSupabase()) purgarProductosPapelera(); } catch (e) {}
   var HOJAS = ['Pedidos externos', 'Pedidos', 'Clientes', 'Suscriptores', 'Avisos'];
   var libro = ss();
   var nombre = 'VSB copia ' + Utilities.formatDate(new Date(), 'GMT-3', 'yyyy-MM-dd');

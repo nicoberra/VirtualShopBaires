@@ -2040,3 +2040,19 @@ html.arrastrando-foto, html.arrastrando-foto * { cursor: grabbing !important; us
 .ped-falta-comp span { flex: 1 1 220px; }
 .ped-falta-comp .btn-sm { min-height: 40px; display: inline-flex; align-items: center; gap: 7px; }
 .ped-rapidos .btn-primary[disabled] { opacity: .45; cursor: not-allowed; }
+
+/* Papelera de productos (lo borrado se puede restaurar durante 3 días) */
+.papelera-prod-ayuda { margin: 0 0 14px; }
+.papelera-prod-fila { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--border); }
+.papelera-prod-fila:first-child { border-top: 0; }
+.papelera-prod-fila img, .papelera-prod-sinfoto { flex: none; width: 54px; height: 72px; border-radius: 8px; object-fit: cover; background: var(--bg2, #f1f3f6); }
+.papelera-prod-sinfoto { display: flex; align-items: center; justify-content: center; color: var(--text2); }
+.papelera-prod-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.papelera-prod-txt strong { overflow-wrap: anywhere; }
+.papelera-prod-tiempo { font-size: .8rem; font-weight: 600; color: #b45309; }
+.papelera-prod-fila .btn-sm { flex: none; }
+.papelera-prod-vacia { margin: 8px 0; color: var(--text2); display: flex; align-items: center; gap: 8px; }
+@media (max-width: 480px) {
+  .papelera-prod-fila { flex-wrap: wrap; }
+  .papelera-prod-fila .btn-sm { width: 100%; justify-content: center; }
+}

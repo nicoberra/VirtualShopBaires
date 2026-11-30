@@ -163,6 +163,14 @@ function fechaHoraPedido(s) {
 }
 
 // ─── Comprobante obligatorio en las transferencias ────────────
+// Medio de pago como se muestra en el CRM. Un pedido de Mercado Pago se crea ANTES de pagar: mientras
+// Mercado Pago no confirme el cobro figura «En espera de pago», para no dar a entender que ya pagó.
+function pagoVisible(p) {
+  const m = String((p && (p.metodoPago || p.metodo || p.pago)) || '').trim();
+  if (!/mercado\s*pago|^mp$/i.test(m)) return m;
+  const estado = (p && p.estado) || 'Pendiente';
+  return ['Confirmado', 'En camino', 'Entregado', 'Cancelado', 'Eliminado'].includes(estado) ? 'Mercado Pago' : 'En espera de pago';
+}
 function esTransferencia(p) { return p && p.fuente !== 'mp' && /transfer/i.test(String(p.metodoPago || p.metodo || '')); }
 function faltaComprobante(p) { return esTransferencia(p) && typeof _comprobante === 'function' && !_comprobante(p); }
 // Aviso + botón para adjuntar el comprobante que el cliente mandó por WhatsApp

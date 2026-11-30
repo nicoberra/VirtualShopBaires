@@ -57,12 +57,15 @@ function _evaluarFoto(img) {
 }
 document.addEventListener("load", (e) => {
   const t = e.target;
-  if (t && t.tagName === "IMG" && t.closest && t.closest(".product-img")) {
-    _evaluarFoto(t);
+  // Tarjetas del catálogo y ventana del producto
+  const caja = t && t.tagName === "IMG" && t.closest ? t.closest(".product-img, .modal-img") : null;
+  if (caja) {
+    if (caja.classList.contains("product-img")) _evaluarFoto(t);
     // Regla del dueño: nunca franjas blancas. Lo que la foto no llena se cubre con la misma foto desenfocada.
-    const caja = t.closest(".product-img");
     caja.style.setProperty("--foto-fondo", `url("${(t.currentSrc || t.src).replace(/"/g, "%22")}")`);
     caja.classList.add("con-fondo");
+    // Foto vertical (9:16): en la ventana del producto llena todo el espacio, sin bandas
+    if (caja.classList.contains("modal-img")) caja.classList.toggle("foto-vertical", t.naturalHeight / (t.naturalWidth || 1) >= 1.5);
   }
 }, true);
 function ponerFoto(imgEl, url) { imgEl.src = fotoSrc(url); imgEl.style.cssText = fotoEstilo(url); }

@@ -454,7 +454,7 @@ function verHistorialCliente(cli) {
         <div class="hist-productos">${hx(textoProductos(p)||'—')}</div>
         <div class="hist-meta">
           <span><i class="fa-solid fa-${esEnvio?'truck':'store-alt'}" style="margin-right:4px;color:var(--text2)"></i>${esEnvio?'Envío a domicilio':'Retiro en local'}</span>
-          <span><i class="fa-solid fa-credit-card" style="margin-right:4px;color:var(--text2)"></i>${hx(p.metodoPago||'—')}</span>
+          <span><i class="fa-solid fa-credit-card" style="margin-right:4px;color:var(--text2)"></i>${hx(pagoVisible(p)||'—')}</span>
           <span class="hist-total">$${Number(p.total||0).toLocaleString('es-AR')}</span>
         </div>
       </div>`;
@@ -687,7 +687,7 @@ function renderPedidos(list) {
     const orderNum = p.orderNumber || p.id || '';
     const total    = p.total  ? '$' + Number(p.total).toLocaleString('es-AR')
                    : p.monto  ? '$' + Number(p.monto).toLocaleString('es-AR') : '—';
-    const pago     = p.metodoPago || p.metodo || p.pago || '—';
+    const pago     = pagoVisible(p) || '—';
     const entrega  = p.metodoEntrega || '—';
     const estado   = p.estado || 'Pendiente';
 

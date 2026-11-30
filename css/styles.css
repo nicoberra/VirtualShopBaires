@@ -2613,41 +2613,69 @@ footer {
   padding: 32px 80px;    /* más padding lateral → phones más angostos */
   align-items: center;
 }
-/* Marco estilo iPhone */
+/* Marco estilo iPhone: aro de titanio (borde con degradé), bisel negro fino y pantalla redondeada */
 .hero-phone-frame {
   position: relative;
-  border-radius: 44px;
-  overflow: hidden;
+  isolation: isolate;
+  border-radius: 46px;
   height: 100%;
   max-width: 220px;      /* limita el ancho máximo */
   width: 100%;
   margin: 0 auto;        /* centra dentro de la columna */
-  border: 3px solid #3a3a3c;
+  padding: 5px;
+  border: 3px solid transparent;
+  background:
+    linear-gradient(#040405, #040405) padding-box,
+    linear-gradient(145deg, #a9a9af 0%, #4a4a50 15%, #19191c 40%, #55555b 60%, #1d1d20 80%, #8b8b91 100%) border-box;
   box-shadow:
-    0 0 0 1px #555,
     inset 0 0 0 1px rgba(255,255,255,0.08),
-    0 24px 60px rgba(0,0,0,0.5),
-    0 4px 16px rgba(0,0,0,0.3);
-  background: #000;
+    0 0 0 1px rgba(0,0,0,0.35),
+    0 44px 60px -26px rgba(20,20,35,0.6),
+    0 20px 30px -14px rgba(20,20,35,0.35);
 }
-/* Dynamic Island */
+/* Isla de la cámara, con el lente */
 .hero-phone-frame::before {
   content: '';
   position: absolute;
-  top: 12px;
+  top: 13px;
   left: 50%;
   transform: translateX(-50%);
-  width: 72px;
+  width: 32%;
   height: 20px;
-  background: #000;
-  border-radius: 12px;
+  background: radial-gradient(circle at 80% 50%, #1b2440 0 2px, #0a0d16 2.5px 4px, transparent 4.5px), #000;
+  border-radius: 999px;
   z-index: 10;
+}
+/* Reflejo del vidrio sobre la pantalla */
+.hero-phone-frame::after {
+  content: '';
+  position: absolute;
+  inset: 5px;
+  border-radius: 38px;
+  background: linear-gradient(128deg, rgba(255,255,255,0.13) 0%, rgba(255,255,255,0.04) 24%, transparent 44%);
+  box-shadow: inset 0 0 0 1px rgba(255,255,255,0.07);
+  pointer-events: none;
+  z-index: 5;
+}
+/* Botones de costado: silencio y volumen a la izquierda, encendido a la derecha */
+.hp-botones {
+  position: absolute;
+  inset: 0 -7px;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    linear-gradient(90deg, #77777d, #1f1f22) left 16% / 4px 4.5% no-repeat,
+    linear-gradient(90deg, #77777d, #1f1f22) left 27% / 4px 9% no-repeat,
+    linear-gradient(90deg, #77777d, #1f1f22) left 40% / 4px 9% no-repeat,
+    linear-gradient(270deg, #77777d, #1f1f22) right 32% / 4px 14% no-repeat;
 }
 .hero-vid {
   width: 100%;
   height: 100%;
   object-fit: cover;
   display: block;
+  border-radius: 38px;
+  background: #111;
 }
 .hero-video-overlay {
   position: absolute;
@@ -2658,8 +2686,7 @@ footer {
 /* Teléfonos laterales menos prominentes que el central */
 .hero-phone-frame:nth-child(1),
 .hero-phone-frame:nth-child(4) {
-  opacity: 0.72;
-  transform: scale(0.91);
+  transform: scale(0.91);   /* sin transparencia: sobre el fondo claro se veían lavados */
 }
 
 /* Texto sobre fondo oscuro */
@@ -2714,8 +2741,11 @@ footer {
 @media (max-width: 768px) {
   .hero-video-bg { min-height: 80vh; }
   .hero-video-grid { grid-template-columns: repeat(4, 1fr); padding: 16px 12px; gap: 8px; }
-  .hero-phone-frame { border-radius: 28px; }
-  .hero-phone-frame::before { width: 48px; height: 14px; top: 8px; }
+  .hero-phone-frame { border-radius: 28px; padding: 3px; border-width: 2px; }
+  .hero-phone-frame::before { width: 34%; height: 13px; top: 8px; }
+  .hero-phone-frame::after { inset: 3px; border-radius: 23px; }
+  .hero-vid { border-radius: 23px; }
+  .hp-botones { display: none; }
 }
 /* Mobile: iPhone frame slide derecha → izquierda */
 @keyframes phoneFrameSlideIn {
@@ -3889,3 +3919,24 @@ body { background: #f4f5f7; }
   background: var(--red-light); color: var(--red); font-size: .85rem; }
 .beneficios b { display: block; color: var(--white, #1A1A1A); font-size: .82rem; margin-bottom: 1px; }
 @media (max-width: 520px) { .beneficios { grid-template-columns: 1fr; gap: 10px; } }
+
+/* 2026-11-30 (pedido del dueño): en la ventana del producto la foto ocupa toda su columna, sin recuadro.
+   La columna tiene la forma de las fotos (9:16); si una foto no la llena, se rellena con la misma foto desenfocada. */
+.modal-img { isolation: isolate; }
+.modal-img img { padding: 0; position: relative; }
+.modal-img.con-fondo::before {
+  content: ""; position: absolute; inset: -24px; z-index: -1; pointer-events: none;
+  background: var(--foto-fondo) center / cover no-repeat;
+  filter: blur(24px) saturate(1.15); transform: scale(1.08);
+}
+.modal-dot { background: rgba(255,255,255,.7); box-shadow: 0 0 0 1px rgba(0,0,0,.28); }
+@media (min-width: 769px) {
+  .modal-box { height: min(88vh, 720px); }
+  .modal-img { flex: none; width: auto; min-width: 0; height: 100%; aspect-ratio: 9 / 16; }
+}
+@media (max-width: 768px) {
+  .modal-img { height: min(62dvh, 177.78vw); border-bottom: 0; }
+  .modal-img img { padding: 0; }
+  /* Foto vertical: llena todo el ancho; se recorta un poco de abajo (el piso), nunca de arriba */
+  .modal-img.foto-vertical img { object-fit: cover; object-position: center 20%; }
+}

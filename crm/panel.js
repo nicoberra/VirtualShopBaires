@@ -504,7 +504,7 @@ async function loadPanel() {
       return `<details class="panel-rec-det" data-k="${hx(_claveDe(p) + '|' + (p.orderNumber || ''))}"${abiertosPanel.has(_claveDe(p) + '|' + (p.orderNumber || '')) ? ' open' : ''}><summary class="panel-rec-item panel-rec-clickable">
         <div class="panel-rec-left">
           <div class="panel-rec-name">${hx(nombre)}</div>
-          <div class="panel-rec-sub">${typeof fechaHoraPedido === 'function' ? fechaHoraPedido(p.timestamp||p.fecha||'') : fmtFecha(p.timestamp||p.fecha||'')} · ${hx(p.metodoPago||p.metodo||'')}</div>
+          <div class="panel-rec-sub">${typeof fechaHoraPedido === 'function' ? fechaHoraPedido(p.timestamp||p.fecha||'') : fmtFecha(p.timestamp||p.fecha||'')} · ${hx(pagoVisible(p))}</div>
         </div>
         <div class="panel-rec-right">
           <div class="panel-rec-total">${total}</div>
@@ -872,7 +872,7 @@ function verHistorialCliente(cli) {
         <div class="hist-productos">${hx(textoProductos(p)||'—')}</div>
         <div class="hist-meta">
           <span><i class="fa-solid fa-${esEnvio?'truck':'store-alt'}" style="margin-right:4px;color:var(--text2)"></i>${esEnvio?'Envío a domicilio':'Retiro en local'}</span>
-          <span><i class="fa-solid fa-credit-card" style="margin-right:4px;color:var(--text2)"></i>${hx(p.metodoPago||'—')}</span>
+          <span><i class="fa-solid fa-credit-card" style="margin-right:4px;color:var(--text2)"></i>${hx(pagoVisible(p)||'—')}</span>
           <span class="hist-total">${fmtMoney(_num(p.total !== undefined && p.total !== '' ? p.total : p.monto))}</span>
         </div>
       </div>`;
@@ -1127,7 +1127,7 @@ function renderPedidos(list) {
     const orderNum = p.orderNumber || p.id || '';
     const total    = p.total  ? '$' + Number(p.total).toLocaleString('es-AR')
                    : p.monto  ? '$' + Number(p.monto).toLocaleString('es-AR') : '—';
-    const pago     = p.metodoPago || p.metodo || p.pago || '—';
+    const pago     = pagoVisible(p) || '—';
     const entrega  = p.metodoEntrega || '—';
     const estado   = p.estado || 'Pendiente';
 

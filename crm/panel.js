@@ -204,7 +204,7 @@ async function logout() {
 
 let currentSec = '';
 
-function goTo(sec) {
+function goTo(sec, opts) {
   document.querySelectorAll('.sec').forEach(s => s.classList.remove('active'));
   const el = $('sec-' + sec);
   if (el) el.classList.add('active');
@@ -212,11 +212,40 @@ function goTo(sec) {
   document.querySelectorAll('.nav-link, .mnav-btn').forEach(a => a.classList.remove('active'));
   document.querySelectorAll(`[data-sec="${sec}"]`).forEach(a => a.classList.add('active'));
 
+  // Celular (como en el CRM de SanOu): sin barra de abajo; cada sección muestra «‹ Inicio» y su título,
+  // y el botón o el gesto de «atrás» del teléfono vuelve al Inicio en lugar de salir del CRM.
+  opts = opts || {};
+  document.body.classList.toggle('en-sec', sec !== 'panel');
+  const tit = $('sec-titulo'); if (tit) tit.textContent = SEC_TITULOS[sec] || '';
+  if (esCelu() && currentSec !== sec) {
+    try {
+      if (sec !== 'panel' && !opts.desdeHistorial) {
+        if (history.state && history.state.sec) history.replaceState({ sec }, '', location.pathname);
+        else history.pushState({ sec }, '', location.pathname);
+      }
+    } catch (e) {}
+    window.scrollTo(0, 0);
+  }
+
   if (currentSec !== sec) {
     currentSec = sec;
     loadSection(sec);
   }
 }
+const SEC_TITULOS = { facturacion: 'Facturación', clientes: 'Clientes', productos: 'Productos', pedidos: 'Pedidos', comprobantes: 'Pagos', leads: 'Consultas' };
+function esCelu() { try { return matchMedia('(max-width: 768px)').matches; } catch (e) { return false; } }
+function volverInicio() {
+  if (currentSec === 'panel') { window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
+  if (esCelu() && history.state && history.state.sec) { history.back(); return; }
+  goTo('panel');
+}
+if (typeof window !== 'undefined' && window.addEventListener) window.addEventListener('popstate', () => {
+  if (!esCelu()) return;
+  const st = history.state;
+  if (st && st.sec) { if (currentSec !== st.sec) goTo(st.sec, { desdeHistorial: true }); }
+  else if (currentSec !== 'panel') goTo('panel', { desdeHistorial: true });
+});
+if (document.body && document.body.classList) document.body.classList.add('con-volver');
 
 function loadSection(sec) {
   const loaders = {
@@ -634,71 +663,129 @@ async function loadFacturacion(force=false) {
   }
 }
 
-function factTab(tab) {
-  _factTab = tab;
-  document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
-  renderFact();
+function factTab(tab) { _factTab = tab; renderFact(); }   // quedó de la versión con pestañas
+
+// Facturación en una sola pantalla (como en el CRM de SanOu): mosaicos de esta semana / este mes / este año,
+// beneficio, promedios y las listas por año, mes y semana. Cada fila se despliega con sus compras y productos.
+const _factAbiertas = new Set();                       // filas desplegadas: quedan así aunque se actualice
+const _factVerTodo = { meses: false, semanas: false };
+const FACT_CORTE = 6;                                   // meses y semanas que se ven sin tocar «Ver todos»
+
+function _factDe(lista, d) {
+  return lista.find(b => b.d.getTime() === d.getTime()) || { monto: 0, ben: 0, benParcial: false, n: 0, pendN: 0, pendMonto: 0, d, prod: {}, compras: [] };
 }
+function _factBen(b) {
+  if (!b.n || (b.benParcial && !b.ben)) return '—';
+  return fmtMoney(b.ben) + (b.benParcial ? ' *' : '');
+}
+function _factVentas(n) { return n === 1 ? '1 venta' : n + ' ventas'; }
 
 function renderFact() {
   if (!_factData) return;
-  const rows = _factData[_factTab];
-  const el = $('fact-table');
-  if (!rows.length) { el.innerHTML = uiVacio('fa-chart-line', 'Todavía no hay ventas', 'Cuando entren pedidos vas a ver acá lo facturado por año, mes y semana.', { texto: 'Ir a Pedidos', onclick: "goTo('pedidos')" }); return; }
+  const el = $('fact-table'), D = _factData;
+  if (!D.anios.length) {
+    el.innerHTML = uiVacio('fa-chart-line', 'Todavía no hay ventas', 'Cuando entren pedidos vas a ver acá lo facturado por año, mes y semana.', { texto: 'Ir a Pedidos', onclick: "goTo('pedidos')" });
+    return;
+  }
+  const hoy = new Date();
+  const sem  = _factDe(D.semanas, lunesDe(hoy));
+  const mes  = _factDe(D.meses, new Date(hoy.getFullYear(), hoy.getMonth(), 1));
+  const anio = _factDe(D.anios, new Date(hoy.getFullYear(), 0, 1));
+
+  // Promedios: desde la primera venta cobrada hasta hoy
+  const tot = D.anios.reduce((t, b) => ({ monto: t.monto + b.monto, ben: t.ben + b.ben, n: t.n + b.n, parcial: t.parcial || b.benParcial }), { monto: 0, ben: 0, n: 0, parcial: false });
+  let primera = null;
+  D.anios.forEach(b => b.compras.forEach(v => { if (ESTADOS_COBRADOS.includes(v.estado) && (!primera || v.fecha < primera)) primera = v.fecha; }));
+  const semanasT = primera ? Math.max(1, Math.ceil((hoy - lunesDe(primera)) / (7 * 864e5))) : 1;
+  const mesesT   = primera ? Math.max(1, (hoy.getFullYear() - primera.getFullYear()) * 12 + hoy.getMonth() - primera.getMonth() + 1) : 1;
+  const uno = n => (Math.round(n * 10) / 10).toLocaleString('es-AR');
+  const hayBen = tot.n > 0 && !(tot.parcial && !tot.ben);
+  const marca = tot.parcial ? ' *' : '';
+
+  const mosaico = (icono, titulo, valor, sub, ben) => `
+    <div class="fact-card${ben ? ' fact-card-ben' : ''}">
+      <i class="fa-solid ${icono} fact-card-ic" aria-hidden="true"></i>
+      <div class="fact-card-val">${valor}</div>
+      <div class="fact-card-tit">${titulo}</div>
+      <div class="fact-card-sub">${sub}</div>
+    </div>`;
+  const subBen = b => !b.n ? 'sin ventas' : (b.benParcial ? 'faltan costos de algunos productos' : _factVentas(b.n));
+  const fila = (tab, b) => {
+    const k = tab + '|' + b.d.getTime(), ab = _factAbiertas.has(k);
+    return `<div class="fact-fila${ab ? ' abierta' : ''}" role="button" tabindex="0" aria-expanded="${ab}" data-k="${k}">
+        <span class="fact-et"><span class="fact-et-tit"><i class="fa-solid fa-chevron-right fact-chev" aria-hidden="true"></i>${hx(fmtPeriodo(tab, b))}</span>
+          <small>${_factVentas(b.n)}${b.pendN ? ' · ' + b.pendN + ' sin pagar (' + fmtMoney(b.pendMonto) + ')' : ''}</small></span>
+        <span class="fact-cifras"><b>${fmtMoney(b.monto)}</b><span class="fact-ben${b.ben < 0 ? ' negativa' : ''}">${b.n ? '↑ ' + _factBen(b) : ''}</span></span>
+      </div>
+      <div class="fact-det" data-det="${k}"${ab ? '' : ' hidden'}>${ab ? _factDetalle(b) : ''}</div>`;
+  };
+  const lista = (tab, titulo, icono) => {
+    const todas = D[tab], corta = tab !== 'anios' && !_factVerTodo[tab] && todas.length > FACT_CORTE;
+    const filas = corta ? todas.slice(0, FACT_CORTE) : todas;
+    return `<div class="fact-lista"><h3><i class="fa-solid ${icono}" aria-hidden="true"></i> ${titulo} <small>facturación · beneficio</small></h3>
+      ${filas.map(b => fila(tab, b)).join('')}
+      ${corta ? `<button type="button" class="btn-secondary btn-sm fact-mas" data-tab="${tab}">Ver ${tab === 'meses' ? 'todos los meses' : 'todas las semanas'} (${todas.length})</button>` : ''}
+    </div>`;
+  };
+
   el.innerHTML = `
-    <table>
-      <thead><tr>
-        <th>Período</th><th>N° ventas</th><th>Facturado</th><th>Beneficio</th><th>Pendientes de pago</th>
-      </tr></thead>
-      <tbody id="fact-tbody"></tbody>
-    </table>`;
-  const tbody = $('fact-tbody');
-  rows.forEach((b,i) => {
-    const rid = 'frow'+i;
-    const tr = document.createElement('tr');
-    tr.className = 'fact-row'; tr.dataset.rid = rid;
-    tr.innerHTML = `
-      <td><i class="fa-solid fa-chevron-right" id="ficon-${rid}" style="font-size:0.7rem;margin-right:8px;color:var(--text2);transition:transform 0.2s"></i>${fmtPeriodo(_factTab,b)}</td>
-      <td>${b.n}</td>
-      <td>${fmtMoney(b.monto)}</td>
-      <td class="${b.ben>=0?'text-green':'text-red'}" title="${b.benParcial ? 'Faltan costos de algunos productos: el beneficio no es exacto' : ''}">${b.n ? (b.benParcial && !b.ben ? '—' : fmtMoney(b.ben) + (b.benParcial ? ' *' : '')) : '—'}</td>
-      <td class="text-muted">${b.pendN ? b.pendN + ' · ' + fmtMoney(b.pendMonto) : '—'}</td>`;
-    tr.onclick = () => toggleFactDetail(rid, b);
-    tbody.appendChild(tr);
-    const det = document.createElement('tr');
-    det.id = rid; det.className = 'fact-detail-row'; det.style.display='none';
-    det.innerHTML = `<td colspan="5"><div class="fact-detail-inner" id="${rid}-inner"></div></td>`;
-    tbody.appendChild(det);
+    <h2 class="fact-sec">Facturación</h2>
+    <div class="fact-cards">
+      ${mosaico('fa-calendar-week', 'Esta semana', fmtMoney(sem.monto), _factVentas(sem.n))}
+      ${mosaico('fa-calendar-days', 'Este mes', fmtMoney(mes.monto), _factVentas(mes.n))}
+      ${mosaico('fa-calendar', 'Este año', fmtMoney(anio.monto), _factVentas(anio.n))}
+    </div>
+    <h2 class="fact-sec">Beneficio <small>(facturación − costo)</small></h2>
+    <div class="fact-cards">
+      ${mosaico('fa-arrow-trend-up', 'Esta semana', _factBen(sem), subBen(sem), true)}
+      ${mosaico('fa-arrow-trend-up', 'Este mes', _factBen(mes), subBen(mes), true)}
+      ${mosaico('fa-arrow-trend-up', 'Este año', _factBen(anio), subBen(anio), true)}
+    </div>
+    <div class="fact-prom"><h3>Promedios</h3>
+      <div class="fact-prom-grid">
+        <div><span>${uno(tot.n / semanasT)}</span>ventas / semana</div>
+        <div><span>${uno(tot.n / mesesT)}</span>ventas / mes</div>
+        <div><span>${fmtMoney(Math.round(tot.monto / semanasT))}</span>por semana</div>
+        <div><span>${fmtMoney(Math.round(tot.monto / mesesT))}</span>por mes</div>
+        <div><span class="fact-prom-ben">${hayBen ? fmtMoney(Math.round(tot.ben / semanasT)) + marca : '—'}</span>beneficio / semana</div>
+        <div><span class="fact-prom-ben">${hayBen ? fmtMoney(Math.round(tot.ben / mesesT)) + marca : '—'}</span>beneficio / mes</div>
+      </div>
+      ${primera ? `<p class="fact-nota">Desde la primera venta cobrada (${primera.toLocaleDateString('es-AR')}).</p>` : ''}
+    </div>
+    ${lista('anios', 'Por año', 'fa-calendar')}
+    ${lista('meses', 'Por mes', 'fa-calendar-days')}
+    ${lista('semanas', 'Por semana', 'fa-calendar-week')}
+    ${tot.parcial ? '<p class="fact-nota">* Beneficio aproximado: faltan los costos de algunos productos.</p>' : ''}`;
+
+  el.querySelectorAll('.fact-fila').forEach(f => {
+    const abrir = () => {
+      const k = f.dataset.k, det = el.querySelector(`[data-det="${k}"]`), ab = det.hidden;
+      if (ab && !det.innerHTML) { const [tab, t] = k.split('|'); const b = D[tab].find(x => String(x.d.getTime()) === t); if (b) det.innerHTML = _factDetalle(b); }
+      det.hidden = !ab; f.classList.toggle('abierta', ab); f.setAttribute('aria-expanded', String(ab));
+      if (ab) _factAbiertas.add(k); else _factAbiertas.delete(k);
+    };
+    f.addEventListener('click', abrir);
+    f.addEventListener('keydown', ev => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); abrir(); } });
   });
+  el.querySelectorAll('.fact-mas').forEach(b => b.addEventListener('click', () => { _factVerTodo[b.dataset.tab] = true; renderFact(); }));
 }
 
-function toggleFactDetail(rid, b) {
-  const row = $(rid);
-  const icon = $('ficon-'+rid);
-  if (row.style.display === 'none') {
-    row.style.display = '';
-    if (icon) icon.style.transform = 'rotate(90deg)';
-    const inner = $(rid+'-inner');
-    const prods = Object.entries(b.prod).sort((a,z)=>z[1]-a[1]);
-    const compras = [...(b.compras || [])].sort((a, z) => z.fecha - a.fecha);
-    inner.innerHTML = `
-      <div class="fact-compras-tit">Compras del período (${compras.length})</div>
-      <div class="fact-compras">${compras.map(v => `
-        <div class="fact-compra">
-          <div class="fc-top"><strong>${hx(v.cliente)}</strong><span class="fc-monto">${fmtMoney(v.monto)}</span></div>
-          <div class="fc-sub">${v.fecha.toLocaleDateString('es-AR')}${v.numero ? ' · ' + hx(v.numero) : ''}${v.pago ? ' · ' + hx(v.pago) : ''} · ${badgeEstado(v.estado)}</div>
-          ${v.detalle ? `<div class="fc-prod"><span class="ped-label">Productos:</span> ${hx(v.detalle)}</div>` : ''}
-        </div>`).join('') || '<p class="text-muted">Sin compras</p>'}</div>
-      ${prods.length ? `<div class="fact-compras-tit">Productos vendidos</div>
-      <table style="font-size:0.82rem">
-        <thead><tr><th>Producto</th><th>Cantidad vendida</th></tr></thead>
-        <tbody>${prods.map(([n,c])=>`<tr><td>${hx(n)}</td><td>${hx(c)}</td></tr>`).join('')}</tbody>
-      </table>` : ''}`;
-  } else {
-    row.style.display = 'none';
-    if (icon) icon.style.transform = 'rotate(0deg)';
-  }
+// Lo que se ve al desplegar un período: sus compras y los productos vendidos
+function _factDetalle(b) {
+  const prods = Object.entries(b.prod).sort((a, z) => z[1] - a[1]);
+  const compras = [...(b.compras || [])].sort((a, z) => z.fecha - a.fecha);
+  return `
+    <div class="fact-compras-tit">Compras del período (${compras.length})</div>
+    <div class="fact-compras">${compras.map(v => `
+      <div class="fact-compra">
+        <div class="fc-top"><strong>${hx(v.cliente)}</strong><span class="fc-monto">${fmtMoney(v.monto)}</span></div>
+        <div class="fc-sub">${v.fecha.toLocaleDateString('es-AR')}${v.numero ? ' · ' + hx(v.numero) : ''}${v.pago ? ' · ' + hx(pagoVisible({ metodoPago: v.pago, estado: v.estado })) : ''} · ${badgeEstado(v.estado)}</div>
+        ${v.detalle ? `<div class="fc-prod"><span class="ped-label">Productos:</span> ${hx(textoProductos({ productos: v.detalle }))}</div>` : ''}
+      </div>`).join('') || '<p class="text-muted">Sin compras</p>'}</div>
+    ${prods.length ? `<div class="fact-compras-tit">Productos vendidos</div>
+      <div class="fact-prods">${prods.map(([n, c]) => `<div class="fact-prod-fila"><span>${hx(n)}</span><b>×${hx(c)}</b></div>`).join('')}</div>` : ''}`;
 }
+
 
 // ─── CLIENTES ────────────────────────────────────────────────
 

@@ -14,7 +14,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800&display=swap">
-  <link rel="stylesheet" href="panel.css?v=64">
+  <link rel="stylesheet" href="panel.css?v=65">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
 </head>
 <body>
@@ -113,13 +113,15 @@
       <div class="prod-toolbar">
         <label class="search-box">
           <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
-          <input type="search" id="prod-search" placeholder="Buscar por nombre o SKU…" aria-label="Buscar producto" oninput="filtrarProductos()">
+          <input type="search" id="prod-search" placeholder="Buscar producto o SKU…" aria-label="Buscar producto" oninput="filtrarProductos()">
         </label>
+        <button type="button" class="btn-primary prod-agregar-celu" onclick="abrirModalNuevoProd()"><i class="fa-solid fa-plus" aria-hidden="true"></i> Nuevo producto</button>
         <div class="filtros-wrap">
           <button type="button" class="btn-filtros" id="btn-filtros" onclick="toggleFiltros()" aria-expanded="false" aria-controls="filtros-panel"><i class="fa-solid fa-sliders"></i> Filtros <span id="filtros-n" class="filtros-n" hidden></span></button>
           <div id="filtros-panel" class="filtros-panel" hidden></div>
         </div>
       </div>
+      <button type="button" id="prod-cats-btn" class="prod-cats-btn" aria-expanded="false" aria-controls="prod-cats" onclick="toggleProdCats()"><i class="fa-solid fa-layer-group" aria-hidden="true"></i><span id="prod-cats-txt">Todas las categorías</span><i class="fa-solid fa-chevron-down prod-cats-flecha" aria-hidden="true"></i></button>
       <div id="prod-cats" class="chip-row prod-chips"></div>
       <div id="prod-stock-ver" class="stock-ver" role="group" aria-label="Qué productos mostrar"></div>
       <div class="card table-wrap prod-card"><div id="prod-pag-arriba" class="prod-pag prod-pag-arriba"></div><div id="prod-table"></div><div id="prod-pag" class="prod-pag"></div></div>
@@ -464,7 +466,7 @@
 <script src="panel-ops.js?v=41"></script>
 <script src="version-crm.js?v=4"></script>
 <script src="orden-fotos.js?v=1"></script>
-<script src="productos-crm.js?v=44"></script>
+<script src="productos-crm.js?v=45"></script>
 <script src="nav-movil.js?v=1"></script>
 <script src="login-glass.js?v=3"></script>
 <script src="confianza.js?v=2"></script>

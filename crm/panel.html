@@ -14,7 +14,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800&display=swap">
-  <link rel="stylesheet" href="panel.css?v=64">
+  <link rel="stylesheet" href="panel.css?v=65">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
 </head>
 <body>
@@ -60,6 +60,7 @@
     <div class="mobile-logo"><img class="nav-logo-img" src="logo-vsb.webp?v=3" alt="Virtual Shop Baires" width="720" height="243"></div>
     <button id="btn-refresh-global" class="btn-refresh" onclick="refreshCurrent()" title="Actualizar" aria-label="Actualizar"><i class="fa-solid fa-rotate-right"></i></button>
     <button type="button" class="btn-refresh btn-salir-movil" onclick="if(confirm('¿Querés salir del CRM?'))logout()" title="Salir" aria-label="Salir del CRM"><i class="fa-solid fa-right-from-bracket"></i></button>
+    <div class="sec-bar" id="sec-bar"><button type="button" onclick="volverInicio()" aria-label="Volver al inicio"><i class="fa-solid fa-chevron-left" aria-hidden="true"></i> Inicio</button><span id="sec-titulo"></span></div>
     <div id="mobile-nav-scroll">
       <button class="mnav-btn" data-sec="panel"        onclick="goTo('panel')">        <i class="fa-solid fa-house"></i><span class="mnav-label">Inicio</span></button>
       <button class="mnav-btn" data-sec="facturacion"  onclick="goTo('facturacion')">  <i class="fa-solid fa-dollar-sign"></i><span class="mnav-label">Factura</span></button>
@@ -120,12 +121,7 @@
     <!-- FACTURACIÓN -->
     <section id="sec-facturacion" class="sec">
       <h1 class="sec-title">Facturación</h1>
-      <div class="tab-bar">
-        <button class="tab-btn active" data-tab="anios"   onclick="factTab('anios')">Anual</button>
-        <button class="tab-btn"        data-tab="meses"   onclick="factTab('meses')">Mensual</button>
-        <button class="tab-btn"        data-tab="semanas" onclick="factTab('semanas')">Semanal</button>
-      </div>
-      <div id="fact-table" class="card"></div>
+      <div id="fact-table" class="fact-vista"></div>
     </section>
 
     <!-- CLIENTES -->
@@ -156,8 +152,9 @@
       <div class="prod-toolbar">
         <label class="search-box">
           <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
-          <input type="search" id="prod-search" placeholder="Buscar por nombre o SKU…" aria-label="Buscar producto" oninput="filtrarProductos()">
+          <input type="search" id="prod-search" placeholder="Buscar producto o SKU…" aria-label="Buscar producto" oninput="filtrarProductos()">
         </label>
+        <button type="button" class="btn-primary prod-agregar-celu" onclick="abrirModalNuevoProd()"><i class="fa-solid fa-plus" aria-hidden="true"></i> Nuevo producto</button>
         <select id="prod-orden" class="sel prod-orden" aria-label="Ordenar productos" onchange="cambiarOrdenProductos(this.value)">
           <option value="normal">Orden: como está cargado</option>
           <option value="precio-asc">Precio: menor a mayor</option>
@@ -168,6 +165,7 @@
           <div id="filtros-panel" class="filtros-panel" hidden></div>
         </div>
       </div>
+      <button type="button" id="prod-cats-btn" class="prod-cats-btn" aria-expanded="false" aria-controls="prod-cats" onclick="toggleProdCats()"><i class="fa-solid fa-layer-group" aria-hidden="true"></i><span id="prod-cats-txt">Todas las categorías</span><i class="fa-solid fa-chevron-down prod-cats-flecha" aria-hidden="true"></i></button>
       <div id="prod-cats" class="chip-row prod-chips"></div>
       <div id="prod-stock-ver" class="stock-ver" role="group" aria-label="Qué productos mostrar"></div>
       <div class="card table-wrap prod-card"><div id="prod-pag-arriba" class="prod-pag prod-pag-arriba"></div><div id="prod-table"></div><div id="prod-pag" class="prod-pag"></div></div>
@@ -539,10 +537,10 @@
 
 <script src="estados.js?v=1"></script>
 <script src="pedido-contacto.js?v=6"></script>
-<script src="panel.js?v=41"></script>
+<script src="panel.js?v=42"></script>
 <script src="version-crm.js?v=4"></script>
 <script src="orden-fotos.js?v=1"></script>
-<script src="productos-crm.js?v=44"></script>
+<script src="productos-crm.js?v=45"></script>
 <script src="leads-crm.js?v=1"></script>
 <script src="nav-movil.js?v=1"></script>
 <script src="login-glass.js?v=3"></script>

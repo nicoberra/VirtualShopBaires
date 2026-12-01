@@ -237,8 +237,19 @@ function buildProdCats() {
     return `<span class="chip${active}" data-cat="${escHtml(c)}">${escHtml(c)}</span>`;
   }).join('');
   $('prod-cats').querySelectorAll('.chip').forEach(ch => {
-    ch.addEventListener('click', () => setProdCat(ch.dataset.cat));
+    ch.addEventListener('click', () => { toggleProdCats(false); setProdCat(ch.dataset.cat); });   // al elegir, se pliega
   });
+  const txt = $('prod-cats-txt');
+  if (txt) txt.textContent = _prodCatFil === 'Todos' ? 'Todas las categorías' : _prodCatFil;
+}
+
+// Celular: las categorías van plegadas en un botón (se abre y se cierra solo cuando lo tocás)
+function toggleProdCats(abrir) {
+  const c = $('prod-cats'), b = $('prod-cats-btn');
+  if (!c || !b) return;
+  const si = abrir === undefined ? !c.classList.contains('abierto') : !!abrir;
+  c.classList.toggle('abierto', si);
+  b.setAttribute('aria-expanded', String(si));
 }
 
 // Lista de categorías: cuántos productos tiene cada una, ver, agregar y eliminar
@@ -1966,6 +1977,7 @@ function renderProductosCards(list) {
   tanda();
 }
 
+const _pcardsDesplegadas = new Set();
 function buildProdCard(g) {
   const p0 = g[0], varios = g.length > 1;
   const precios = g.map(v => _precioNum(v.precio));
@@ -1977,6 +1989,7 @@ function buildProdCard(g) {
   card.innerHTML = `
     <div class="pcard-top">
       ${prodThumb(_miniProducto(g), 60)}
+      <i class="fa-solid fa-chevron-down pcard-chev" aria-hidden="true"></i>
       <div class="pcard-info">
         <div class="pcard-nombre">${escHtml(p0.nombre)}</div>
         <div class="pcard-meta">
@@ -2019,7 +2032,19 @@ function buildProdCard(g) {
   };
   if (vars && _gruposAbiertos.has(clave)) { pintarVariantes(); vars.hidden = false; card.classList.add('abierta'); }
 
-  card.querySelector('.pcard-top').addEventListener('click', () => editarProducto(p0, varios ? 'producto' : 'completo'));
+  // Celular: la tarjeta es compacta y al tocarla se despliegan sus botones. Queda como la dejaste aunque la lista se actualice.
+  if (_pcardsDesplegadas.has(clave) || _gruposAbiertos.has(clave)) card.classList.add('pcard-desplegada');
+  const cabeza = card.querySelector('.pcard-top');
+  cabeza.setAttribute('role', 'button'); cabeza.tabIndex = 0;
+  cabeza.setAttribute('aria-expanded', String(card.classList.contains('pcard-desplegada')));
+  const desplegar = () => {
+    const ab = !card.classList.contains('pcard-desplegada');
+    card.classList.toggle('pcard-desplegada', ab);
+    cabeza.setAttribute('aria-expanded', String(ab));
+    if (ab) _pcardsDesplegadas.add(clave); else _pcardsDesplegadas.delete(clave);
+  };
+  cabeza.addEventListener('click', desplegar);
+  cabeza.addEventListener('keydown', ev => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); desplegar(); } });
   card.querySelector('[data-a="editar"]').addEventListener('click', () => editarProducto(p0, varios ? 'producto' : 'completo'));
   card.querySelector('[data-a="variante"]').addEventListener('click', () => abrirAgregarVariante(g));
   card.querySelector('[data-a="eliminar"]').addEventListener('click', () => varios ? eliminarGrupo(g) : eliminarProducto(p0));

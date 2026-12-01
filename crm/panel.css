@@ -2093,3 +2093,41 @@ html.arrastrando-foto, html.arrastrando-foto * { cursor: grabbing !important; us
 .panel-ops-prod-stock { font-size: .82rem; font-weight: 600; color: var(--green, #15803d); }
 .panel-ops-prod-stock.sin { color: #b42318; }
 .panel-ops-buscar-mas { margin: 8px 6px 6px; }
+
+/* ── Celular (pedido del dueño, 1/12/2026) ─────────────────────────────────────────────────────────
+   Clientes: cada cliente es una tarjeta que entra en la pantalla (antes era una tabla ancha, con filas
+   altísimas y que había que arrastrar de costado). No cambia nada del funcionamiento. */
+@media (max-width: 640px) {
+  #sec-clientes .table-wrap { padding: 0; background: none; border: 0; box-shadow: none; overflow: visible; }
+  #cli-table table { display: block; min-width: 0; }
+  #cli-table thead { display: none; }
+  #cli-table tbody { display: grid; gap: 10px; }
+  #cli-table tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 5px 10px; align-items: center;
+    padding: 14px 14px 12px; background: var(--bg2); border: 1px solid var(--border); border-radius: 14px; }
+  #cli-table td { display: block; padding: 0; border: 0; min-width: 0; overflow-wrap: anywhere; text-align: left !important; white-space: normal !important; }
+  #cli-table td.td-nombre { grid-column: 1; grid-row: 1; font-size: 1.08rem; line-height: 1.25; }
+  #cli-table td:nth-child(5) { grid-column: 2; grid-row: 1; justify-self: end; }
+  #cli-table td:nth-child(5) .badge::before { content: "Compras: "; }
+  #cli-table td:nth-child(2), #cli-table td:nth-child(3) { grid-column: 1 / -1; font-size: .93rem; color: var(--text2); }
+  #cli-table td:nth-child(2)::before, #cli-table td:nth-child(3)::before { font-family: "Font Awesome 6 Free"; font-weight: 900; margin-right: 8px; opacity: .7; }
+  #cli-table td:nth-child(2)::before { content: "\f0e0"; }
+  #cli-table td:nth-child(3)::before { content: "\f095"; }
+  #cli-table td.hide-mobile { display: none !important; }
+  #cli-table td.cli-gastado, #cli-table td.cli-alta { font-size: .85rem; color: var(--text2); }
+  #cli-table td.cli-gastado { grid-column: 1; }
+  #cli-table td.cli-gastado::before { content: "Gastado: "; }
+  #cli-table td.cli-alta { justify-self: end; }
+  #cli-table td.cli-alta::before { content: "Alta: "; }
+  #cli-table td.td-actions { grid-column: 1 / -1; display: flex; flex-wrap: nowrap; gap: 8px; margin-top: 8px; padding-top: 10px; border-top: 1px solid var(--border); }
+  #cli-table td.td-actions .btn-icon { flex: 1; min-height: 52px; display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; padding: 6px 4px; }
+  /* Cada botón dice qué hace (antes eran solo íconos) */
+  #cli-table td.td-actions .btn-icon::after { content: attr(title); font-size: .7rem; font-weight: 600; line-height: 1.1; white-space: nowrap; }
+
+  /* Productos: el buscador ocupa todo el ancho (antes quedaba aplastado en un cuadradito y no se podía escribir) */
+  .prod-toolbar { flex-wrap: wrap; gap: 10px; }
+  .prod-toolbar .search-box { order: 1; flex: 1 1 100%; }
+  .prod-toolbar .search-box input[type=search] { width: 100%; font-size: 16px; }   /* 16 px: el iPhone no hace zoom al tocar */
+  .prod-toolbar .filtros-wrap { order: 2; flex: 0 0 auto; }
+  .prod-toolbar .prod-orden { order: 3; flex: 1 1 0; width: auto; min-width: 0; }
+  .prod-header .sec-actions .btn-primary { grid-column: 1 / -1; }
+}

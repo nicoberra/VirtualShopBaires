@@ -2171,7 +2171,6 @@ html.arrastrando-foto, html.arrastrando-foto * { cursor: grabbing !important; us
   /* Navegación: sin barra de abajo. Cada sección tiene «‹ Inicio» a la izquierda y su título al centro */
   body.con-volver .mnav-abajo { display: none !important; }
   body.con-volver #main-content { padding-bottom: calc(28px + env(safe-area-inset-bottom)); }
-  body.con-volver .toast { bottom: calc(24px + env(safe-area-inset-bottom)); }
   body.en-sec .sec-bar { display: flex; align-items: center; grid-column: 1 / -1; margin: 10px -12px -10px; padding: 4px 10px; border-top: 1px solid var(--border); background: #fff; }
   .sec-bar button { display: inline-flex; align-items: center; gap: 6px; min-height: 42px; padding: 0 6px; border: 0; background: none;
     color: var(--red); font: inherit; font-weight: 800; font-size: .98rem; cursor: pointer; border-radius: 8px; }
@@ -2209,4 +2208,10 @@ html.arrastrando-foto, html.arrastrando-foto * { cursor: grabbing !important; us
   .fact-cards { grid-template-columns: 1fr 1fr; gap: 10px; }
   .fact-card { padding: 14px; }
   .fact-card-val { font-size: 1.3rem; }
+}
+
+/* Celular: con una ventana abierta, la página de atrás no se mueve (nav-movil.js pone la clase) */
+@media (max-width: 768px) {
+  html.ventana-abierta, html.ventana-abierta body { overflow: hidden; }
+  .modal-backdrop, .modal-body, .mprod-body { overscroll-behavior: contain; }
 }

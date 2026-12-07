@@ -37,3 +37,31 @@
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(ubicar);
   ubicar();
 })();
+
+// ============================================================
+//  Celular: con una ventana abierta (editar producto, confirmar…)
+//  la lista de atrás queda quieta. En el iPhone, al deslizar dentro
+//  de la ventana o al tocar un casillero, la página de atrás se movía
+//  y al cerrar aparecías en otra parte. Ahora se traba mientras haya
+//  una ventana abierta y al cerrarla vuelve exactamente a donde estabas.
+// ============================================================
+(function () {
+  const celu = window.matchMedia('(max-width: 768px)');
+  let trabada = false, y = 0, pendiente = false;
+  const hayVentana = () => [...document.querySelectorAll('.modal-backdrop')]
+    .some(m => m.style.display && m.style.display !== 'none' && m.getClientRects().length);
+  const revisar = () => {
+    pendiente = false;
+    const abrir = celu.matches && hayVentana();
+    if (abrir && !trabada) {
+      y = window.scrollY; trabada = true;
+      document.documentElement.classList.add('ventana-abierta');
+    } else if (!abrir && trabada) {
+      trabada = false;
+      document.documentElement.classList.remove('ventana-abierta');
+      if (Math.abs(window.scrollY - y) > 1) window.scrollTo(0, y);
+    }
+  };
+  new MutationObserver(() => { if (!pendiente) { pendiente = true; requestAnimationFrame(revisar); } })
+    .observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['style'] });
+})();

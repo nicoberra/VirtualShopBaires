@@ -96,6 +96,20 @@ const filasDe = (sb, hoja) => sb.db.crm_filas.filter(r => r.hoja === hoja).sort(
   assert.equal(gs.extPedidoActualizar({ row: peds[0]._row, campo: "estado", valor: "X", orderNumber: "VSB-2" }).ok, false);
   ok("pedidos de la web: se listan y se cambia el estado en Supabase; la planilla queda como respaldo sin tocar");
 }
+
+{
+  // Escritura con una copia vieja: otra ejecución cambió la fila mientras tanto y no se tiene que perder
+  const { gs, sb } = cargar({ planilla: {
+    "Pedidos externos": [["timestamp", "orderNumber", "nombre", "total", "estado", "observaciones"], ["2026-12-10", "VSB-9", "Ana", 1000, "Pendiente", ""]],
+  } });
+  const h = gs.ss().getSheetByName("Pedidos externos");
+  h.getDataRange().getValues();                                  // esta ejecución leyó la fila (estado Pendiente)
+  const fila = filasDe(sb, "pedidos externos")[1];
+  fila.valores = fila.valores.map((v, i) => i === 4 ? "Confirmado" : v);   // otra ejecución la confirmó
+  h.getRange(2, 6).setValue("Comprobante: link");                // esta ejecución guarda solo las observaciones
+  assert.equal(fila.valores[4], "Confirmado"); assert.equal(fila.valores[5], "Comprobante: link");
+  ok("guardar una celda con una copia vieja no deshace lo que otro cambió en la misma fila");
+}
 {
   const { gs, sb } = cargar();
   const id = gs.agregar("Clientes", { nombre: "Ana", email: "ana@x.com", telefono: "+54 11 5555" });

@@ -1,5 +1,5 @@
 /* Service Worker — Virtual Shop Baires (Tienda) */
-const CACHE_NAME = 'vsb-store-v47';
+const CACHE_NAME = 'vsb-store-v48';
 
 // Recursos estáticos a pre-cachear (app shell)
 const PRECACHE_URLS = [
@@ -21,6 +21,9 @@ const NETWORK_ONLY_DOMAINS = [
   'sdk.mercadopago.com',
   'http2.mlstatic.com',
   'www.mercadopago.com',
+  'supabase.co/rest/',     // precios y stock: siempre los de ahora (antes se podían ver precios viejos)
+  'supabase.co/functions/',
+  'docs.google.com',
 ];
 
 function isNetworkOnly(url) {
@@ -65,6 +68,20 @@ self.addEventListener('fetch', event => {
     event.respondWith(
       fetch(request)
         .catch(() => caches.match(request).then(r => r || caches.match('/')))
+    );
+    return;
+  }
+
+  // Datos .json (renombres, fotos): red primero (antes podían llegar viejos); sin conexión, la copia guardada
+  if (/\.json(\?|$)/.test(url)) {
+    event.respondWith(
+      fetch(request).then(response => {
+        if (response && response.status === 200 && response.type !== 'opaque') {
+          const copia = response.clone();
+          caches.open(CACHE_NAME).then(cache => cache.put(request, copia));
+        }
+        return response;
+      }).catch(() => caches.match(request))
     );
     return;
   }

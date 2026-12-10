@@ -528,7 +528,7 @@ function updateVariantState(pid) {
   pintarEstadoCompra(card, pid);
 }
 
-function addToCartWithVariant(pid) {
+function addToCartWithVariant(pid, opciones) {
   const p = PRODUCTOS.find(x => x.id === pid);
   if (!p) return;
   if (p.tieneVariantes) {
@@ -539,9 +539,9 @@ function addToCartWithVariant(pid) {
       (!p.talles.length  || v.talle === sel.talle)
     );
     if (!variant || !variant.stock) return;
-    Cart.add(pid, sel, variant.precio);
+    Cart.add(pid, sel, variant.precio, opciones);
   } else {
-    Cart.add(pid);
+    Cart.add(pid, undefined, undefined, opciones);
   }
 }
 
@@ -551,7 +551,7 @@ function buyWithWA(pid) {
   const card  = document.querySelector(`.product-card[data-id="${pid}"]`);
   const waBtn = card?.querySelector('.btn-wa-product');
   if (!waBtn || estadoCompra(pid).estado !== 'listo') { avisarEstadoCompra(card, pid); return false; }
-  addToCartWithVariant(pid);
+  addToCartWithVariant(pid, { sinSumar: true });   // «Comprar ahora» dos veces no lleva 2 unidades
   window.location.href = 'checkout.html';
   return false;
 }
@@ -910,7 +910,7 @@ function addToCartFromModal(pid) {
 
 function buyWithWAModal(pid) {
   if (estadoCompra(pid).estado !== 'listo') { avisarEstadoCompra(document.querySelector('#product-modal .modal-box'), pid); return false; }
-  addToCartWithVariant(pid);
+  addToCartWithVariant(pid, { sinSumar: true });   // «Comprar ahora» dos veces no lleva 2 unidades
   window.location.href = 'checkout.html';
   return false;
 }

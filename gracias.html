@@ -104,7 +104,8 @@ const ref    = params.get('ref') || '';
 const estado = params.get('estado') || 'aprobado';
 
 // Volvió de Mercado Pago con el pago hecho o en proceso: ahora sí se vacía el carrito
-if (ref) { try { localStorage.removeItem('vsb_cart'); } catch (e) {} }
+const statusMP = (params.get('collection_status') || params.get('status') || '').toLowerCase();
+if (ref && statusMP !== 'rejected' && statusMP !== 'null') { try { localStorage.removeItem('vsb_cart'); } catch (e) {} }   // pago rechazado: el carrito se conserva para reintentar
 
 // Mostrar referencia
 if (ref) {
@@ -142,6 +143,6 @@ if ('serviceWorker' in navigator) {
   });
 }
 </script>
-<script src="js/mejoras-ui.js"></script>
+<script src="js/mejoras-ui.js?v=2"></script>
 </body>
 </html>

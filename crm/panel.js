@@ -184,7 +184,7 @@ function prefetchAll() {
   // Carga todo en paralelo al entrar — navegación instantánea después
   getData('list', 'Clientes').catch(() => {});
   crm({ action: 'ext_pedidos_listar' }).then(raw => {
-    _pedidos = Array.isArray(raw) ? _sinEliminados([...raw].reverse()) : [];
+    if (Array.isArray(raw)) _pedidos = _sinEliminados([...raw].reverse());
   }).catch(() => {});
   crm({ action: 'ext_productos_list' }).then(r => {
     _productos = r.rows || [];
@@ -1527,12 +1527,14 @@ async function guardarNuevoProd() {
   const nombre = $('np-nombre').value.trim();
   const categoria = $('np-categoria').value;
   if (!nombre || !categoria) { toast('Completá nombre y categoría', 'err'); return; }
+  if (!(Number($('np-precio').value) > 0)) { toast('Completá el precio', 'err'); return; }
+  const stockTxt = $('np-stock').value.trim();
   const btn = $('np-btn-guardar');
   btn.disabled = true; btn.textContent = 'Guardando…';
   try {
     await crmOk({ action:'ext_producto_agregar', sheet: categoria, nombre,
       precio: Number($('np-precio').value)||0,
-      stock:  Number($('np-stock').value)||1,
+      stock:  stockTxt === '' ? 1 : Math.max(0, Number(stockTxt) || 0),
       marca:  $('np-marca').value.trim() });
     toast('Producto agregado ✓');
     hide('modal-nuevo-prod');

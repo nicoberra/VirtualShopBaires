@@ -626,7 +626,7 @@ function renderProductos(list) {
 }
 
 function buildGrupoRow(g, hijos) {
-  const precios = g.map(v => _precioNum(v.precio));
+  const precios = g.map(_precioCobrado);
   const min = Math.min(...precios), max = Math.max(...precios);
   const skus = [...new Set(g.map(v => String(v.sku || '').trim()).filter(Boolean))];
   const opciones = [...new Set(g.map(v => [v.talle, v.color || v.marca].map(x => String(x || '').trim()).filter(Boolean).join(' ')).filter(Boolean))];
@@ -663,7 +663,9 @@ function buildGrupoRow(g, hijos) {
     const p0 = g[0], valor = min === max ? min : 0;
     editarCeldaNum(this, p0, 'precio', valor, v => {
       // Si la principal tenía precio tachado, se quita (el precio nuevo es el que se cobra)
-      if (p0.descuento) actualizarCampo(p0, 'descuento', '').catch(() => {});
+      if (p0.descuento) actualizarCampo(p0, 'descuento', '')
+        .then(r => { if (r && r.ok === false) throw new Error(r.error); })
+        .catch(e => { if (e.message !== 'auth') toast('No se pudo quitar el precio tachado: revisá el precio en la ficha', 'err'); });
       Object.assign(p0, { precio: v, descuento: '' });
       _precioATodas(p0, v, '')
         .then(n => toast(`Precio guardado en las ${n + 1} variantes ✓`))
@@ -843,7 +845,7 @@ function abrirAgregarVariante(grupo) {
 }
 
 function buildProdRow(p, esVariante) {
-  const precioN = _precioNum(p.precio);
+  const precioN = _precioCobrado(p);
   const colorMarca = String(p.color || p.marca || '').trim();
   const talle = String(p.talle || '').trim();
   let pVal = precioN, sVal = p.stock ? 1 : 0;
@@ -866,7 +868,7 @@ function buildProdRow(p, esVariante) {
     </td>
     <td class="td-editable td-sku">${renderSku(p.sku)}</td>
     <td><span class="pill-var">${escHtml(variante)}</span></td>
-    <td class="td-editable td-precio"><strong>${fmtPrecioSheet(p.precio)}</strong><i class="fa-solid fa-pen edit-hint"></i></td>
+    <td class="td-editable td-precio"><strong>${fmtPrecioSheet(precioN)}</strong><i class="fa-solid fa-pen edit-hint"></i></td>
     <td class="td-toggle td-stock" title="Tocá el interruptor o escribí cuántas unidades hay"><div class="stock-ctl">${renderStock(sVal)}${_inputCantidad(p)}</div></td>
     ${celdaAcciones()}`;
 
@@ -874,8 +876,15 @@ function buildProdRow(p, esVariante) {
   tr.querySelector('.td-precio').addEventListener('click', function() {
     editarCeldaNum(this, p, 'precio', pVal, v => {
       pVal = v; p.precio = v;
+      // Si tenía precio tachado, se quita: el precio nuevo es el que se cobra (antes se cambiaba solo el tachado)
+      if (p.descuento) {
+        actualizarCampo(p, 'descuento', '')
+          .then(r => { if (r && r.ok === false) throw new Error(r.error); })
+          .catch(e => { if (e.message !== 'auth') toast('No se pudo quitar el precio tachado: revisá el precio en la ficha', 'err'); });
+        p.descuento = '';
+      }
       // Variante principal: el precio nuevo va a todas
-      if (_esPrincipal(p)) _precioATodas(p, p.precio, p.descuento || '')
+      if (_esPrincipal(p)) _precioATodas(p, p.precio, '')
         .then(n => toast(`Precio guardado en las ${n + 1} variantes ✓`))
         .catch(e => { if (e.message !== 'auth') toast('No se pudo copiar el precio a las otras variantes', 'err'); });
     }, '$');
@@ -952,6 +961,7 @@ async function editarCeldaNum(td, p, campo, valorActual, onSave, prefix='$', cus
   const guardar = async () => {
     if (cancelado) return;
     const nuevo = Number(input.value) || 0;
+    if (campo === 'precio' && nuevo <= 0) { td.innerHTML = renderVal(valorActual); toast('El precio tiene que ser mayor a $0', 'err'); return; }
     td.innerHTML = renderVal(nuevo);
     if (nuevo === valorActual) return;
     try {
@@ -1017,7 +1027,7 @@ function editarProducto(p, modo) {
   info.innerHTML = vars.length > 1
     ? `<label>Variantes (${vars.length}) — estás editando: <strong>${escHtml(p.color || '—')}</strong></label>
        <div class="mprod-var-list">${vars.map(v => `
-         <span class="mprod-var${v === p ? ' actual' : ''}">${prodThumb(v.imagen, 28)}${escHtml(v.color || '—')} · ${fmtPrecioSheet(v.precio)}${v.sku ? ' · SKU ' + escHtml(v.sku) : ''}</span>`).join('')}
+         <span class="mprod-var${v === p ? ' actual' : ''}">${prodThumb(v.imagen, 28)}${escHtml(v.color || '—')} · ${fmtPrecioSheet(_precioCobrado(v))}${v.sku ? ' · SKU ' + escHtml(v.sku) : ''}</span>`).join('')}
        </div>
        <p class="text-muted" style="font-size:.75rem;margin-top:6px">El nombre, la descripción y el destacado se aplican a todas las variantes. Color, SKU, precio y stock son de esta variante.</p>`
     : '';
@@ -1025,7 +1035,7 @@ function editarProducto(p, modo) {
   if (_modoFicha === 'producto') {
     info.innerHTML = `<label>Variantes (${vars.length})</label>
        <div class="mprod-var-list mprod-var-edit">${vars.map((v, j) => `
-         <div class="mprod-var">${prodThumb(v.imagen, 36)}<span class="mv-txt"><b>${escHtml(v.color || v.talle || '—')}</b>${j === 0 ? ' <small class="text-muted">(principal)</small>' : ''} ·${fmtPrecioSheet(v.precio)} · ${v.stock ? 'Con stock' : 'Sin stock'}${_unidadesTxt(v)}</span>
+         <div class="mprod-var">${prodThumb(v.imagen, 36)}<span class="mv-txt"><b>${escHtml(v.color || v.talle || '—')}</b>${j === 0 ? ' <small class="text-muted">(principal)</small>' : ''} ·${fmtPrecioSheet(_precioCobrado(v))} · ${v.stock ? 'Con stock' : 'Sin stock'}${_unidadesTxt(v)}</span>
            <button type="button" class="fv-btn" data-j="${j}"><i class="fa-solid fa-pen" aria-hidden="true"></i> Editar variante</button></div>`).join('')}
        </div>
        <p class="text-muted" style="font-size:.75rem;margin-top:6px">El precio de "Precio y visibilidad" se aplica a todas. Stock, SKU, foto o un precio distinto se cambian en cada variante.</p>`;
@@ -1952,6 +1962,8 @@ function esCelular() { return window.matchMedia('(max-width: 768px)').matches; }
 })();
 
 function _precioNum(v) { return Number(String(v || 0).replace(/[^\d.,]/g, '').replace(',', '.')) || 0; }
+// Lo que paga el cliente: con precio tachado se cobra el de «descuento»
+function _precioCobrado(v) { const d = _precioNum(v.descuento); return d > 0 ? d : _precioNum(v.precio); }
 
 function renderProductosCards(list) {
   const el = $('prod-table');
@@ -1980,7 +1992,7 @@ function renderProductosCards(list) {
 const _pcardsDesplegadas = new Set();
 function buildProdCard(g) {
   const p0 = g[0], varios = g.length > 1;
-  const precios = g.map(v => _precioNum(v.precio));
+  const precios = g.map(_precioCobrado);
   const min = Math.min(...precios), max = Math.max(...precios);
   const conStock = g.filter(v => v.stock).length;
   const clave = grupoClave(p0);
@@ -2016,7 +2028,7 @@ function buildProdCard(g) {
       fila.className = 'pvar';
       fila.innerHTML = `
         ${prodThumb(v.imagen, 40)}
-        <div class="pvar-info"><b>${escHtml(String(v.color || v.talle || '—'))}</b><span>${fmtPrecioSheet(v.precio)}</span></div>
+        <div class="pvar-info"><b>${escHtml(String(v.color || v.talle || '—'))}</b><span>${fmtPrecioSheet(_precioCobrado(v))}</span></div>
         <button type="button" class="pvar-btn pvar-stock ${v.stock ? 'on' : ''}" title="Tocá para cambiar el stock" aria-label="Stock">${_switchStock(v.stock)}</button>
         ${_inputCantidad(v)}
         <button type="button" class="pvar-btn" data-a="editar" title="Editar"><i class="fa-solid fa-pen"></i></button>

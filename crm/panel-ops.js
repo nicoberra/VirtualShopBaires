@@ -186,7 +186,7 @@ const _notasSinComprobante = p => String(p.observaciones || '').trim().replace(_
 function prefetchAll() {
   getData('list', 'Clientes').catch(() => {});
   crm({ action: 'ext_pedidos_listar' }).then(raw => {
-    _pedidos = Array.isArray(raw) ? _sinEliminados([...raw].reverse()) : [];
+    if (Array.isArray(raw)) _pedidos = _sinEliminados([...raw].reverse());
   }).catch(() => {});
   crm({ action: 'ext_productos_list' }).then(r => {
     _productos = r.rows || [];
@@ -256,7 +256,7 @@ function panelBuscarProductos() {
       ${typeof prodThumb === 'function' ? prodThumb(p.imagen, 52) : ''}
       <span class="panel-ops-prod-txt"><strong>${hx(p.nombre || '—')}</strong>
         <span class="text-muted">${hx([variante, p.categoria, p.sku ? 'SKU ' + p.sku : ''].filter(Boolean).join(' · '))}</span></span>
-      <span class="panel-ops-prod-der"><span class="panel-ops-prod-precio">${fmtMoney(p.precio)}</span>
+      <span class="panel-ops-prod-der"><span class="panel-ops-prod-precio">${fmtMoney(typeof _precioCobrado === 'function' ? _precioCobrado(p) : p.precio)}</span>
         <span class="panel-ops-prod-stock${hay ? '' : ' sin'}">${hx(stock)}</span></span>
     </button>`;
   }).join('') + (lista.length > MAX ? `<button type="button" class="btn-secondary btn-sm panel-ops-buscar-mas">Ver los ${lista.length} resultados en Productos</button>` : '');
@@ -919,12 +919,14 @@ async function guardarNuevoProd() {
   const nombre = $('np-nombre').value.trim();
   const categoria = $('np-categoria').value;
   if (!nombre || !categoria) { toast('Completá nombre y categoría', 'err'); return; }
+  if (!(Number($('np-precio').value) > 0)) { toast('Completá el precio', 'err'); return; }
+  const stockTxt = $('np-stock').value.trim();
   const btn = $('np-btn-guardar');
   btn.disabled = true; btn.textContent = 'Guardando…';
   try {
     await crmOk({ action:'ext_producto_agregar', sheet: categoria, nombre,
       precio: Number($('np-precio').value)||0,
-      stock:  Number($('np-stock').value)||1,
+      stock:  stockTxt === '' ? 1 : Math.max(0, Number(stockTxt) || 0),
       marca:  $('np-marca').value.trim() });
     toast('Producto agregado ✓');
     hide('modal-nuevo-prod');

@@ -99,4 +99,19 @@ r = api._calcularPedidoServidor([{ nombre:"Moto Vespa", cantidad:1 }], "gba9", 0
 assert.equal(r.envio, 0);
 ok("zona inexistente → envío $0");
 
+// 10) Variante pedida que ya no está (agotada) → no se cobra el precio de otra variante
+r = api._calcularPedidoServidor([{ nombre:"Auto Chevrolet Blazer", categoria:"Autos a escala", color:"Verde", cantidad:1 }], "", 0);
+assert.deepEqual(r.noVerificados, ["Auto Chevrolet Blazer"]); assert.equal(r.items.length, 0);
+ok("color agotado (Verde) → noVerificados, no toma el precio del Rojo");
+
+// 11) Producto sin variantes pedido sin color → se encuentra igual
+r = api._calcularPedidoServidor([{ nombre:"Silla Plegable Director", categoria:"Camping", cantidad:1 }], "", 0);
+assert.equal(r.items[0].precio, 30000);
+ok("producto simple sin color → $30.000");
+
+// 12) Categoría con otro nombre (alias de la tienda) → se busca en todas
+r = api._calcularPedidoServidor([{ nombre:"Silla Plegable Director", categoria:"Autos a escala", cantidad:1 }], "", 0);
+assert.equal(r.items[0].precio, 30000);
+ok("categoría equivocada (alias) → encuentra el producto en su pestaña real");
+
 console.log(`\n${n} pruebas OK`);

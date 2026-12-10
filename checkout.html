@@ -610,9 +610,9 @@
 </div>
 
 <script src="js/sheets.js?v=23"></script>
-<script src="js/cart.js?v=7"></script>
+<script src="js/cart.js?v=8"></script>
 <script src="js/main.js?v=11"></script>
-<script src="js/mejoras-ui.js"></script>
+<script src="js/mejoras-ui.js?v=2"></script>
 <script>
 const CO_API_URL = "https://script.google.com/macros/s/AKfycbwovdDoOyb7WN-Hw-WpThWqpTCOWVHxuzaaTt1PH3lwiJ8ju_PigCFVgsEiRrbgE3dN/exec";
 const CRM_URL = "https://script.google.com/macros/s/AKfycbwovdDoOyb7WN-Hw-WpThWqpTCOWVHxuzaaTt1PH3lwiJ8ju_PigCFVgsEiRrbgE3dN/exec";
@@ -833,6 +833,12 @@ async function cargarSugeridos() {
   try {
     if (typeof cargarProductos !== "function") return;
     if (!PRODUCTOS.length) await cargarProductos();
+    // Precios del carrito al día con el catálogo (si cambió un precio, se ve el que se va a cobrar)
+    if (Cart.actualizarPrecios && Cart.actualizarPrecios(PRODUCTOS)) {
+      cartItems = Cart.getItems();
+      renderItems();
+      if (typeof actualizarEnvio === "function") actualizarEnvio();
+    }
     renderSugeridos();
   } catch (e) { /* sin sugeridos no pasa nada */ }
 }

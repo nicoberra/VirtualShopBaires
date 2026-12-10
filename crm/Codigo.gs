@@ -189,7 +189,7 @@ function manejar(e) {
     else if (accion === 'ext_producto_eliminar') out = extProductoEliminar(p);
     else if (accion === 'ext_categoria_agregar') out = extCategoriaAgregar(p);
     else if (accion === 'ext_categoria_eliminar') out = extCategoriaEliminar(p);
-    else if (accion === 'ext_pedidos_list')     out = { ok:true, rows: extPedidosListar(p) };
+    else if (accion === 'ext_pedidos_list')     { var lpe = extPedidosListar(p); out = Array.isArray(lpe) ? { ok:true, rows: lpe } : lpe; }
     else if (accion === 'ext_pedidos_listar')   out = extPedidosListar(p);
     else if (accion === 'ext_pedido_update')    out = extPedidoActualizar(p);
     else if (accion === 'ext_pedido_comprobante') out = extPedidoComprobante(p);
@@ -582,6 +582,12 @@ _HojaSB.prototype.getRange = function(r, c, nr, nc) {
   var escribir = function(m) {
     for (var i = 0; i < nr; i++) {
       var f = h._filaN(r + i);
+      // Releer la fila justo antes de guardar: la copia de esta ejecución puede ser vieja y pisaría
+      // lo que otro cambió mientras tanto (pago confirmado por el webhook, comprobante, estado de la oficina)
+      if (f.id && nr === 1) {   // solo guardados de una fila (los masivos no suman una consulta por fila)
+        var fresca = _sbOk(_sb('get', 'crm_filas?id=eq.' + f.id + '&select=valores'), 'Leer ' + h._n) || [];
+        if (fresca[0]) f.v = (fresca[0].valores || []).map(_celdaDe);
+      }
       for (var j = 0; j < nc; j++) {
         while (f.v.length < c - 1 + j) f.v.push('');
         f.v[c - 1 + j] = _celdaDe(_celdaA(m(i, j)));
@@ -1351,8 +1357,8 @@ function _nuevoCacheCatalogo() {
       if (!cache[p.categoria]) return;
       (p.variantes || []).forEach(function(v) {      // la clave pública solo ve variantes con stock
         var desc = v.precio_descuento === null ? null : Number(v.precio_descuento);
-        cache[p.categoria].push({ nombre: p.nombre, n: _normKey(p.nombre), color: String(v.color || '').toLowerCase(),
-          talle: String(v.talle || '').toLowerCase(), precio: (desc && desc > 0) ? desc : Number(v.precio) });
+        cache[p.categoria].push({ nombre: p.nombre, n: _normKey(p.nombre), color: String(v.color || '').trim().toLowerCase(),
+          talle: String(v.talle || '').trim().toLowerCase(), precio: (desc && desc > 0) ? desc : Number(v.precio) });
       });
     });
     return cache;
@@ -1409,9 +1415,13 @@ function _precioCatalogo(cache, categoria, nombre, color, talle) {
     var rows = _catalogoHoja(cache, tabs[i]).filter(function(r) { return r.n === n; });
     if (!rows.length) continue;
     var exactas = rows.filter(function(r) { return (!c || r.color === c) && (!t || r.talle === t); });
+    // Si pidieron un color o talle que ya no está (agotado: la clave pública no lo ve), no se cobra el precio de otra variante
+    if (!exactas.length && (c || t)) continue;
     var row = exactas[0] || rows[0];
     if (row.precio !== null && row.precio > 0) return { precio: row.precio, categoria: tabs[i] };
   }
+  // La tienda puede mandar la categoría con otro nombre (alias): si no está en esa, se busca en todas
+  if (categoria && tabs.length < Object.keys(cache._tabs).length) return _precioCatalogo(cache, '', nombre, color, talle);
   return null;
 }
 
@@ -1510,6 +1520,21 @@ function crearPreferencia(p) {
   var abuso = _antiabuso(p, 'mp');
   if (abuso) return { ok:false, error: abuso };
 
+  // Lock corto: dos clics simultáneos no crean dos links de pago ni dos pedidos Pendiente
+  var lockMP = LockService.getScriptLock();
+  var conLockMP = lockMP.tryLock(15000);
+  try {
+    if (conLockMP) {
+      previo = cacheMP.get(idem);
+      if (previo) { try { return JSON.parse(previo); } catch(e) {} }
+    }
+    return _crearPreferenciaCuerpo(p, items, cacheMP, idem);
+  } finally {
+    if (conLockMP) lockMP.releaseLock();
+  }
+}
+
+function _crearPreferenciaCuerpo(p, items, cacheMP, idem) {
   // Precios y envío calculados en el servidor; el precio del navegador se ignora.
   var calc = _calcularPedidoServidor(items, p.envio, 0);
   if (calc.noVerificados.length)
@@ -1719,7 +1744,11 @@ function _sbValorCampo(campo, valor) {
     if (!isFinite(n) || n < 0) throw 'La cantidad de stock tiene que ser un número de 0 en adelante';
     return Math.min(n, 1000000);
   }
-  if (campo === 'precio') return _numPrecio(valor) || 0;
+  if (campo === 'precio') {   // un precio vacío o en 0 publicaría el producto gratis
+    var pr = _numPrecio(valor);
+    if (!(pr > 0)) throw 'El precio tiene que ser mayor a $0';
+    return pr;
+  }
   if (campo === 'descuento') { valor = _numPrecio(valor); return valor > 0 ? valor : null; }
   return String(valor === undefined || valor === null ? '' : valor).trim();
 }
@@ -1836,6 +1865,7 @@ var SBP = {
   ext_producto_agregar: function(p) {
     var categoria = String(p.sheet || '').trim(), nombre = String(p.nombre || '').trim();
     if (!categoria || !nombre) return { ok: false, error: 'Faltan categoría o nombre' };
+    if (!(_numPrecio(p.precio) > 0)) return { ok: false, error: 'Falta el precio (tiene que ser mayor a $0)' };
     var nuevo = _sbR(_sb('post', 'productos?select=id', { categoria: categoria, nombre: nombre, orden: 999999 }, 'return=representation'), 'Agregar producto')[0];
     _sbR(_sb('post', 'variantes', { producto_id: nuevo.id, color: String(p.marca || p.color || '').trim(),
       precio: _numPrecio(p.precio) || 0, stock: (_numPrecio(p.stock) || 0) > 0 || esVerdadero(p.stock),
@@ -1853,7 +1883,7 @@ var SBP = {
       return { ok: false, error: 'Ya existe la variante "' + color + '"' };
     var img = p.data ? _sbFotoGH(v.productos.categoria, v.productos.nombre + ' ' + color, p.data) : null;
     var orden = hermanas.reduce(function(m, h) { return Math.max(m, h.orden); }, -1) + 1;
-    _sbR(_sb('post', 'variantes', { producto_id: v.producto_id, color: color, precio: _numPrecio(p.precio) || 0, stock: true,
+    _sbR(_sb('post', 'variantes', { producto_id: v.producto_id, color: color, precio: _numPrecio(p.precio) || Number(v.precio) || 0, stock: true,
       sku_costo: String(p.sku || '').trim() || null, imagen_url: img, imagenes: img ? [img] : [], orden: orden }, 'return=minimal'), 'Agregar variante');
     return { ok: true, imagen: img || '' };
   },
@@ -2274,7 +2304,9 @@ function actualizarRanking(p) {
     }
     var ahora = Date.now();
     var nombres = prods.map(function(x) { return _normKey(x.nombre); });
-    var ventas = _rankVentas(extPedidosListar({ todos: 1 }) || [], nombres, new Date(ahora - RANK_DIAS_VENTAS * 86400000));
+    var pedRank = extPedidosListar({ todos: 1 });
+    if (!Array.isArray(pedRank)) throw new Error(pedRank && pedRank.error || 'No se pudieron leer los pedidos');   // no armar el ranking sin ventas
+    var ventas = _rankVentas(pedRank, nombres, new Date(ahora - RANK_DIAS_VENTAS * 86400000));
 
     var interacciones = [], desdeI = new Date(ahora - RANK_DIAS_INTERES * 86400000).toISOString();
     for (var o = 0; o < 50000; o += 1000) {
@@ -2762,8 +2794,9 @@ function extPedidosListar(p) {
     result.sort(function(a, b) { return String(a.timestamp || '') < String(b.timestamp || '') ? -1 : 1; });
     return (p && p.todos) ? result : result.slice(-300);
   } catch(ex) {
+    // Un error no es «no hay ventas»: el CRM muestra el error y conserva lo que ya tenía
     _registrarError('ext_pedidos_listar', ex);
-    return [];
+    return { ok:false, error:'No se pudieron leer los pedidos. Probá de nuevo en unos segundos.' };
   }
 }
 
@@ -2805,30 +2838,26 @@ function crearPedido(p) {
     var orderNum = 'VSB-' + new Date().getTime() + Math.floor(Math.random() * 10);
     var now = Utilities.formatDate(new Date(), 'GMT-3', 'yyyy-MM-dd HH:mm');
 
-    // Subtotal, descuento, envío y total se recalculan con precios del servidor.
-    // Si algún producto no se encuentra en el catálogo, se conservan los valores
-    // del navegador y el pedido queda marcado para revisar a mano.
+    // Subtotal, descuento, envío y total se recalculan con precios del servidor (igual que Mercado Pago):
+    // si algún producto ya no está o no se pudo verificar el precio, el pedido NO se crea con el total del navegador.
     var productosStr = '';
-    try {
-      var prods = (typeof p.productos === 'string') ? JSON.parse(p.productos) : p.productos;
-      if (Array.isArray(prods) && prods.length) {
-        var esTransf = ['transferencia','efectivo'].indexOf(String(p.metodoPago||'').toLowerCase()) >= 0;
-        var calc = _calcularPedidoServidor(prods, p.envioZona, esTransf ? DESCUENTO_TRANSFERENCIA_PCT : 0);
-        if (calc.items.length && !calc.noVerificados.length) {
-          productosStr = _detalleItems(calc.items);
-          p.subtotal   = calc.subtotal;
-          p.descuento  = calc.descuento;
-          p.total      = calc.total;
-        } else {
-          productosStr = prods.map(function(i) {
-            return i.qty + 'x ' + i.nombre +
-              (i.color ? ' · ' + i.color : '') +
-              (i.talle ? ' / ' + i.talle : '');
-          }).join(', ');
-          p.observaciones = '⚠ PRECIOS SIN VERIFICAR (' + (calc.noVerificados.join(', ') || 'sin productos') + ') | ' + (p.observaciones || '');
-        }
-      }
-    } catch(ex) {}
+    var prods = [];
+    try { prods = (typeof p.productos === 'string') ? JSON.parse(p.productos) : p.productos; } catch(ex) { prods = []; }
+    if (!Array.isArray(prods) || !prods.length) return { ok:false, error:'Carrito vacío' };
+    var esTransf = ['transferencia','efectivo'].indexOf(String(p.metodoPago||'').toLowerCase()) >= 0;
+    var calc;
+    try { calc = _calcularPedidoServidor(prods, p.envioZona, esTransf ? DESCUENTO_TRANSFERENCIA_PCT : 0); }
+    catch(ex) {
+      _registrarError('createOrder', 'No se pudieron verificar los precios: ' + ex);
+      return { ok:false, error:'No pudimos confirmar los precios en este momento. Esperá unos segundos e intentá de nuevo.' };
+    }
+    if (calc.noVerificados.length)
+      return { ok:false, error:'Estos productos ya no están disponibles: ' + calc.noVerificados.join(', ') + '. Quitalos del carrito e intentá de nuevo.' };
+    if (!calc.items.length || calc.total <= 0) return { ok:false, error:'Carrito vacío' };
+    productosStr = _detalleItems(calc.items);
+    p.subtotal   = calc.subtotal;
+    p.descuento  = calc.descuento;
+    p.total      = calc.total;
 
     var valorDe = function(col) {
       if (col === 'timestamp')   return now;
@@ -2924,9 +2953,18 @@ function _confirmarPagoMP(pago) {
       var notas = String(datos[i][cNotas] || '');
       if (notas.indexOf('ref: ' + ref) < 0) continue;
       var estAct = String(datos[i][cEstado] || '').trim();
-      if (notas.indexOf('pago MP ' + pago.id) >= 0 || ['Confirmado', 'En camino', 'Entregado'].indexOf(estAct) >= 0) {
+      if (notas.indexOf('pago MP ' + pago.id) >= 0) {
         cache.put(kPago, '1', 21600);
         return { ok:true, estado:'ya_confirmado' };
+      }
+      if (['Confirmado', 'En camino', 'Entregado'].indexOf(estAct) >= 0) {
+        // Otro pago aprobado para un pedido que ya estaba pagado con Mercado Pago = el cliente pagó dos veces
+        var otroPago = /pago MP \d+ aprobado/.test(notas);
+        sh.getRange(i + 1, cNotas + 1).setValue(notas + ' · pago MP ' + pago.id + ' aprobado' + (otroPago ? ' ⚠ PAGO DUPLICADO: devolver' : ''));
+        cache.put(kPago, '1', 21600);
+        if (otroPago) avisarTelegram('⚠️ Pago MP DUPLICADO (el pedido ya estaba pagado)\n👤 ' + (datos[i][cols.indexOf('cliente')] || '—') +
+          '\n💰 $' + (Number(pago.transaction_amount) || 0) + '\nRef: ' + ref + '\nPago: ' + pago.id);
+        return { ok:true, estado: otroPago ? 'pago_duplicado' : 'ya_confirmado' };
       }
       // Cancelado o eliminado: se anota el pago y se avisa, sin cambiar el estado (lo decide la oficina)
       if (estAct === 'Cancelado' || estAct === 'Eliminado') {
@@ -2946,6 +2984,16 @@ function _confirmarPagoMP(pago) {
       avisarPush(aviso ? '⚠️ Pago con monto distinto' : '✅ Venta pagada con Mercado Pago',
         (datos[i][cols.indexOf('cliente')] || 'Cliente') + ' · $' + pagado, 'pedidos');
       return { ok:true, estado: aviso ? 'monto_distinto' : 'confirmado' };
+    }
+    // Pago aprobado de la tienda sin pedido (borrado o con la referencia editada): avisar una sola vez
+    if (/^vsb-/i.test(ref)) {
+      var props = PropertiesService.getScriptProperties(), kAviso = 'mp_sin_pedido_' + pago.id;
+      if (!props.getProperty(kAviso)) {
+        props.setProperty(kAviso, '1');
+        _registrarError('mp_webhook', 'Pago MP ' + pago.id + ' aprobado sin pedido (ref ' + ref + ')');
+        avisarTelegram('⚠️ Pago MP aprobado SIN PEDIDO en el CRM\n💰 $' + (Number(pago.transaction_amount) || 0) + '\nRef: ' + ref + '\nPago: ' + pago.id);
+      }
+      cache.put(kPago, '1', 21600);
     }
     return { ok:true, estado:'pedido_no_encontrado' };
   } finally {
@@ -3484,10 +3532,13 @@ function extPedidoActualizar(p) {
       String(sh.getRange(row, mapa.orderNumber + 1).getValue()) !== String(p.orderNumber))
     return { ok:false, error:'El pedido cambió de lugar en la planilla. Tocá actualizar y volvé a intentar.' };
 
-  // Transferencia: no se puede marcar pagada sin comprobante cargado (lo sube el cliente o se adjunta desde el CRM)
-  if (canon === 'estado' && String(valor).trim() === 'Confirmado' && mapa.metodoPago !== undefined) {
+  // Transferencia: no se puede marcar pagada sin comprobante cargado (lo sube el cliente o se adjunta desde el CRM).
+  // «En camino» y «Entregado» también cuentan como cobrado: desde un pedido sin pagar piden el comprobante igual.
+  var COBRADOS = ['Confirmado', 'En camino', 'Entregado'];
+  if (canon === 'estado' && COBRADOS.indexOf(String(valor).trim()) >= 0 && mapa.metodoPago !== undefined) {
     var filaV = sh.getRange(row, 1, 1, sh.getLastColumn()).getValues()[0];
-    if (/transfer/i.test(String(filaV[mapa.metodoPago] || '')) && !_filaTieneComprobante(headers, filaV, mapa))
+    var yaCobrado = mapa.estado !== undefined && COBRADOS.indexOf(String(filaV[mapa.estado] || '').trim()) >= 0;
+    if (!yaCobrado && /transfer/i.test(String(filaV[mapa.metodoPago] || '')) && !_filaTieneComprobante(headers, filaV, mapa))
       return { ok:false, error:'Falta el comprobante de la transferencia. Adjuntalo y después marcá el pago.' };
   }
 

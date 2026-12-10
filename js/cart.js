@@ -4,7 +4,28 @@ function formatPrecio(n) {
 }
 
 const Cart = (() => {
-  let items = JSON.parse(localStorage.getItem("vsb_cart") || "[]");
+  const MAX_QTY = 99;   // el servidor no cobra más de 99 por producto
+  // Clave estable por categoría + nombre + variante. Antes era el número de posición del producto en el
+  // catálogo, que cambia cuando se agota o se agrega otro: un carrito viejo podía sumar al producto equivocado.
+  const clave = (i) => [i.categoria, i.nombre, i.color, i.talle]
+    .map(x => String(x || "").trim().toLowerCase()).join("|").replace(/[^0-9a-záéíóúüñ|]+/g, "-");
+  function leer() {
+    try { const v = JSON.parse(localStorage.getItem("vsb_cart") || "[]"); return Array.isArray(v) ? v : []; }
+    catch (e) { return []; }   // un carrito dañado no rompe la página
+  }
+  // Recalcula las claves y junta repetidos (carritos guardados con la clave vieja)
+  function normalizar(lista) {
+    const out = [];
+    lista.forEach(i => {
+      if (!i || !i.nombre) return;
+      const k = clave(i), q = Math.min(MAX_QTY, Math.max(1, Math.floor(Number(i.qty) || 1)));
+      const prev = out.find(x => x.cartKey === k);
+      if (prev) prev.qty = Math.min(MAX_QTY, prev.qty + q);
+      else out.push({ ...i, cartKey: k, qty: q });
+    });
+    return out;
+  }
+  let items = normalizar(leer());
 
   // Productos renombrados: los carritos viejos pasan al nombre nuevo (el servidor busca el precio por nombre)
   if (items.length) {
@@ -17,7 +38,7 @@ const Cart = (() => {
           while (ren[n] && k++ < 5) n = ren[n];
           if (n !== i.nombre) { i.nombre = n; cambio = true; }
         });
-        if (cambio) save();
+        if (cambio) { items = normalizar(items); save(); }
       })
       .catch(() => {});
   }
@@ -74,19 +95,30 @@ const Cart = (() => {
   }
 
   // id: product id | variant: { color, talle } | precio: precio de la variante
-  function add(id, variant, precio) {
+  // Otra pestaña cambió el carrito: se toma ese (antes la última pestaña en guardar borraba lo de la otra)
+  window.addEventListener("storage", e => {
+    if (e.key !== "vsb_cart") return;
+    items = normalizar(leer());
+    updateBadge();
+    renderCart();
+  });
+
+  // opciones.sinSumar: «Comprar ahora» no suma otra unidad si el producto ya estaba en el carrito
+  function add(id, variant, precio, opciones) {
     const p = PRODUCTOS.find(x => x.id === id);
     if (!p) return;
     if (typeof registrarInteraccion === "function") registrarInteraccion(p, "carrito");
 
     const color     = variant?.color || null;
     const talle     = variant?.talle || null;
-    const cartKey   = `${id}-${color || ""}-${talle || ""}`;
+    const cartKey   = clave({ categoria: p.categoria || null, nombre: p.nombre, color, talle });
     const finalPrecio = precio !== undefined ? precio : p.precio;
 
     const existing = items.find(x => x.cartKey === cartKey);
     if (existing) {
-      existing.qty++;
+      existing.precio = finalPrecio;   // el precio de hoy, no el de cuando se agregó la primera vez
+      existing.id = p.id;
+      if (!(opciones && opciones.sinSumar)) existing.qty = Math.min(MAX_QTY, existing.qty + 1);
     } else {
       items.push({
         id:       p.id,
@@ -112,7 +144,7 @@ const Cart = (() => {
 
   function incQty(cartKey) {
     const item = items.find(x => x.cartKey === cartKey);
-    if (item) { item.qty++; save(); }
+    if (item && item.qty < MAX_QTY) { item.qty++; save(); }
   }
 
   function decQty(cartKey) {
@@ -130,6 +162,24 @@ const Cart = (() => {
     return items.reduce((s, i) => s + i.precio * i.qty, 0);
   }
 
+  // Actualiza los precios del carrito con el catálogo recién cargado (lo que se va a cobrar)
+  function actualizarPrecios(productos) {
+    let cambio = false;
+    items.forEach(i => {
+      const p = (productos || []).find(x => x.nombre === i.nombre && (!i.categoria || x.categoria === i.categoria));
+      if (!p || p.agotado) return;
+      let nuevo = p.precio;
+      if (p.tieneVariantes) {
+        const v = (p.variantes || []).find(v => (v.color || null) === (i.color || null) && (v.talle || null) === (i.talle || null));
+        nuevo = v ? v.precio : null;
+      }
+      if (nuevo > 0 && nuevo !== i.precio) { i.precio = nuevo; cambio = true; }
+      if (i.id !== p.id) { i.id = p.id; cambio = true; }
+    });
+    if (cambio) save();
+    return cambio;
+  }
+
   function clear() {
     items = [];
     save();
@@ -139,7 +189,7 @@ const Cart = (() => {
   updateBadge();
   renderCart();
 
-  return { add, remove, incQty, decQty, getItems, getTotal, clear };
+  return { add, remove, incQty, decQty, getItems, getTotal, clear, actualizarPrecios };
 })();
 
 // Panel del carrito

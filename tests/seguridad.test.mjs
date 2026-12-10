@@ -12,6 +12,7 @@ const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 
 // ── Servicios de Google simulados ───────────────────────────────────────────
 function crearEntorno(hojasIniciales, pagosMP = {}, busquedaMP = []) {
+  const props = {};
   const HOJAS = JSON.parse(JSON.stringify(hojasIniciales));
   const cache = new Map();
   const telegram = [];
@@ -37,7 +38,7 @@ function crearEntorno(hojasIniciales, pagosMP = {}, busquedaMP = []) {
   };
   const toBytes = (buf) => Array.from(buf).map(b => (b > 127 ? b - 256 : b));
   const stubs = {
-    PropertiesService: { getScriptProperties: () => ({ getProperty: (k) => (k === "MP_ACCESS_TOKEN" ? "TEST-token" : k === "TG_TOKEN" ? "tg" : k === "TG_CHAT" ? "1" : "") }) },
+    PropertiesService: { getScriptProperties: () => ({ getProperty: (k) => (k === "MP_ACCESS_TOKEN" ? "TEST-token" : k === "TG_TOKEN" ? "tg" : k === "TG_CHAT" ? "1" : (props[k] || "")), setProperty: (k, v) => { props[k] = v; } }) },
     SpreadsheetApp: { openById: () => ssFake, getActiveSpreadsheet: () => ssFake },
     CacheService: { getScriptCache: () => ({ get: (k) => (cache.has(k) ? cache.get(k) : null), put: (k, v) => cache.set(k, String(v)), remove: (k) => cache.delete(k) }) },
     LockService: { getScriptLock: () => ({ waitLock() {}, tryLock: () => true, releaseLock() {} }) },
@@ -168,6 +169,20 @@ console.log("Pedidos: antiabuso e idempotencia");
   ok("se crearon exactamente 5 filas");
 }
 
+// ── Codigo.gs: transferencia con productos que ya no están ──────────────────
+console.log("Pedidos: productos agotados o precios sin verificar");
+{
+  const env = crearEntorno(BASE);
+  const api = cargar("crm/Codigo.gs", env, ["crearPedido"]);
+  const filas = () => env.HOJAS["Pedidos externos"].length - 1;
+  const r = api.crearPedido(pedidoBase({ email: "agotado@test.local", productos: [{ nombre: "Producto Que Ya No Está", categoria: "Camping", qty: 1, precio: 1 }], total: 1 }));
+  assert.equal(r.ok, false); assert.match(r.error, /ya no están disponibles/); assert.equal(filas(), 0);
+  ok("producto agotado/borrado por transferencia → rechazado, sin fila y sin total del navegador");
+  const vacio = api.crearPedido(pedidoBase({ email: "vacio@test.local", productos: [] }));
+  assert.equal(vacio.ok, false); assert.equal(filas(), 0);
+  ok("carrito vacío → rechazado");
+}
+
 // ── Codigo.gs: Mercado Pago webhook y conciliación ──────────────────────────
 console.log("Mercado Pago: webhook y conciliación");
 {
@@ -228,6 +243,26 @@ console.log("Pagos tardíos y acciones viejas");
   assert.equal(env.HOJAS.Pedidos[2][6], "Cancelado"); assert.match(env.HOJAS.Pedidos[2][7], /pago MP 9502 aprobado \(el pedido estaba Cancelado\)/);
   assert.ok(env.telegram.some(t => /pedido Cancelado/.test(t)));
   ok("pago aprobado de un pedido cancelado → lo anota y avisa, sin cambiar el estado");
+}
+
+// ── Codigo.gs: pago duplicado y pago sin pedido ─────────────────────────────
+console.log("Pagos duplicados y sin pedido");
+{
+  const hojas = JSON.parse(JSON.stringify(BASE));
+  hojas.Pedidos.push(["p1", "2026-10-12", "Ana", "11", "1x Silla", 30000, "Confirmado", "MercadoPago · ref: vsb-601 · pago MP 9601 aprobado", "", ""]);
+  const pagos = { "9602": { id: 9602, status: "approved", external_reference: "vsb-601", transaction_amount: 30000 },
+                  "9603": { id: 9603, status: "approved", external_reference: "vsb-999", transaction_amount: 15000 } };
+  const env = crearEntorno(hojas, pagos, []);
+  const api = cargar("crm/Codigo.gs", env, ["mpWebhook"]);
+  const r = api.mpWebhook({ action: "mp_webhook", type: "payment", "data.id": "9602" }, null);
+  assert.equal(r.estado, "pago_duplicado"); assert.match(env.HOJAS.Pedidos[1][7], /pago MP 9602 aprobado ⚠ PAGO DUPLICADO/);
+  assert.ok(env.telegram.some(t => /DUPLICADO/.test(t)));
+  ok("segundo pago aprobado del mismo pedido → se anota como duplicado y avisa");
+  api.mpWebhook({ action: "mp_webhook", type: "payment", "data.id": "9603" }, null);
+  env.cache.clear();
+  api.mpWebhook({ action: "mp_webhook", type: "payment", "data.id": "9603" }, null);
+  assert.equal(env.telegram.filter(t => /SIN PEDIDO/.test(t)).length, 1);
+  ok("pago aprobado sin pedido en el CRM → avisa una sola vez");
 
   const src = readFileSync(join(root, "crm/Codigo.gs"), "utf8");
   const admin = src.slice(src.indexOf("var ADMIN_ACTIONS"), src.indexOf("};", src.indexOf("var ADMIN_ACTIONS")));

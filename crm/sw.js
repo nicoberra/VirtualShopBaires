@@ -1,5 +1,5 @@
 /* Service Worker — VSB CRM / Operaciones */
-const CACHE_NAME = 'vsb-crm-v40';
+const CACHE_NAME = 'vsb-crm-v41';
 
 const PRECACHE_URLS = [
   '/crm/panel.css',
@@ -11,6 +11,8 @@ const NETWORK_ONLY_DOMAINS = [
   'script.google.com',
   'googleapis.com',
   'cdnjs.cloudflare.com',
+  'supabase.co/rest/',     // datos del CRM: siempre los de ahora
+  'supabase.co/functions/',
 ];
 
 function isNetworkOnly(url) {

@@ -372,7 +372,7 @@ function _botonesPedidoHTML(p) {
     ${_COBRADO.includes(est) || est === 'Cancelado' ? '' : (typeof faltaComprobante === 'function' && faltaComprobante(p))
         ? `<button type="button" class="btn-primary btn-sm" disabled title="Falta el comprobante"><i class="fa-solid fa-circle-check"></i> Marcar pagado</button>`
         : `<button type="button" class="btn-primary btn-sm" onclick="event.stopPropagation();marcarEstado('${k}','Confirmado')"><i class="fa-solid fa-circle-check"></i> Marcar pagado</button>`}
-    ${est === 'Entregado' || est === 'Cancelado' ? '' : `<button type="button" class="btn-secondary btn-sm" onclick="event.stopPropagation();marcarEstado('${k}','Entregado')"><i class="fa-solid fa-box-open"></i> Marcar entregado</button>`}
+    ${est === 'Entregado' || !_COBRADO.includes(est) ? '' : `<button type="button" class="btn-secondary btn-sm" onclick="event.stopPropagation();marcarEstado('${k}','Entregado')"><i class="fa-solid fa-box-open"></i> Marcar entregado</button>`}
     <button type="button" class="btn-danger btn-sm" onclick="event.stopPropagation();eliminarPedido('${k}')"><i class="fa-solid fa-trash"></i> Eliminar</button>
   </div>`;
 }

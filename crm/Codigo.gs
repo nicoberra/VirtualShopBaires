@@ -48,6 +48,15 @@ var BANK_CUIT    = '30-71077182-7';
 
 // Estructura de cada pestaña: k = clave API, h = título en la hoja
 var TABS = {
+  // Productos de cada pedido web o de Mercado Pago, para descontar el stock al cobrar (DEC-VSB-029)
+  'Stock vendido': [
+    { k:'id',      h:'ID'       },
+    { k:'fecha',   h:'Fecha'    },
+    { k:'ref',     h:'Pedido'   },
+    { k:'items',   h:'Productos'},
+    { k:'estado',  h:'Estado'   },
+    { k:'detalle', h:'Detalle'  }
+  ],
   // Pedidos de aviso "Avisame cuándo entra" (uno por persona y producto)
   'Avisos': [
     { k:'id',        h:'ID'        },
@@ -158,7 +167,7 @@ function manejar(e) {
     if      (SBP[accion] && _productosEnSupabase()) out = SBP[accion](p);   // productos en Supabase
     else if (accion === 'list')            out = { ok:true, rows:  listar(tab) };
     else if (accion === 'add')             out = { ok:true, id:    agregar(tab, p) };
-    else if (accion === 'update')          out = { ok:true, updated: actualizar(tab, p) };
+    else if (accion === 'update')          out = (tab === 'Pedidos' && p.estado !== undefined) ? _actualizarEstadoPedido(p) : { ok:true, updated: actualizar(tab, p) };
     else if (accion === 'delete')          out = { ok:true, deleted: borrar(tab, p.id) };
     else if (accion === 'registrar')       out = registrar(p);
     else if (accion === 'login')           out = login(p);
@@ -452,7 +461,7 @@ function ss() {
 // Cada fila de una pestaña es una fila de crm_filas (encabezado incluido, con orden 0), así toda la lógica
 // que ya funcionaba con la planilla sigue igual. La primera vez copia sola los datos de la planilla
 // (que queda intacta como respaldo). Volver atrás: propiedad FUENTE_DATOS = planilla.
-var DATOS_HOJAS = { 'avisos':1, 'clientes':1, 'pedidos':1, 'suscriptores':1, 'pedidos externos':1, 'usuarios':1, 'dispositivos':1, 'push':1, 'errores':1 };
+var DATOS_HOJAS = { 'stock vendido':1, 'avisos':1, 'clientes':1, 'pedidos':1, 'suscriptores':1, 'pedidos externos':1, 'usuarios':1, 'dispositivos':1, 'push':1, 'errores':1 };
 var _DATOS_SB = null;
 function _datosEnSupabase() {
   if (_DATOS_SB === null) _DATOS_SB = !!SB_KEY && PropertiesService.getScriptProperties().getProperty('FUENTE_DATOS') !== 'planilla';
@@ -584,9 +593,11 @@ _HojaSB.prototype.getRange = function(r, c, nr, nc) {
       var f = h._filaN(r + i);
       // Releer la fila justo antes de guardar: la copia de esta ejecución puede ser vieja y pisaría
       // lo que otro cambió mientras tanto (pago confirmado por el webhook, comprobante, estado de la oficina)
-      if (f.id && nr === 1) {   // solo guardados de una fila (los masivos no suman una consulta por fila)
+      // Una sola relectura por guardado: si se guardan varios campos seguidos (actualizar), no relee cada uno
+      if (f.id && nr === 1 && !(f._leida && Date.now() - f._leida < 1500)) {   // los masivos no relee
         var fresca = _sbOk(_sb('get', 'crm_filas?id=eq.' + f.id + '&select=valores'), 'Leer ' + h._n) || [];
         if (fresca[0]) f.v = (fresca[0].valores || []).map(_celdaDe);
+        f._leida = Date.now();
       }
       for (var j = 0; j < nc; j++) {
         while (f.v.length < c - 1 + j) f.v.push('');
@@ -1439,7 +1450,7 @@ function _calcularPedidoServidor(items, envioId, descuentoPct) {
     if (qty > 99) qty = 99;
     var hit = _precioCatalogo(cache, i.categoria, nombre, i.color, i.talle);
     if (!hit) { out.noVerificados.push(nombre); return; }
-    out.items.push({ nombre:nombre, color:String(i.color||''), talle:String(i.talle||''), qty:qty, precio:hit.precio });
+    out.items.push({ nombre:nombre, categoria:hit.categoria, color:String(i.color||''), talle:String(i.talle||''), qty:qty, precio:hit.precio });
     out.subtotal += hit.precio * qty;
   });
 
@@ -1564,7 +1575,11 @@ function _crearPreferenciaCuerpo(p, items, cacheMP, idem) {
     auto_return: 'approved',
     statement_descriptor: 'Virtual Shop Baires',
     external_reference: ref,
-    notification_url: CRM_EXEC_URL + '?action=mp_webhook'
+    notification_url: CRM_EXEC_URL + '?action=mp_webhook',
+    // El link de pago vence a las 48 h (pedido del dueño, DEC-VSB-029); después el pedido se cancela solo
+    expires: true,
+    expiration_date_from: _fechaMP(Date.now() - 60000),
+    expiration_date_to:   _fechaMP(Date.now() + MP_VENCE_HORAS * 3600000)
   };
   if (p.email) payload.payer = { email: String(p.email) };
 
@@ -1598,6 +1613,7 @@ function _crearPreferenciaCuerpo(p, items, cacheMP, idem) {
     obs:      String(p.obs || '').slice(0, 300)
   });
 
+  _stockAnotar(ref, calc.items);
   _clienteDesdeCompra(p);
   avisarTelegram('💳 Nuevo pedido MP\n👤 ' + (p.nombre||'—') + '\n💰 $' + total + '\nRef: ' + ref + _utmAviso(p.utm));
   var res = { ok:true, url: json.init_point, ref: ref, total: total };
@@ -2881,6 +2897,7 @@ function crearPedido(p) {
     COLS.forEach(function(c) { row[mapaP[c]] = valorDe(c); });
 
     sh.appendRow(row);
+    _stockAnotar(orderNum, calc.items);
     _clienteDesdeCompra(p);
 
     var res = {
@@ -2933,6 +2950,126 @@ function _mpGet(path) {
 
 // Marca como Confirmado el pedido de la pestaña Pedidos cuya nota tiene "ref: <external_reference>".
 // Idempotente: si ya está confirmado o el pago ya se procesó, no hace nada.
+// ─── STOCK: se descuenta solo al cobrar (DEC-VSB-029) ────────
+// Al crear un pedido (web o MP) se anotan sus productos en «Stock vendido». Cuando el pedido pasa a
+// pagado (Confirmado, En camino o Entregado) se descuentan las unidades de cada variante en Supabase;
+// si después se cancela, se elimina o se reembolsa, se reponen. Cada pedido se descuenta y se repone
+// una sola vez. Las variantes sin cantidad cargada (solo con/sin stock) no se tocan: el dueño también
+// puede seguir cambiando el stock a mano desde el CRM. Al llegar a 0 la variante queda sin stock y
+// deja de verse en la tienda (DEC-VSB-023).
+var MP_VENCE_HORAS = 48;
+var ESTADOS_COBRADOS = ['Confirmado', 'En camino', 'Entregado'];
+function _fechaMP(ms) {   // formato de MP con la hora de Argentina: 2026-12-10T15:00:00.000-03:00
+  return new Date(ms - 3 * 3600000).toISOString().replace('Z', '-03:00');
+}
+function _conLock(fn) {
+  var l = LockService.getScriptLock();
+  if (typeof l.hasLock === 'function' && l.hasLock()) return fn();
+  l.waitLock(20000);
+  try { return fn(); } finally { l.releaseLock(); }
+}
+function _stockActivo() { return !!SB_KEY && _productosEnSupabase(); }
+
+function _stockAnotar(ref, items) {
+  if (!ref || !items || !items.length || !_stockActivo()) return;
+  try {
+    agregar('Stock vendido', { ref: String(ref), estado: 'Pendiente', detalle: '',
+      items: JSON.stringify(items.map(function(i) { return { c: i.categoria || '', n: i.nombre, co: i.color || '', t: i.talle || '', q: i.qty }; })) });
+  } catch(ex) { _registrarError('stock_anotar', ex); }
+}
+
+// Un estado nuevo de un pedido: pagado → descontar; cancelado o eliminado → reponer (si se había descontado)
+function _stockPorEstado(ref, estado) {
+  estado = String(estado || '').trim();
+  if (ESTADOS_COBRADOS.indexOf(estado) >= 0) return _stockMover(ref, 'descontar');
+  if (estado === 'Cancelado' || estado === 'Eliminado') return _stockMover(ref, 'reponer');
+  return null;
+}
+
+function _stockMover(ref, accion) {
+  if (!ref || !_stockActivo()) return null;
+  try {
+    return _conLock(function() {
+      var sh = ss().getSheetByName('Stock vendido');
+      if (!sh) return null;
+      var cols = TABS['Stock vendido'].map(function(c) { return c.k; });
+      var cRef = cols.indexOf('ref'), cItems = cols.indexOf('items'), cEst = cols.indexOf('estado'), cDet = cols.indexOf('detalle');
+      var datos = sh.getDataRange().getValues();
+      for (var i = datos.length - 1; i >= 1; i--) {
+        if (String(datos[i][cRef]) !== String(ref)) continue;
+        var est = String(datos[i][cEst] || '');
+        if (accion === 'descontar' && est === 'Descontado') return null;   // ya se descontó: nunca dos veces
+        if (accion === 'reponer' && est !== 'Descontado') return null;     // cancelado antes de pagar: no hay nada que reponer
+        var items = [];
+        try { items = JSON.parse(datos[i][cItems] || '[]'); } catch(ex) {}
+        var avisos = [], resumen = [];
+        items.forEach(function(it) {
+          if (accion === 'reponer' && !it.d) return;                          // solo lo que de verdad se descontó
+          var r = _stockVariante(it, accion === 'descontar' ? -it.q : it.q);
+          if (accion === 'descontar') it.d = r.cambiado ? 1 : 0;
+          resumen.push(it.q + 'x ' + it.n + (it.co ? ' · ' + it.co : '') + (it.t ? ' / ' + it.t : '') + ': ' + r.texto);
+          if (r.aviso) avisos.push(r.aviso);
+        });
+        sh.getRange(i + 1, cItems + 1).setValue(JSON.stringify(items));
+        sh.getRange(i + 1, cEst + 1).setValue(accion === 'descontar' ? 'Descontado' : 'Repuesto');
+        sh.getRange(i + 1, cDet + 1).setValue(String(datos[i][cDet] || '') + (datos[i][cDet] ? ' | ' : '') +
+          (accion === 'descontar' ? 'Descontado: ' : 'Repuesto: ') + resumen.join(', '));
+        if (avisos.length) {
+          avisarTelegram('📦 Stock (pedido ' + ref + ')\n' + avisos.join('\n'));
+          avisarPush('📦 Stock', avisos.join(' · ').slice(0, 180), 'productos');
+        }
+        return { ok:true, accion: accion, items: resumen };
+      }
+      return null;
+    });
+  } catch(ex) {
+    _registrarError('stock_' + accion, ref + ': ' + ex);
+    avisarTelegram('⚠️ No se pudo ' + (accion === 'descontar' ? 'descontar' : 'reponer') + ' el stock del pedido ' + ref + '. Revisalo a mano en el CRM.');
+    return null;
+  }
+}
+
+// Suma (o resta) unidades a una variante en Supabase. Devuelve { cambiado, texto, aviso }.
+function _stockVariante(it, delta) {
+  var q = 'productos?select=id,variantes(id,color,talle,stock,stock_cantidad,orden)&nombre=eq.' + encodeURIComponent(it.n) +
+          (it.c ? '&categoria=eq.' + encodeURIComponent(it.c) : '');
+  var prods = _sbR(_sb('get', q), 'Stock') || [];
+  if (prods.length !== 1) return { cambiado:false, texto:'no se encontró el producto', aviso:'⚠ No encontré «' + it.n + '» para ajustar el stock' };
+  var co = String(it.co || '').trim().toLowerCase(), t = String(it.t || '').trim().toLowerCase();
+  var vs = prods[0].variantes || [];
+  var v = vs.filter(function(x) { return String(x.color || '').trim().toLowerCase() === co && String(x.talle || '').trim().toLowerCase() === t; })[0];
+  if (!v && !co && !t && vs.length === 1) v = vs[0];
+  if (!v) return { cambiado:false, texto:'no se encontró la variante', aviso:'⚠ No encontré la variante de «' + it.n + '» para ajustar el stock' };
+  if (v.stock_cantidad === null || v.stock_cantidad === undefined || v.stock_cantidad === '')
+    return { cambiado:false, texto:'sin cantidad cargada (no se toca)' };
+  var antes = Number(v.stock_cantidad) || 0, despues = Math.max(0, antes + delta);
+  _sbR(_sb('patch', 'variantes?id=eq.' + v.id, { stock_cantidad: despues, stock: despues > 0 }, 'return=minimal'), 'Stock');
+  var nombre = it.n + (it.co ? ' · ' + it.co : '') + (it.t ? ' / ' + it.t : '');
+  var aviso = '';
+  if (delta < 0 && antes + delta < 0) aviso = '⚠ Se vendieron ' + (-delta) + ' de «' + nombre + '» pero había ' + antes + ': revisá el stock';
+  else if (delta < 0 && despues === 0) aviso = '🔴 Se agotó «' + nombre + '» (ya no se ve en la tienda)';
+  return { cambiado:true, texto: antes + ' → ' + despues, aviso: aviso };
+}
+
+// Cambio de estado desde el CRM en la pestaña Pedidos (Mercado Pago o cargados a mano)
+function _actualizarEstadoPedido(p) {
+  var estado = String(p.estado || '').trim();
+  var sh = hoja('Pedidos');
+  var cols = TABS['Pedidos'].map(function(c) { return c.k; });
+  var cEstado = cols.indexOf('estado'), cNotas = cols.indexOf('notas');
+  var datos = sh.getDataRange().getValues(), fila = null;
+  for (var i = 1; i < datos.length; i++) if (String(datos[i][0]) === String(p.id)) { fila = datos[i]; break; }
+  if (!fila) return { ok:true, updated:false };
+  var actual = String(fila[cEstado] || '').trim() || 'Pendiente';
+  // En camino y Entregado solo para pedidos ya pagos (pedido del dueño, DEC-VSB-029)
+  if ((estado === 'En camino' || estado === 'Entregado') && ESTADOS_COBRADOS.indexOf(actual) < 0)
+    return { ok:false, error:'Este pedido todavía no está pago. Primero marcalo como pagado (Confirmado).' };
+  var updated = actualizar('Pedidos', p);
+  var ref = (String(fila[cNotas] || '').match(/ref: ([\w\-]+)/) || [])[1];
+  if (updated && ref && estado !== actual) _stockPorEstado(ref, estado);
+  return { ok:true, updated: updated };
+}
+
 function _confirmarPagoMP(pago) {
   if (!pago || pago.status !== 'approved') return { ok:true, estado:'ignorado' };
   var ref = String(pago.external_reference || '');
@@ -2976,7 +3113,7 @@ function _confirmarPagoMP(pago) {
       var monto = Number(datos[i][cMonto]) || 0;
       var pagado = Number(pago.transaction_amount) || 0;
       var aviso = (monto && pagado + 1 < monto) ? ' ⚠ PAGÓ $' + pagado + ' DE $' + monto : '';
-      if (!aviso) sh.getRange(i + 1, cEstado + 1).setValue('Confirmado');
+      if (!aviso) { sh.getRange(i + 1, cEstado + 1).setValue('Confirmado'); _stockMover(ref, 'descontar'); }
       sh.getRange(i + 1, cNotas + 1).setValue(notas + ' · pago MP ' + pago.id + ' aprobado' + aviso);
       cache.put(kPago, '1', 21600);
       avisarTelegram((aviso ? '⚠️ Pago MP con monto distinto' : '✅ Pago MP aprobado') +
@@ -3039,7 +3176,7 @@ function _reembolsoMP(pago) {
       if (notas.indexOf('ref: ' + ref) < 0) continue;
       if (notas.indexOf(marca) >= 0) return { ok:true, estado:'ya_anotado' };
       var texto = st === 'charged_back' ? 'Contracargo de Mercado Pago' : total ? 'Reembolsado por Mercado Pago' : 'Reembolso parcial de $' + devuelto + ' por Mercado Pago';
-      if (total) sh.getRange(i + 1, cEstado + 1).setValue('Cancelado');
+      if (total) { sh.getRange(i + 1, cEstado + 1).setValue('Cancelado'); _stockMover(ref, 'reponer'); }
       sh.getRange(i + 1, cNotas + 1).setValue(notas + ' · 💸 ' + texto + ' (' + marca + ')');
       var cliente = datos[i][cols.indexOf('cliente')] || 'Cliente';
       avisarTelegram('💸 ' + texto + '\n👤 ' + cliente + '\n💰 $' + (total ? (Number(pago.transaction_amount) || 0) : devuelto) + '\nRef: ' + ref);
@@ -3091,7 +3228,36 @@ function conciliarPagosMP(e, horas) {
       if (y && y.estado === 'reembolsado') res.reembolsos++;
     });
   });
+  try { res.vencidos = _cancelarPendientesVencidos(); } catch(ex) { _registrarError('mp_vencidos', ex); }
   return res;
+}
+
+// Pedidos de Mercado Pago que siguen Pendiente después de que venció el link (48 h + 1 h de margen):
+// si MP no tiene ningún pago aprobado ni en proceso para esa referencia, pasan a Cancelado con una nota.
+function _cancelarPendientesVencidos() {
+  var limite = Date.now() - (MP_VENCE_HORAS + 1) * 3600000, n = 0;
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(20000)) return 0;
+  try {
+    var sh = hoja('Pedidos');
+    var cols = TABS['Pedidos'].map(function(c) { return c.k; });
+    var cEstado = cols.indexOf('estado'), cNotas = cols.indexOf('notas'), cFecha = cols.indexOf('fecha');
+    var datos = sh.getDataRange().getValues();
+    for (var i = 1; i < datos.length && n < 20; i++) {
+      var notas = String(datos[i][cNotas] || ''), m = /MercadoPago · ref: (vsb-[\w\-]+)/.exec(notas);
+      if (!m || String(datos[i][cEstado] || '').trim() !== 'Pendiente' || /pago MP \d+/.test(notas)) continue;
+      var f = datos[i][cFecha], t = f instanceof Date ? f.getTime() : new Date(f).getTime();
+      if (!t || isNaN(t) || t > limite) continue;
+      var r = _mpGet('/v1/payments/search?external_reference=' + encodeURIComponent(m[1]));
+      if (r.code !== 200 || !r.json) continue;                       // sin respuesta de MP: no se toca
+      var vivo = (r.json.results || []).some(function(x) { return ['approved', 'pending', 'in_process', 'authorized'].indexOf(String(x.status)) >= 0; });
+      if (vivo) continue;
+      sh.getRange(i + 1, cEstado + 1).setValue('Cancelado');
+      sh.getRange(i + 1, cNotas + 1).setValue(notas + ' · Cancelado solo: venció el link de pago (' + MP_VENCE_HORAS + ' h)');
+      n++;
+    }
+  } finally { lock.releaseLock(); }
+  return n;
 }
 
 // Ejecutar UNA vez a mano desde el editor de Apps Script (pide autorización).
@@ -3550,6 +3716,7 @@ function extPedidoActualizar(p) {
         String(sh.getRange(row, mapa.orderNumber + 1).getValue()) !== String(p.orderNumber))
       return { ok:false, error:'El pedido cambió de lugar en la planilla. Tocá actualizar y volvé a intentar.' };
     sh.getRange(row, colIdx).setValue(valor);
+    if (canon === 'estado' && mapa.orderNumber !== undefined) _stockPorEstado(sh.getRange(row, mapa.orderNumber + 1).getValue(), valor);
   } finally { lock.releaseLock(); }
   return { ok:true };
 }

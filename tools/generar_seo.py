@@ -14,6 +14,7 @@ Uso:  python tools/generar_seo.py            (desde la raíz del repo)
 """
 import html, json, os, re, shutil, sys, unicodedata, urllib.parse, urllib.request
 from datetime import date
+from guias_seo import GUIAS, ESTILOS_GUIAS, guias_de, guias_de_categoria, aviso_guias
 
 RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SHEET_ID = "1sufFbmZQzjG8i8FP-XybYReqeQgsHFjhSV2KEMaNTnA"
@@ -198,7 +199,21 @@ def leer_planilla(offline):
     json.dump(hojas, open(CACHE, "w", encoding="utf-8"), ensure_ascii=False)
     return hojas
 
-def productos_de(tab, tabla, manifest):
+SUPABASE_URL = "https://dtsixnqwwrbwybulpuxo.supabase.co"
+SUPABASE_PUB = "sb_publishable_nGmdSmwKGuiF5LG9fbA8dw_auHYFgCM"   # clave pública (la misma de js/sheets.js)
+
+def leer_galerias():
+    """Galería de fotos de cada producto, en el orden elegido en el CRM (la misma que usa la tienda)."""
+    try:
+        req = urllib.request.Request(f"{SUPABASE_URL}/rest/v1/productos?select=categoria,nombre,imagenes",
+                                     headers={"apikey": SUPABASE_PUB, "User-Agent": "vsb-generador-seo"})
+        filas = json.loads(urllib.request.urlopen(req, timeout=60).read().decode("utf-8"))
+        return {(f["categoria"], str(f["nombre"]).strip()): f["imagenes"] for f in filas if f.get("imagenes")}
+    except Exception as e:
+        print(f"  aviso: no se pudieron leer las galerías ({e}); se usan las fotos del manifiesto", file=sys.stderr)
+        return {}
+
+def productos_de(tab, tabla, manifest, galerias=None):
     """Replica fetchHoja de js/sheets.js."""
     labels = [str(c.get("label") or "").strip().lower() for c in tabla.get("cols", [])]
     i_desc = labels.index("descuento") if "descuento" in labels else -1
@@ -227,13 +242,14 @@ def productos_de(tab, tabla, manifest):
         })
         if get(2) is False or str(get(2)).strip().lower() == "false":   # sin stock: no se publica (igual que la tienda)
             continue
-        if color or talle:
+        # Sin color ni medida también es un producto a la venta (la tienda lo muestra como producto simple)
+        if True:
             p["variantes"].append({"color": color, "talle": talle, "precio": precio,
                                    "stock": get(2) is not False and str(get(2)).lower() != "false",
                                    "imagen": str(get(i_img)).strip() if i_img >= 0 and get(i_img) else ""})
     out = []
     for p in agrupado.values():
-        if not p["variantes"]:          # la tienda solo muestra productos con variantes (STOCK_ACTIVO=false)
+        if not p["variantes"]:          # sin filas con stock: no se publica
             continue
         precios = [v["precio"] for v in p["variantes"] if v["precio"] and v["precio"] > 0]
         if not precios:
@@ -242,6 +258,9 @@ def productos_de(tab, tabla, manifest):
         clave = next((k for k in cat_man if norm(k) == norm(p["nombre"])), None)
         v = cat_man.get(clave) if clave else None
         imgs = v if isinstance(v, list) else ([v] if v else [])
+        galeria = (galerias or {}).get((tab, p["nombre"]))
+        if galeria:                      # la tienda muestra primero la galería del CRM
+            imgs = list(galeria)
         imgs += [x["imagen"] for x in p["variantes"] if x["imagen"]]
         # El encuadre del CRM ("#vsb=...") es solo para la tienda: Google recibe la foto sin eso
         p["imagenes"] = list(dict.fromkeys(i.split("#")[0] for i in imgs if i.startswith("http")))
@@ -347,9 +366,10 @@ def main():
     offline = "--offline" in sys.argv
     manifest = json.load(open(os.path.join(RAIZ, "images-manifest.json"), encoding="utf-8"))
     hojas = leer_planilla(offline)
+    galerias = {} if offline else leer_galerias()
     productos, usados = [], set()
     for tab, tabla in hojas.items():
-        for p in productos_de(tab, tabla, manifest):
+        for p in productos_de(tab, tabla, manifest, galerias):
             s = slugify(p["nombre"])
             base, n = s, 2
             while s in usados:
@@ -447,6 +467,7 @@ def main():
     </div>
   </div>
   {'<h2 class="seo-h2">Descripción de ' + esc(recortar(p['nombre'], 70)) + '</h2><div class="pdp-desc">' + esc(p['descripcion']) + '</div>' if p['descripcion'] else ''}
+  {aviso_guias(guias_de(p))}
   {'<h2 class="seo-h2">Más ' + esc(cat_nombre.lower()) + '</h2><div class="seo-grid">' + ''.join(tarjeta(x) for x in relacionados) + '</div><a class="seo-ver-todo" href="' + esc(cat_url.replace(SITIO + '/', '')) + '">Ver todo en ' + esc(cat_nombre) + ' →</a>' if relacionados else ''}
 </main>
 """
@@ -490,6 +511,7 @@ def main():
   {migas_html(items_migas)}
   <h1 class="seo-h1">{esc(c['h1'])}</h1>
   <p class="seo-intro">{esc(c['intro'])}</p>
+  {aviso_guias(guias_de_categoria(c['tab']))}
   <h2 class="seo-h2">{esc(c['h2'])} <span style="color:var(--gray);font-weight:600;font-size:.85rem">({len(lista)} productos)</span></h2>
   <div class="seo-grid">{''.join(tarjeta(p) for p in lista)}</div>
   <a class="seo-ver-todo" href="productos.html?cat={esc(urllib.parse.quote(c['tab']))}">Ver {esc(c['corto'].lower())} con filtros y precios →</a>
@@ -501,11 +523,65 @@ def main():
         os.makedirs(d, exist_ok=True)
         open(os.path.join(d, "index.html"), "w", encoding="utf-8", newline="\n").write(out)
 
+    # guías de compra
+    dir_guias = os.path.join(RAIZ, "guias")
+    f_idx = os.path.join(dir_guias, "index.html")
+    if os.path.exists(f_idx) and MARCADOR not in open(f_idx, encoding="utf-8").read(200):
+        sys.exit(f"{f_idx} existe y no es una página generada: no se pisa")
+    if os.path.isdir(dir_guias):
+        shutil.rmtree(dir_guias)
+    url_idx = f"{SITIO}/guias/"
+    for g in GUIAS:
+        assert len(g["title"]) <= 60 and dentro(g["desc"], 110, 155), f"guía {g['slug']}"
+        url = f"{url_idx}{g['slug']}/"
+        items_migas = [("Inicio", SITIO + "/"), ("Guías de compra", url_idx), (g["titulo"], url)]
+        lista = [p for p in productos if any(v["stock"] for v in p["variantes"]) and g in guias_de(p)][:12]
+        secciones = "".join(f'<h2 class="seo-h2">{esc(t)}</h2>{h}' for t, h in g["secciones"])
+        ld = {"@context": "https://schema.org", "@graph": [
+            {"@type": "Article", "@id": url + "#article", "headline": g["titulo"], "description": g["desc"], "url": url,
+             "inLanguage": "es-AR", "dateModified": HOY, "author": org, "publisher": org,
+             "mainEntityOfPage": url},
+            migas(items_migas)]}
+        cuerpo = f"""
+<main class="container seo-wrap">
+  {migas_html(items_migas)}
+  <article class="guia-cuerpo">
+    <h1 class="seo-h1">{esc(g['titulo'])}</h1>
+    <p class="seo-intro">{esc(g['intro'])}</p>
+    {secciones}
+  </article>
+  {'<h2 class="seo-h2">Productos para elegir</h2><div class="seo-grid">' + ''.join(tarjeta(p) for p in lista) + '</div>' if lista else ''}
+  <a class="seo-ver-todo" href="guias/">Ver todas las guías →</a>
+</main>
+"""
+        img = next((p["imagenes"][0] for p in lista if p["imagenes"]), SITIO + "/logo.png")
+        out = pagina(head, footer, g["title"], g["desc"], url, img, "article", ld, cuerpo)
+        os.makedirs(os.path.join(dir_guias, g["slug"]), exist_ok=True)
+        open(os.path.join(dir_guias, g["slug"], "index.html"), "w", encoding="utf-8", newline="\n").write(out)
+    items_migas = [("Inicio", SITIO + "/"), ("Guías de compra", url_idx)]
+    tarjetas = "".join(f'<a href="guias/{g["slug"]}/"><b>{esc(g["titulo"])}</b><span>{esc(g["intro"])}</span></a>' for g in GUIAS)
+    ld = {"@context": "https://schema.org", "@graph": [
+        {"@type": "CollectionPage", "@id": url_idx, "url": url_idx, "name": "Guías de compra",
+         "isPartOf": {"@id": SITIO + "/#website"}}, migas(items_migas)]}
+    cuerpo = f"""
+<main class="container seo-wrap">
+  {migas_html(items_migas)}
+  <h1 class="seo-h1">Guías de compra</h1>
+  <p class="seo-intro">Consejos prácticos para elegir bien y hacer durar lo que comprás: piletas, sombrillas, mesas, inflables y elementos para entrenar en casa.</p>
+  <div class="guias-lista">{tarjetas}</div>
+</main>
+"""
+    out = pagina(head, footer, "Guías de compra | Virtual Shop Baires",
+                 "Guías de compra de Virtual Shop Baires: cómo elegir piletas inflables, sombrillas de playa, mesas nido y elementos para entrenar en casa, y cómo cuidarlos.",
+                 url_idx, SITIO + "/logo.png", "website", ld, cuerpo)
+    open(f_idx, "w", encoding="utf-8", newline="\n").write(out)
+
     # sitemap
     urls = [("", "1.0", "daily"), ("productos.html", "0.9", "daily")]
     urls += [("ofertas.html", "0.8", "daily")]   # página de campaña (Instagram). inflables-verano.html va aparte: sin sitemap y con noindex
     urls += [(c["slug"] + "/", "0.8", "daily") for c in CATEGORIAS if por_cat.get(c["tab"])]
     urls += [("nosotros.html", "0.5", "monthly"), ("faq.html", "0.5", "monthly"), ("contacto.html", "0.5", "monthly")]
+    urls += [("guias/", "0.6", "weekly")] + [(f"guias/{g['slug']}/", "0.6", "weekly") for g in GUIAS]
     urls += [(f"producto/{p['slug']}/", "0.6", "weekly") for p in productos]
     sm = ['<?xml version="1.0" encoding="UTF-8"?>', '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">']
     for u, prio, freq in urls:

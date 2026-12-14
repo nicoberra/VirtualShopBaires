@@ -66,7 +66,8 @@ function crearEntorno({ pagosMP = {}, busquedaRef = {} } = {}) {
   const cant = id => db.variantes.find(v => v.id === id).stock_cantidad;
   const stockDe = id => db.variantes.find(v => v.id === id).stock;
   const libro = () => db.crm_filas.filter(f => f.hoja === "stock vendido").sort((a, b) => a.orden - b.orden).map(f => f.valores);
-  return { gs, db, telegram, mp, cant, stockDe, libro };
+  const avisos = () => JSON.parse(cache.get("push_eventos") || "[]").map(e => e.t);
+  return { gs, db, telegram, mp, cant, stockDe, libro, avisos };
 }
 const items = (q = 1) => [{ nombre: "Silla", categoria: "Camping", color: "Azul", talle: "", qty: q }];
 
@@ -164,5 +165,16 @@ const items = (q = 1) => [{ nombre: "Silla", categoria: "Camping", color: "Azul"
   const horas = (new Date(pref.expiration_date_to) - new Date(pref.expiration_date_from)) / 3600000;
   assert.ok(horas > 47.9 && horas < 48.1);
   ok("el link de Mercado Pago vence a las 48 h (hora de Argentina)");
+}
+{
+  const pagos = { "555": { id: 555, status: "approved", external_reference: "vsb-555", transaction_amount: 30000 } };
+  const { gs, telegram, avisos } = crearEntorno({ pagosMP: pagos });
+  gs.crearPreferencia({ items: JSON.stringify([{ nombre: "Silla", categoria: "Camping", color: "Azul", qty: 1 }]), email: "a@b.com", nombre: "Ana", ref: "vsb-555" });
+  assert.equal(avisos().length, 0); assert.equal(telegram.filter(t => /Nuevo pedido/.test(t)).length, 1);
+  ok("pedido de Mercado Pago armado y sin pagar: no manda notificación al celular (un solo Telegram)");
+  assert.equal(gs._confirmarPagoMP(pagos["555"]).estado, "confirmado");
+  assert.notEqual(gs._confirmarPagoMP(pagos["555"]).estado, "confirmado");
+  assert.equal(avisos().filter(t => /Venta pagada/.test(t)).length, 1);
+  ok("al pagarse llega UNA sola notificación «Venta pagada», aunque Mercado Pago avise dos veces");
 }
 console.log(`\n${n} pruebas OK`);

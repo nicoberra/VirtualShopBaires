@@ -16,6 +16,7 @@ function cargar(respuesta) {
     registration: {
       pushManager: { getSubscription: async () => ({ endpoint: "https://fcm.googleapis.com/fcm/send/abc" }) },
       showNotification: async (t, o) => { mostradas.push({ t, ...o }); },
+      getNotifications: async ({ tag }) => mostradas.filter(m => m.tag === tag).map(m => ({ close() { m.cerrada = true; } })),
     },
   };
   guardado.set("/secreto", "sec123");
@@ -42,8 +43,18 @@ function cargar(respuesta) {
   ok("en el siguiente aviso muestra solo lo nuevo");
 
   await push();
-  assert.equal(mostradas.length, 3); assert.equal(mostradas[2].silent, true); assert.equal(mostradas[2].tag, "vsb-b2");
-  ok("si no hay nada nuevo, reemplaza la última en silencio (sin repetir el sonido)");
+  assert.equal(mostradas.length, 3); assert.equal(mostradas[2].silent, true); assert.equal(mostradas[2].cerrada, true);
+  ok("si no hay nada nuevo, no repite la venta: muestra un aviso en silencio y lo cierra enseguida");
+}
+{
+  // Dos avisos casi juntos (stock + venta pagada) con las dos novedades ya en el servidor: cada una UNA vez
+  const ahora = Date.now();
+  const eventos = [{ id: "s1", ts: ahora - 500, t: "📦 Stock", b: "Se agotó X" }, { id: "p1", ts: ahora, t: "✅ Venta pagada con Mercado Pago", b: "Ana · $1" }];
+  const { handlers, mostradas } = cargar(() => ({ ok: true, eventos }));
+  const ps = []; for (let i = 0; i < 2; i++) handlers.push({ waitUntil: x => ps.push(x) });
+  await Promise.all(ps);
+  assert.deepEqual(mostradas.map(m => m.t), ["📦 Stock", "✅ Venta pagada con Mercado Pago"]);
+  ok("dos avisos juntos: muestra el stock y la venta pagada una sola vez cada uno");
 }
 {
   const { push, mostradas } = cargar(new Error("sin red"));

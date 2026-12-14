@@ -681,7 +681,7 @@ function limpiarTel(raw) {
     .replace(/^[+\-=@]+\s*/, '');
 }
 
-function agregar(tab, p) {
+function agregar(tab, p, sinAviso) {
   var sh = hoja(tab);
   var cols = TABS[tab];
   if (p.telefono) p.telefono = limpiarTel(p.telefono);
@@ -723,7 +723,8 @@ function agregar(tab, p) {
   });
   sh.appendRow(fila);
 
-  if (tab === 'Pedidos') {
+  // sinAviso: los pedidos de Mercado Pago avisan una sola vez, cuando se pagan (pedido del dueño, 14/12/2026)
+  if (tab === 'Pedidos' && !sinAviso) {
     avisarTelegram('🧾 Nuevo pedido\n👤 ' + (p.cliente||'—') + '\n💰 $' + (p.monto||'0'));
     avisarPush('🧾 Nueva venta cargada', (p.cliente||'Sin nombre') + ' · $' + (p.monto||'0'), 'pedidos');
   }
@@ -1611,7 +1612,7 @@ function _crearPreferenciaCuerpo(p, items, cacheMP, idem) {
     dni:      String(p.dni || '').slice(0, 20),
     entrega:  String(p.entrega || '').slice(0, 120),
     obs:      String(p.obs || '').slice(0, 300)
-  });
+  }, true);
 
   _stockAnotar(ref, calc.items);
   _clienteDesdeCompra(p);
@@ -3082,6 +3083,7 @@ function _confirmarPagoMP(pago) {
   var lock = LockService.getScriptLock();
   lock.waitLock(20000);
   try {
+    if (cache.get(kPago)) return { ok:true, estado:'duplicado' };   // otro aviso del mismo pago lo confirmó mientras esperaba
     var sh = hoja('Pedidos');
     var cols = TABS['Pedidos'].map(function(c) { return c.k; });
     var cEstado = cols.indexOf('estado'), cNotas = cols.indexOf('notas'), cMonto = cols.indexOf('monto');

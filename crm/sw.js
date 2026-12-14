@@ -1,5 +1,5 @@
 /* Service Worker — VSB CRM / Operaciones */
-const CACHE_NAME = 'vsb-crm-v42';
+const CACHE_NAME = 'vsb-crm-v43';
 
 const PRECACHE_URLS = [
   '/crm/panel.css',
@@ -79,40 +79,53 @@ self.addEventListener('fetch', event => {
 const CRM_URL = 'https://script.google.com/macros/s/AKfycbwovdDoOyb7WN-Hw-WpThWqpTCOWVHxuzaaTt1PH3lwiJ8ju_PigCFVgsEiRrbgE3dN/exec';
 const ESTADO_PUSH = 'vsb-push-estado';
 
-async function ultimoVisto(nuevo) {
+async function estadoAvisos(nuevo) {
   const c = await caches.open(ESTADO_PUSH);
-  if (nuevo !== undefined) return c.put('/visto', new Response(String(nuevo)));
-  const r = await c.match('/visto');
-  return r ? Number(await r.text()) || 0 : 0;
+  if (nuevo !== undefined) return c.put('/mostrados', new Response(JSON.stringify(nuevo)));
+  const r = await c.match('/mostrados');
+  try { return r ? JSON.parse(await r.text()) : null; } catch (e) { return null; }
 }
 
+// Cada aviso que llega muestra UNA sola novedad (la más vieja que todavía no se mostró) y nunca
+// repite una ya mostrada: así una venta llega una sola vez aunque entren dos avisos juntos.
 async function mostrarAvisos() {
   const sub = await self.registration.pushManager.getSubscription();
-  let eventos = [];
+  let eventos = [], hayServidor = false;
   try {
     const c = await caches.open(ESTADO_PUSH), g = await c.match('/secreto');
     const secreto = g ? await g.text() : '';
     const r = await fetch(CRM_URL + '?action=push_pendientes&endpoint=' + encodeURIComponent(sub ? sub.endpoint : '') +
                           '&secreto=' + encodeURIComponent(secreto) + '&_=' + Date.now());
     const d = await r.json();
-    if (d && d.ok) eventos = d.eventos || [];
+    if (d && d.ok) { eventos = d.eventos || []; hayServidor = true; }
   } catch (e) {}
-  const visto = await ultimoVisto();
-  const desde = visto || Date.now() - 10 * 60 * 1000;
-  let nuevos = eventos.filter(e => e.ts > desde).slice(-5);
-  if (!nuevos.length && !eventos.length) {
-    nuevos = [{ id: 'gen' + Date.now(), ts: Date.now(), t: '🛒 Novedad en la tienda', b: 'Abrí el CRM para ver el detalle.', s: 'pedidos' }];
+  const est = (await estadoAvisos()) || { desde: Date.now() - 10 * 60 * 1000, ids: [] };
+  const vistos = new Set(est.ids || []);
+  const pendientes = eventos.filter(e => e.ts > (est.desde || 0) && !vistos.has(e.id)).sort((a, b) => a.ts - b.ts);
+  let e = pendientes[0];
+  if (!e && !hayServidor) e = { id: 'gen' + Date.now(), ts: Date.now(), t: '🛒 Novedad en la tienda', b: 'Abrí el CRM para ver el detalle.', s: 'pedidos' };
+  if (!e) {
+    // Ya se mostró todo: el navegador exige mostrar algo, así que se muestra en silencio y se cierra enseguida
+    const tag = 'vsb-silencio';
+    await self.registration.showNotification('Virtual Shop', { tag, silent: true, renotify: false });
+    const abiertas = await self.registration.getNotifications({ tag });
+    abiertas.forEach(n => n.close());
+    return;
   }
-  // Ya se mostraron: se reemplaza el último en silencio (el navegador exige mostrar algo)
-  if (!nuevos.length) nuevos = [Object.assign({ silencio: true }, eventos[eventos.length - 1])];
-  await ultimoVisto(Math.max(...nuevos.map(e => e.ts)));
-  await Promise.all(nuevos.map(e => self.registration.showNotification(e.t, {
+  vistos.add(e.id);
+  await estadoAvisos({ desde: est.desde || 0, ids: [...vistos].slice(-60) });
+  await self.registration.showNotification(e.t, {
     body: e.b, tag: 'vsb-' + e.id, icon: '/crm/icon-crm.png?v=3', badge: '/crm/icon-crm.png?v=3',
-    vibrate: [180, 80, 180], renotify: !e.silencio, silent: !!e.silencio, data: { s: e.s || 'pedidos' }
-  })));
+    vibrate: [180, 80, 180], renotify: true, data: { s: e.s || 'pedidos' }
+  });
 }
 
-self.addEventListener('push', event => { event.waitUntil(mostrarAvisos()); });
+// Los avisos se atienden de a uno (si llegan dos juntos no se pisan)
+let colaAvisos = Promise.resolve();
+self.addEventListener('push', event => {
+  colaAvisos = colaAvisos.then(mostrarAvisos).catch(() => {});
+  event.waitUntil(colaAvisos);
+});
 
 self.addEventListener('notificationclick', event => {
   event.notification.close();

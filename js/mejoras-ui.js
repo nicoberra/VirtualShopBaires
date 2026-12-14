@@ -83,10 +83,69 @@
   /* ----------------------------------------------------------------
    * Init
    * ---------------------------------------------------------------- */
+  /* ----------------------------------------------------------------
+   * Ojito para ver la contraseña: si lo tocás se ve, si lo volvés a
+   * tocar se oculta. Sirve también para los campos que se crean después
+   * (ventana de ingreso / registro de cuenta).
+   * ---------------------------------------------------------------- */
+  var OJO = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
+  var OJO_TACHADO = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.9 17.9A10.4 10.4 0 0 1 12 19c-6.4 0-10-7-10-7a18.5 18.5 0 0 1 5.1-5.9M9.9 5.2A9.6 9.6 0 0 1 12 5c6.4 0 10 7 10 7a18.6 18.6 0 0 1-2.2 3.2M14.1 14.1a3 3 0 1 1-4.2-4.2"/><path d="M2 2l20 20"/></svg>';
+
+  function estiloOjo() {
+    if (document.getElementById('vsb-ojo-css')) return;
+    var st = document.createElement('style');
+    st.id = 'vsb-ojo-css';
+    st.textContent =
+      '.vsb-pass{position:relative;display:block}' +
+      '.vsb-pass>input{width:100%;padding-right:48px!important;box-sizing:border-box}' +
+      '.vsb-ojo{position:absolute;right:4px;top:50%;transform:translateY(-50%);width:40px;height:40px;display:flex;align-items:center;justify-content:center;' +
+      'background:none;border:0;border-radius:8px;color:#5b6475;cursor:pointer;padding:0;margin:0}' +
+      '.vsb-ojo:hover{color:#0E1E46;background:rgba(14,30,70,.06)}' +
+      '.vsb-ojo:focus-visible{outline:2px solid #0E1E46;outline-offset:1px}';
+    document.head.appendChild(st);
+  }
+
+  function ponerOjo(input) {
+    if (input.dataset.ojo) return;
+    input.dataset.ojo = '1';
+    var caja = document.createElement('span');
+    caja.className = 'vsb-pass';
+    input.parentNode.insertBefore(caja, input);
+    caja.appendChild(input);
+    var b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'vsb-ojo';
+    b.setAttribute('aria-label', 'Mostrar contraseña');
+    b.setAttribute('aria-pressed', 'false');
+    b.innerHTML = OJO;
+    b.addEventListener('click', function () {
+      var ver = input.type === 'password';
+      input.type = ver ? 'text' : 'password';
+      b.innerHTML = ver ? OJO_TACHADO : OJO;
+      b.setAttribute('aria-label', ver ? 'Ocultar contraseña' : 'Mostrar contraseña');
+      b.setAttribute('aria-pressed', ver ? 'true' : 'false');
+    });
+    caja.appendChild(b);
+  }
+
+  function setupOjoContrasena() {
+    estiloOjo();
+    var buscar = function (raiz) {
+      if (raiz.querySelectorAll) raiz.querySelectorAll('input[type="password"]').forEach(ponerOjo);
+    };
+    buscar(document);
+    if (window.MutationObserver) {
+      new MutationObserver(function (cambios) {
+        cambios.forEach(function (c) { c.addedNodes.forEach(function (n) { if (n.nodeType === 1) buscar(n); }); });
+      }).observe(document.body, { childList: true, subtree: true });
+    }
+  }
+
   function init() {
     swapLogoWebP();
     handleReducedMotion();
     setupCartFeedback();
+    setupOjoContrasena();
   }
 
   if (document.readyState === 'loading') {

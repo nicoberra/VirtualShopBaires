@@ -3542,45 +3542,12 @@ function extPedidoComprobante(p) {
   return { ok:true, url: url };
 }
 
-// ─── COPIA DE SEGURIDAD DIARIA ───────────────────────────────
-// La corre sola el activador «backupDiario» (una vez por día). Guarda pedidos, clientes, suscriptores y avisos
-// en una planilla nueva dentro de la carpeta privada «VSB-Copias de seguridad» del Drive.
-// Conserva las últimas 30: las más viejas van a la papelera del Drive (se pueden recuperar 30 días más).
+// ─── TAREA DIARIA (activador «backupDiario») ────────────────
+// Ya NO hace copias de la planilla (pedido del dueño, 14/12/2026: «no la hagas más, quiero una sola»).
+// Los datos del CRM viven en Supabase. Solo vacía la papelera vieja de productos.
 function backupDiario() {
   try { if (_productosEnSupabase()) purgarProductosPapelera(); } catch (e) {}
-  var HOJAS = ['Pedidos externos', 'Pedidos', 'Clientes', 'Suscriptores', 'Avisos'];
-  var libro = ss();
-  var nombre = 'VSB copia ' + Utilities.formatDate(new Date(), 'GMT-3', 'yyyy-MM-dd');
-  var carpetas = DriveApp.getFoldersByName('VSB-Copias de seguridad');
-  var carpeta = carpetas.hasNext() ? carpetas.next() : DriveApp.createFolder('VSB-Copias de seguridad');
-  if (carpeta.getFilesByName(nombre).hasNext()) return 'Ya estaba hecha la copia de hoy';
-  var copia = SpreadsheetApp.create(nombre), filas = 0, primera = true;
-  HOJAS.forEach(function(h) {
-    var sh = null;
-    try { sh = libro.getSheetByName(h); } catch (e) {}
-    if (!sh) return;
-    var datos = sh.getDataRange().getValues();
-    if (!datos.length || !datos[0].length) return;
-    var ancho = datos.reduce(function(m, r) { return Math.max(m, r.length); }, 1);
-    datos = datos.map(function(r) {
-      r = r.slice();
-      while (r.length < ancho) r.push('');
-      return r.map(function(v) {
-        if (v instanceof Date) return Utilities.formatDate(v, 'GMT-3', 'yyyy-MM-dd HH:mm');
-        // Un texto que empieza con = + - @ se guarda como texto, nunca como fórmula
-        return (typeof v === 'string' && /^[=+\-@]/.test(v)) ? "'" + v : v;
-      });
-    });
-    var dest = primera ? copia.getSheets()[0].setName(h) : copia.insertSheet(h);
-    primera = false;
-    dest.getRange(1, 1, datos.length, ancho).setValues(datos);
-    filas += datos.length - 1;
-  });
-  DriveApp.getFileById(copia.getId()).moveTo(carpeta);
-  var copias = [], it = carpeta.getFiles();
-  while (it.hasNext()) { var a = it.next(); if (/^VSB copia \d{4}-\d{2}-\d{2}$/.test(a.getName())) copias.push(a); }
-  copias.sort(function(x, y) { return x.getName() < y.getName() ? 1 : -1; }).slice(30).forEach(function(a) { a.setTrashed(true); });
-  return 'Copia guardada: ' + nombre + ' (' + filas + ' filas)';
+  return 'Sin copias: solo se limpió la papelera de productos';
 }
 
 // Comprobante de transferencia: se guarda PRIVADO en Drive (carpeta "VSB-Comprobantes")

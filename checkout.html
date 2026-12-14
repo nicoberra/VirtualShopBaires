@@ -567,7 +567,7 @@
           <div id="co-price-summary" class="co-prices"></div>
           <p id="co-cuotas" class="co-cuotas" hidden><i class="fa-solid fa-credit-card" aria-hidden="true"></i> Podés pagarlo en cuotas con tarjeta de crédito. Elegís la cantidad en Mercado Pago.</p>
           <button class="co-btn-submit" id="btn-submit" onclick="submitOrder()">
-            <i class="fa-solid fa-lock" style="margin-right:6px;"></i>Pago seguro · Confirmar pedido
+            <i class="fa-solid fa-lock" style="margin-right:6px;"></i>Pago seguro
           </button>
           <ul class="co-sellos" aria-label="Compra segura">
             <li><i class="fa-solid fa-lock" aria-hidden="true"></i><span><b>Pago seguro con Mercado Pago</b>Los datos de tu tarjeta los cargás en Mercado Pago, no en nuestra web</span></li>
@@ -951,9 +951,9 @@ function onPaymentChange() {
   const btn = document.getElementById("btn-submit");
   if (!btn) return;
   if (getPaymentMethod() === "mercadopago") {
-    btn.innerHTML = '<i class="fa-solid fa-lock" style="margin-right:6px;"></i>Pago seguro · Confirmar con Mercado Pago →';
+    btn.innerHTML = '<i class="fa-solid fa-lock" style="margin-right:6px;"></i>Pago seguro';
   } else {
-    btn.innerHTML = '<i class="fa-solid fa-lock" style="margin-right:6px;"></i>Pago seguro · Confirmar pedido →';
+    btn.innerHTML = '<i class="fa-solid fa-lock" style="margin-right:6px;"></i>Pago seguro';
   }
 }
 

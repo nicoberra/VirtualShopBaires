@@ -19,6 +19,13 @@ const CAT_SLUG = {
 const MARCAS = ["Maisto", "Bburago", "Burago", "Bestway", "Intex", "Sluban", "Playmobil", "Lego", "Hot Wheels",
   "Samsonite", "Klimber", "Roots", "Oneskate"];
 
+// Garantía legal (Ley 24.240): una línea «Garantía: sin garantía / 30 días…» de un producto nuevo se muestra corregida.
+const _GARANTIA_LEGAL = "Garantía: 6 meses de garantía legal por fallas de fabricación (o la del fabricante si es mayor).";
+function corregirGarantia(t) {
+  return String(t || "").split("\n").map(l => /^\s*Garant[ií]a\s*:/i.test(l) && !/6 meses/i.test(l) &&
+    /sin garant|\b(1|un) mes\b|\b\d{1,3} d[ií]as\b|no la brinda|no da garant|no tiene garant/i.test(l) ? _GARANTIA_LEGAL : l).join("\n");
+}
+
 // Mismo slug que tools/generar_seo.py (norm + slugify, 70 caracteres) y que js/meta-pixel.js
 function norm(s) {
   return String(s || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "")
@@ -69,7 +76,7 @@ async function catalogoConStock() {
     const catSlug = CAT_SLUG[p.categoria] || null;
     lista.push({
       id, nombre, categoria: p.categoria, subcategoria: p.subcategoria || "", catSlug,
-      descripcion: String(p.descripcion || "").trim() || nombre,
+      descripcion: corregirGarantia(p.descripcion).trim() || nombre,
       precio: masBarata.precio, precioOriginal: masBarata.precioOriginal,
       fotos, marca,
       link: `${SITIO}/producto/${id}/`,

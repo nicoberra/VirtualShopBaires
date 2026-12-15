@@ -33,7 +33,7 @@ BENEFICIOS = """<ul class="beneficios" aria-label="Envío, pagos y garantía">
         <li><i class="fa-solid fa-rotate-left" aria-hidden="true"></i><span><b>Garantía y devoluciones</b>6 meses de garantía · 10 días para arrepentirte</span></li>
         <li><i class="fa-brands fa-whatsapp" aria-hidden="true"></i><span><b>Te asesoramos por WhatsApp</b>Antes y después de tu compra</span></li>
       </ul>"""
-GARANTIA_LEGAL = "6 meses de garantía legal (o la del fabricante si es mayor)"
+GARANTIA_LEGAL = "6 meses de garantía legal por fallas de fabricación (o la del fabricante si es mayor)"
 HOY = date.today().isoformat()
 CACHE = os.path.join(RAIZ, "tools", ".cache_supabase.json")
 HISTORIAL = os.path.join(RAIZ, "tools", "slugs-historicos.json")

@@ -238,8 +238,14 @@ function etiquetaVariante(p) {
 // Descripción legible: "a - b - c" se muestra como lista; el texto no cambia
 function _escHTML(t) { return String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); }
 let _descN = 0;
+// Garantía legal (Ley 24.240): una línea «Garantía: sin garantía / 30 días…» de un producto nuevo se muestra corregida.
+const _GARANTIA_LEGAL = "Garantía: 6 meses de garantía legal por fallas de fabricación (o la del fabricante si es mayor).";
+function corregirGarantia(t) {
+  return String(t || "").split("\n").map(l => /^\s*Garant[ií]a\s*:/i.test(l) && !/6 meses/i.test(l) &&
+    /sin garant|\b(1|un) mes\b|\b\d{1,3} d[ií]as\b|no la brinda|no da garant|no tiene garant/i.test(l) ? _GARANTIA_LEGAL : l).join("\n");
+}
 function descripcionHTML(texto) {
-  const t = String(texto || "").trim();
+  const t = corregirGarantia(texto).trim();
   if (!t) return "";
   let cuerpo;
   if (/^- /m.test(t) && /\n/.test(t)) {

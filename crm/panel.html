@@ -14,7 +14,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800&display=swap">
-  <link rel="stylesheet" href="panel.css?v=66">
+  <link rel="stylesheet" href="panel.css?v=67">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
 </head>
 <body>
@@ -78,6 +78,7 @@
     <section id="sec-panel" class="sec">
       <h1 class="sec-title panel-compu">Panel</h1>
       <h1 class="sr-only panel-celu">Inicio</h1>
+      <div class="card bandeja-hoy" id="bandeja-hoy" aria-live="polite" hidden></div>
       <div class="inicio panel-celu">
         <nav class="inicio-grid" aria-label="Partes del CRM">
           <button type="button" class="inicio-tile" onclick="goTo('facturacion')"><i class="fa-solid fa-sack-dollar" aria-hidden="true"></i><span>Facturación</span></button>
@@ -535,16 +536,17 @@
 <!-- Toast -->
 <div id="toast" class="toast"></div>
 
-<script src="estados.js?v=1"></script>
-<script src="pedido-contacto.js?v=6"></script>
-<script src="panel.js?v=45"></script>
+<script src="estados.js?v=2"></script>
+<script src="pedido-contacto.js?v=7"></script>
+<script src="bandeja-hoy.js?v=1"></script>
+<script src="panel.js?v=46"></script>
 <script src="version-crm.js?v=4"></script>
 <script src="orden-fotos.js?v=1"></script>
-<script src="productos-crm.js?v=46"></script>
+<script src="productos-crm.js?v=47"></script>
 <script src="leads-crm.js?v=1"></script>
 <script src="nav-movil.js?v=2"></script>
 <script src="login-glass.js?v=3"></script>
-<script src="confianza.js?v=2"></script>
+<script src="confianza.js?v=3"></script>
 <script src="notificaciones.js?v=2"></script>
 <script>
 if ('serviceWorker' in navigator) {

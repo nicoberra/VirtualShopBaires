@@ -231,3 +231,125 @@ document.addEventListener('click', e => {
   e.preventDefault(); e.stopPropagation();
   adjuntarComprobante(b.dataset.adjuntarRow, b.dataset.adjuntarNum);
 }, true);
+
+// ─── Número de seguimiento del envío (v38) ───────────────────
+// Se carga en el detalle del pedido (Panel y Operaciones) y el cliente lo ve en «Mis compras» y en el seguimiento.
+// Link solo si lo que se guardó ES el link del correo (https): no se arman links inventados.
+function linkSeguimiento(s) { s = String(s == null ? '' : s).trim(); return /^https:\/\/[^\s"'<>]+$/i.test(s) ? s : ''; }
+// Formato internacional de la UPU terminado en AR (ej. «RR123456789AR»): lo emite el Correo Argentino
+function correoDeSeguimiento(s) { return /^[A-Z]{2}\d{9}AR$/i.test(String(s == null ? '' : s).replace(/\s/g, '')) ? 'Correo Argentino' : ''; }
+function _clavePedidoSeg(p) { return p.fuente === 'mp' ? 'mp:' + p._mpId : 'row:' + (p._row || 0); }
+function seguimientoPedidoHTML(p) {
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const s = String(p.seguimiento || ''), link = linkSeguimiento(s), correo = correoDeSeguimiento(s);
+  const id = 'seg-' + _clavePedidoSeg(p).replace(/[^\w]/g, '-');
+  return `<div class="ped-seguimiento" onclick="event.stopPropagation()">
+    <label class="ped-label" for="${id}"><i class="fa-solid fa-truck-fast" aria-hidden="true"></i> Nº de seguimiento:</label>
+    <input type="text" id="${id}" class="inline-input ped-seg-input" maxlength="200" value="${esc(s)}" placeholder="Código o link del correo"
+      autocomplete="off" data-seg-clave="${esc(_clavePedidoSeg(p))}" data-seg-num="${esc(p.orderNumber || '')}">
+    <button type="button" class="btn-secondary btn-sm" data-seg-guardar>Guardar</button>
+    ${link ? `<a class="ped-seg-link" href="${esc(link)}" target="_blank" rel="noopener noreferrer">Ver el envío</a>` : correo ? `<span class="text-muted">${correo}</span>` : ''}
+  </div>`;
+}
+async function guardarSeguimiento(clave, numero, valor) {
+  const m = String(clave).match(/^(mp|row):(.*)$/);
+  if (!m) return;
+  const p = (typeof pedidosConMas === 'function' ? pedidosConMas() : _pedidos).find(x => m[1] === 'mp' ? String(x._mpId) === m[2] : x.fuente !== 'mp' && String(x._row) === m[2]);
+  if (p && String(p.seguimiento || '') === valor) { toast('Ya estaba guardado'); return; }
+  try {
+    const r = m[1] === 'mp'
+      ? await crmOk({ action: 'update', tab: 'Pedidos', id: m[2], seguimiento: valor })
+      : await crmOk({ action: 'ext_pedido_update', row: m[2], campo: 'seguimiento', valor, orderNumber: numero });
+    if (r.updated === false) throw new Error('No se encontró el pedido (tocá actualizar)');
+    if (p) p.seguimiento = valor;
+    if (typeof lsGuardar === 'function') lsGuardar('pedidos', _pedidos);
+    toast(valor ? 'Número de seguimiento guardado ✓ El cliente ya lo ve en «Mis compras»' : 'Número de seguimiento borrado');
+    if (typeof filtrarPedidos === 'function' && typeof currentSec !== 'undefined' && currentSec === 'pedidos') filtrarPedidos();
+  } catch (e) { toast('No se guardó el seguimiento: ' + e.message, 'err'); }
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest && e.target.closest('[data-seg-guardar]');
+  if (!b) return;
+  e.preventDefault(); e.stopPropagation();
+  const inp = b.parentElement.querySelector('[data-seg-clave]');
+  if (inp) guardarSeguimiento(inp.dataset.segClave, inp.dataset.segNum, inp.value.trim());
+}, true);
+document.addEventListener('keydown', e => {
+  const inp = e.target.closest && e.target.closest('[data-seg-clave]');
+  if (!inp || e.key !== 'Enter') return;
+  e.preventDefault();
+  guardarSeguimiento(inp.dataset.segClave, inp.dataset.segNum, inp.value.trim());
+});
+
+// Reembolso parcial de Mercado Pago (el pedido sigue en su estado; el stock no se repone solo)
+function reembolsoParcialHTML(p) {
+  const n = Number(p && p.reembolsoParcial) || 0;
+  return n > 0 ? `<div class="ped-reembolso"><i class="fa-solid fa-rotate-left" aria-hidden="true"></i> Reembolso parcial de Mercado Pago: <b>$${n.toLocaleString('es-AR')}</b> (ya se descuenta de la facturación)</div>` : '';
+}
+
+// ─── Más de 300 pedidos (v38) ─────────────────────────────────
+// La lista de Pedidos trae los 300 más nuevos (rápido); «Cargar pedidos más viejos» suma de a 300.
+// Clientes y la cantidad de compras usan la lista completa, que se trae aparte una vez (sin trabar la pantalla).
+const PEDIDOS_PAGINA = 300;
+let _pedMas = [], _pedSaltar = PEDIDOS_PAGINA, _pedHayMas = false, _pedHistorico = null, _pedHistoricoT = 0;
+const _clavePedUnica = p => _clavePedidoSeg(p) + '|' + (p.orderNumber || '');
+function unirPedidos(...listas) {
+  const vistos = new Set(), out = [];
+  listas.forEach(l => (l || []).forEach(p => { const k = _clavePedUnica(p); if (!vistos.has(k)) { vistos.add(k); out.push(p); } }));
+  return out;
+}
+const _sinElim = arr => arr.filter(p => String(p.estado || '').trim() !== 'Eliminado');
+function pedidosConMas() { return _pedMas.length ? unirPedidos(_pedidos, _pedMas) : _pedidos; }
+function pedidosParaClientes() { return _pedHistorico ? unirPedidos(_pedidos, _pedMas, _pedHistorico) : pedidosConMas(); }
+// Lo que devuelve ext_pedidos_listar: la lista de siempre o, con paginas=1, { rows, total, hayMas }
+function leerPaginaPedidos(r) {
+  if (Array.isArray(r)) return { rows: r, hayMas: r.length >= PEDIDOS_PAGINA, total: r.length };
+  if (r && r.ok !== false && Array.isArray(r.rows)) return { rows: r.rows, hayMas: !!r.hayMas, total: Number(r.total) || r.rows.length };
+  throw new Error((r && r.error) || 'No se pudieron leer los pedidos');
+}
+async function cargarHistoricoPedidos() {
+  if (_pedHistorico && Date.now() - _pedHistoricoT < 10 * 60000) return false;
+  try {
+    const r = await crm({ action: 'ext_pedidos_listar', todos: 1 });
+    if (!Array.isArray(r)) return false;
+    _pedHistorico = _sinElim([...r].reverse()); _pedHistoricoT = Date.now();
+    return true;
+  } catch (e) { return false; }   // sin conexión: quedan los 300 más nuevos
+}
+async function cargarMasPedidos(btn) {
+  if (btn) { btn.disabled = true; btn.textContent = 'Cargando…'; }
+  try {
+    const pag = leerPaginaPedidos(await crm({ action: 'ext_pedidos_listar', paginas: 1, saltar: _pedSaltar, limite: PEDIDOS_PAGINA }));
+    _pedSaltar += pag.rows.length;
+    _pedHayMas = pag.hayMas && pag.rows.length > 0;
+    _pedMas = unirPedidos(_pedMas, _sinElim([...pag.rows].reverse()));
+    toast(pag.rows.length ? 'Se sumaron ' + pag.rows.length + ' pedidos más viejos' : 'No hay pedidos más viejos');
+    if (typeof filtrarPedidos === 'function') filtrarPedidos();
+  } catch (e) {
+    if (btn) { btn.disabled = false; btn.textContent = 'Cargar pedidos más viejos'; }
+    if (e.message !== 'auth') toast('No se pudieron traer más pedidos: ' + e.message, 'err');
+  }
+}
+function botonMasPedidosHTML() {
+  return _pedHayMas ? `<div class="ped-mas"><button type="button" class="btn-secondary" onclick="cargarMasPedidos(this)"><i class="fa-solid fa-clock-rotate-left" aria-hidden="true"></i> Cargar pedidos más viejos</button></div>` : '';
+}
+
+// ─── Clientes que vuelven a comprar (v38) ─────────────────────
+const _ESTADOS_PAGOS = ['Confirmado', 'En camino', 'Entregado'];
+function comprasPagadas(pedidos) { return (pedidos || []).filter(p => _ESTADOS_PAGOS.includes(String(p.estado || '').trim())).length; }
+function etiquetaRecurrenteHTML(n) { return n >= 2 ? ` <span class="cli-recurrente" title="Compró ${n} veces (pagadas)">Recurrente · ${n} compras</span>` : ''; }
+
+// ─── Dispositivo dado de baja (v38) ───────────────────────────
+// Si el servidor dice que este navegador ya no es de confianza (lo dieron de baja, cambió la clave o venció),
+// se borran de la pantalla y de la memoria los datos de clientes y pedidos. No se recarga la página.
+const _CONTENEDORES_DATOS = ['ped-table', 'cli-table', 'prod-table', 'comp-table', 'fact-table', 'inicio-ventas', 'panel-resumen',
+  'panel-cards', 'panel-pedidos-rec', 'panel-clientes-rec', 'avisos-lista', 'panel-ops-cards', 'panel-ops-pedidos-rec',
+  'panel-ops-buscar-res', 'bandeja-hoy', 'leads-resumen', 'leads-table', 'fotos-grid', 'hist-body'];
+function limpiarDatosEnPantalla() {
+  _CONTENEDORES_DATOS.forEach(id => { const el = document.getElementById(id); if (el) el.innerHTML = ''; });
+  const bandeja = document.getElementById('bandeja-hoy'); if (bandeja) bandeja.hidden = true;
+  document.querySelectorAll('.modal-backdrop').forEach(m => { m.style.display = 'none'; });
+  const av = document.getElementById('avisos-card'); if (av) av.hidden = true;
+  _pedMas = []; _pedHistorico = null; _pedHayMas = false; _pedSaltar = PEDIDOS_PAGINA;
+  if (typeof _bandejaDatos !== 'undefined') { _bandejaDatos.stock = []; _bandejaDatos.arrep = []; _bandejaDatos.t = 0; }
+}

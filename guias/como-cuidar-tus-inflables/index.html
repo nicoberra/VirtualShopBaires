@@ -21,13 +21,13 @@
   <link rel="canonical" href="https://virtualshopbaires.com.ar/guias/como-cuidar-tus-inflables/" />
   <link rel="icon" href="/icon-vsb.webp?v=3" type="image/webp" />
   <meta name="theme-color" content="#CC1212" />
-  <link rel="stylesheet" href="css/styles.css?v=33" />
+  <link rel="stylesheet" href="css/styles.css?v=34" />
   <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin />
   <link rel="preconnect" href="https://docs.google.com" />
   <link rel="preload" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" as="style" crossorigin onload="this.onload=null;this.rel='stylesheet'" />
   <noscript><link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" /></noscript>
-  <script src="js/meta-pixel.js?v=3"></script>
-<script type="application/ld+json">{"@context": "https://schema.org", "@graph": [{"@type": "Article", "@id": "https://virtualshopbaires.com.ar/guias/como-cuidar-tus-inflables/#article", "headline": "Cómo inflar, usar y guardar tus inflables", "description": "Consejos para que tus inflables duren más: cómo inflarlos sin dañarlos, qué hacer si pierden aire, cómo usarlos seguros y guardarlos después del verano.", "url": "https://virtualshopbaires.com.ar/guias/como-cuidar-tus-inflables/", "inLanguage": "es-AR", "dateModified": "2026-12-14", "author": {"@id": "https://virtualshopbaires.com.ar/#organization"}, "publisher": {"@id": "https://virtualshopbaires.com.ar/#organization"}, "mainEntityOfPage": "https://virtualshopbaires.com.ar/guias/como-cuidar-tus-inflables/"}, {"@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Inicio", "item": "https://virtualshopbaires.com.ar/"}, {"@type": "ListItem", "position": 2, "name": "Guías de compra", "item": "https://virtualshopbaires.com.ar/guias/"}, {"@type": "ListItem", "position": 3, "name": "Cómo inflar, usar y guardar tus inflables", "item": "https://virtualshopbaires.com.ar/guias/como-cuidar-tus-inflables/"}]}]}</script>
+  <script src="js/meta-pixel.js?v=4"></script>
+<script type="application/ld+json">{"@context": "https://schema.org", "@graph": [{"@type": "Article", "@id": "https://virtualshopbaires.com.ar/guias/como-cuidar-tus-inflables/#article", "headline": "Cómo inflar, usar y guardar tus inflables", "description": "Consejos para que tus inflables duren más: cómo inflarlos sin dañarlos, qué hacer si pierden aire, cómo usarlos seguros y guardarlos después del verano.", "url": "https://virtualshopbaires.com.ar/guias/como-cuidar-tus-inflables/", "inLanguage": "es-AR", "author": {"@id": "https://virtualshopbaires.com.ar/#organization"}, "publisher": {"@id": "https://virtualshopbaires.com.ar/#organization"}, "mainEntityOfPage": "https://virtualshopbaires.com.ar/guias/como-cuidar-tus-inflables/", "dateModified": "2026-12-15"}, {"@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Inicio", "item": "https://virtualshopbaires.com.ar/"}, {"@type": "ListItem", "position": 2, "name": "Guías de compra", "item": "https://virtualshopbaires.com.ar/guias/"}, {"@type": "ListItem", "position": 3, "name": "Cómo inflar, usar y guardar tus inflables", "item": "https://virtualshopbaires.com.ar/guias/como-cuidar-tus-inflables/"}]}]}</script>
 <style>
   .seo-wrap { padding: 28px 0 56px; }
   .seo-crumbs { font-size: .8rem; color: var(--gray); margin-bottom: 14px; display: flex; flex-wrap: wrap; gap: 6px; }
@@ -43,21 +43,33 @@
   .seo-card img { width: 100%; aspect-ratio: 4 / 5; object-fit: cover; object-position: center; display: block; background: #eef1f5; }
   .seo-card span { padding: 10px 12px 0; font-size: .82rem; line-height: 1.35; flex: 1; }
   .seo-card b { padding: 6px 12px 12px; color: var(--red); font-size: 1rem; }
+  /* Ficha: mismo orden y mismas clases que la ventana de producto de la tienda */
   .pdp { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 32px; align-items: start; }
+  .pdp-galeria { position: sticky; top: 90px; }
   .pdp-img { position: relative; aspect-ratio: 4 / 5; background: #eef1f5; border-radius: 16px; overflow: hidden; box-shadow: 0 2px 14px rgba(0,0,0,.06); }
   /* Sin franjas blancas: la misma foto desenfocada rellena los costados */
   .pdp-img::before { content: ""; position: absolute; inset: 0; background: var(--fondo) center / cover no-repeat;
     filter: blur(26px) saturate(1.1); transform: scale(1.2); opacity: .85; }
   .pdp-img img { position: relative; width: 100%; height: 100%; object-fit: contain; display: block; }
-  .pdp-thumbs { display: flex; gap: 8px; margin-top: 10px; overflow-x: auto; }
-  .pdp-thumbs img { width: 64px; height: 64px; object-fit: cover; background: #eef1f5; border-radius: 10px; border: 1px solid rgba(0,0,0,.08); cursor: pointer; flex: none; }
-  .pdp-precio { font-size: 1.8rem; font-weight: 900; color: var(--red); margin: 6px 0 4px; font-variant-numeric: tabular-nums; }
-  .pdp-nota { font-size: .85rem; color: var(--gray); margin: 0 0 16px; }
-  .pdp-vars { font-size: .9rem; margin: 0 0 18px; color: var(--gray-light); }
-  .pdp-acciones { display: flex; flex-wrap: wrap; gap: 10px; }
-  .pdp-acciones .btn-primary { display: inline-flex; align-items: center; gap: 8px; }
-  .pdp-segura { margin: 10px 0 0; font-size: .82rem; color: var(--gray, #6b7280); display: flex; align-items: center; gap: 6px; }
+  .pdp-thumbs { display: flex; gap: 8px; margin-top: 10px; overflow-x: auto; padding-bottom: 2px; }
+  .pdp-thumbs button { flex: none; padding: 0; border: 1px solid rgba(0,0,0,.08); border-radius: 10px; background: #eef1f5; cursor: pointer; overflow: hidden; }
+  .pdp-thumbs button[aria-current="true"] { border-color: var(--red, #CC1212); box-shadow: 0 0 0 1px var(--red, #CC1212); }
+  .pdp-thumbs button:focus-visible { outline: 2px solid var(--red, #CC1212); outline-offset: 2px; }
+  .pdp-thumbs img { width: 64px; height: 64px; object-fit: cover; display: block; }
+  .pdp .modal-info { padding: 0; overflow: visible; flex: none; }
+  .pdp .category { font-size: .75rem; color: var(--ink-3, #6b7280); font-weight: 600; text-transform: uppercase; letter-spacing: .06em; margin-bottom: 6px; }
+  .pdp .category a { color: inherit; text-decoration: none; }
+  .pdp .category a:hover { color: var(--red, #CC1212); }
+  .pdp .modal-nombre { margin: 0; font-size: clamp(1.3rem, 2.6vw, 1.7rem); }
+  .pdp .price-main { color: var(--ink, #111); font-variant-numeric: tabular-nums; }
+  .pdp .variant-options { max-height: 340px; overflow-y: auto; }
+  .pdp .variant-btn { min-height: 40px; padding: 7px 12px; font-size: .85rem; text-align: left; }
+  .pdp .variant-btn:disabled { opacity: .45; cursor: not-allowed; text-decoration: line-through; }
+  .pdp-segura { margin: 0; font-size: .82rem; color: var(--gray, #6b7280); display: flex; align-items: center; gap: 6px; }
   .pdp-segura i { color: #1a7f37; }
+  .pdp-desc-tit { font-size: 1rem; font-weight: 800; margin: 14px 0 0; color: var(--ink, #111); }
+  .pdp .modal-desc { white-space: normal; }
+  .pdp .modal-actions .btn-avisame { display: inline-flex; align-items: center; justify-content: center; gap: 8px; text-decoration: none; }
   .beneficios { list-style: none; margin: 18px 0 0; padding: 14px 0 0; border-top: 1px solid rgba(0,0,0,.08);
     display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 16px; }
   .beneficios li { display: flex; gap: 10px; align-items: flex-start; font-size: .78rem; line-height: 1.35; color: var(--gray, #6b7280); }
@@ -65,10 +77,31 @@
     background: rgba(204,18,18,.08); color: var(--red, #CC1212); font-size: .85rem; }
   .beneficios b { display: block; color: #1A1A1A; font-size: .82rem; margin-bottom: 1px; }
   @media (max-width: 520px) { .beneficios { grid-template-columns: 1fr; gap: 10px; } }
-  .pdp-desc { white-space: pre-line; line-height: 1.65; color: #374151; max-width: 75ch; }
   .seo-ver-todo { display: inline-block; margin-top: 18px; color: var(--red); font-weight: 700; text-decoration: none; }
-  @media (max-width: 760px) { .seo-wrap { padding-left: 16px; padding-right: 16px; } .pdp { grid-template-columns: 1fr; gap: 18px; } .seo-grid { grid-template-columns: repeat(2, 1fr); gap: 10px; } }
+  @media (max-width: 760px) { .seo-wrap { padding-left: 16px; padding-right: 16px; } .pdp { grid-template-columns: 1fr; gap: 18px; }
+    .pdp-galeria { position: static; } .pdp-img { aspect-ratio: auto; height: 42vh; min-height: 260px; }
+    .pdp .variant-options { max-height: 300px; } .seo-grid { grid-template-columns: repeat(2, 1fr); gap: 10px; } }
   @media (prefers-reduced-motion: reduce) { .seo-card { transition: none; } .seo-card:hover { transform: none; } }
+</style>
+<style>
+  .guia-cuerpo { max-width: 72ch; }
+  .guia-cuerpo p, .guia-cuerpo li { line-height: 1.7; color: #374151; }
+  .guia-cuerpo ul { padding-left: 1.2em; margin: 0 0 8px; }
+  .guia-cuerpo li { margin-bottom: 6px; }
+  .seo-guia { display: flex; gap: 12px; align-items: center; margin: 22px 0 0; padding: 14px 16px; border-radius: 14px;
+    background: rgba(204,18,18,.05); border: 1px solid rgba(204,18,18,.12); max-width: 75ch; }
+  .seo-guia i { flex: none; width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center;
+    background: rgba(204,18,18,.10); color: var(--red, #CC1212); }
+  .seo-guia span { display: block; font-size: .75rem; color: var(--gray, #6b7280); text-transform: uppercase; letter-spacing: .04em; }
+  .seo-guia a { color: #1A1A1A; font-weight: 700; text-decoration: none; }
+  .seo-guia a:hover { color: var(--red, #CC1212); }
+  .guias-lista { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; }
+  .guias-lista a { display: block; padding: 18px; border-radius: 14px; background: var(--black-3, #fff); box-shadow: 0 2px 12px rgba(0,0,0,.06);
+    text-decoration: none; color: inherit; transition: transform .18s ease, box-shadow .18s ease; }
+  .guias-lista a:hover { transform: translateY(-2px); box-shadow: 0 8px 22px rgba(0,0,0,.10); }
+  .guias-lista b { display: block; font-size: 1rem; margin-bottom: 6px; color: #1A1A1A; }
+  .guias-lista span { font-size: .86rem; line-height: 1.5; color: var(--gray, #6b7280); }
+  @media (prefers-reduced-motion: reduce) { .guias-lista a { transition: none; } .guias-lista a:hover { transform: none; } }
 </style>
 </head>
 <body>
@@ -95,7 +128,7 @@
           <button type="submit" aria-label="Buscar"><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i></button>
         </form>
       </div>
-      <a href="index.html" class="logo"><img src="logo.png?v=3" alt="Virtual Shop Baires" /></a>
+      <a href="index.html" class="logo"><img src="logo.png?v=4" alt="Virtual Shop Baires" /></a>
       <div class="header-actions">
         <a href="https://wa.me/5491149457266" target="_blank" rel="noopener" class="social-icon-btn si-wa" aria-label="WhatsApp"><i class="fa-brands fa-whatsapp" aria-hidden="true"></i></a>
         <a href="https://www.instagram.com/virtualshopbaires" target="_blank" rel="noopener" class="social-icon-btn si-ig" aria-label="Instagram"><i class="fa-brands fa-instagram" aria-hidden="true"></i></a>
@@ -125,7 +158,7 @@
     <p class="seo-intro">Colchonetas, flotadores, botes y camas inflables duran muchos veranos si los inflás, usás y guardás bien. Estos son los cuidados básicos.</p>
     <h2 class="seo-h2">Inflalos sin dañarlos</h2><ul><li>Usá un inflador manual o eléctrico. Un compresor de alta presión puede abrir las costuras.</li><li>No los infles al máximo si van a estar al sol: el calor dilata el aire.</li><li>Cerrá bien las válvulas y empujá el tapón hasta el fondo.</li></ul><h2 class="seo-h2">Usalos con seguridad</h2><p>Respetá la edad y el peso que indica cada producto. Un flotador no reemplaza un salvavidas ni la mirada de un adulto: con chicos en el agua, siempre tiene que haber alguien mirando. Alejalos de bordes filosos, parrillas y cigarrillos.</p><h2 class="seo-h2">Si pierde aire</h2><p>Inflalo y pasá agua con jabón por la superficie: donde salen burbujas está la pérdida. Secá bien la zona y aplicá un parche para PVC siguiendo sus instrucciones.</p><h2 class="seo-h2">Guardado</h2><p>Al terminar la temporada, lavalo con agua y jabón neutro, secalo bien, desinflalo y doblalo sin arena. Guardalo en un lugar fresco y seco.</p>
   </article>
-  <h2 class="seo-h2">Productos para elegir</h2><div class="seo-grid"><a class="seo-card" href="producto/flotador-dona-inflable-bestway-rosa/"><img src="https://virtualshopbaires.com.ar/img/productos/inflables/colchoneta-inflable-dona-bestway-piletas-rosa-1794881819409.jpg" alt="Flotador dona inflable Bestway rosa" loading="lazy" width="300" height="300" /><span>Flotador dona inflable Bestway rosa</span><b>$15.999</b></a><a class="seo-card" href="producto/flotador-montable-flamenco-bestway-138-m-rosa/"><img src="https://virtualshopbaires.com.ar/img/productos/inflables/inflable-salvavidas-montable-infantil-bestway-flamingo-138m--1794884334491.jpg" alt="Flotador montable flamenco Bestway 1,38 m rosa" loading="lazy" width="300" height="300" /><span>Flotador montable flamenco Bestway 1,38 m rosa</span><b>$44.999</b></a><a class="seo-card" href="producto/juego-de-voley-inflable-bestway-para-pileta-con-pelota/"><img src="https://virtualshopbaires.com.ar/img/productos/inflables/juego-de-voley-inflable-red-bestway-pileta-con-pelota-1794884417854.jpg" alt="Juego de vóley inflable Bestway para pileta con pelota" loading="lazy" width="300" height="300" /><span>Juego de vóley inflable Bestway para pileta con pelota</span><b>$29.998</b></a><a class="seo-card" href="producto/colchoneta-inflable-rectangular-bestway-183-m/"><img src="https://virtualshopbaires.com.ar/img/productos/inflables/colchoneta-inflable-bestway-183m-rectangular-1794865956284.jpg" alt="Colchoneta inflable rectangular Bestway 1,83 m" loading="lazy" width="300" height="300" /><span>Colchoneta inflable rectangular Bestway 1,83 m</span><b>Desde $15.998</b></a><a class="seo-card" href="producto/colchon-inflable-1-plaza-bestway-inflador-linterna-azul/"><img src="https://virtualshopbaires.com.ar/img/productos/inflables/colchon-inflable-1-plaza-bestway-inflador-linterna-azul-1795283753893.jpg" alt="Colchón inflable 1 plaza Bestway + inflador + linterna azul" loading="lazy" width="300" height="300" /><span>Colchón inflable 1 plaza Bestway + inflador + linterna azul</span><b>$39.999</b></a><a class="seo-card" href="producto/colchoneta-inflable-con-red-bestway-hydroluxe-160-x-84-cm/"><img src="https://virtualshopbaires.com.ar/img/productos/inflables/colchoneta-con-red-inflable-bestway-160x84-cm-hydroluxe-1794885535764.jpg" alt="Colchoneta inflable con red Bestway Hydroluxe 160 x 84 cm" loading="lazy" width="300" height="300" /><span>Colchoneta inflable con red Bestway Hydroluxe 160 x 84 cm</span><b>$37.999</b></a><a class="seo-card" href="producto/inflador-manual-portatil-bestway-62002/"><img src="https://virtualshopbaires.com.ar/img/productos/inflables/inflador-manual-portatil-bestway-62002-1795283789175.jpg" alt="Inflador manual portátil Bestway 62002" loading="lazy" width="300" height="300" /><span>Inflador manual portátil Bestway 62002</span><b>$7.999</b></a><a class="seo-card" href="producto/aro-de-basquet-inflable-para-pileta-intex-con-pelota/"><img src="https://virtualshopbaires.com.ar/img/productos/inflables/aro-basquet-inflable-para-pileta-intex-con-pelota-naranja-1-1793189056961.jpg" alt="Aro de básquet inflable para pileta Intex con pelota" loading="lazy" width="300" height="300" /><span>Aro de básquet inflable para pileta Intex con pelota</span><b>$28.999</b></a><a class="seo-card" href="producto/colchoneta-inflable-bestway-188-x-71-cm/"><img src="https://virtualshopbaires.com.ar/img/productos/inflables/colchoneta-bestway-188x71cm-para-piletas-lagos-verano-1794886557580.jpg" alt="Colchoneta inflable Bestway 188 x 71 cm" loading="lazy" width="300" height="300" /><span>Colchoneta inflable Bestway 188 x 71 cm</span><b>$26.999</b></a><a class="seo-card" href="producto/water-polo-inflable-bestway-142-x-76-cm-con-pelota/"><img src="https://virtualshopbaires.com.ar/img/productos/inflables/water-polo-inflable-y-pelota-bestway-142x76cm-color-amarillo-1794887184547.jpg" alt="Water polo inflable Bestway 142 x 76 cm con pelota" loading="lazy" width="300" height="300" /><span>Water polo inflable Bestway 142 x 76 cm con pelota</span><b>$28.999</b></a><a class="seo-card" href="producto/arco-y-pelota-de-futbol-inflable-bestway-con-inflador/"><img src="https://virtualshopbaires.com.ar/img/productos/inflables/set-arco-y-pelota-futbol-inflable-pileta-bestway-inflador-az-1794887219735.jpg" alt="Arco y pelota de fútbol inflable Bestway con inflador" loading="lazy" width="300" height="300" /><span>Arco y pelota de fútbol inflable Bestway con inflador</span><b>$39.999</b></a><a class="seo-card" href="producto/pileta-inflable-bestway-unicornios-con-tobogan-220-litros/"><img src="https://virtualshopbaires.com.ar/img/productos/inflables/pileta-inflable-unicornios-tobogan-bestway-53097-220-lt-colo-1794887238667.jpg" alt="Pileta inflable Bestway Unicornios con tobogán 220 litros" loading="lazy" width="300" height="300" /><span>Pileta inflable Bestway Unicornios con tobogán 220 litros</span><b>$127.899</b></a></div>
+  <h2 class="seo-h2">Productos para elegir</h2><div class="seo-grid"><a class="seo-card" href="producto/flotador-dona-inflable-bestway-rosa/"><img src="https://virtualshopbaires.com.ar/img/min/productos/inflables/colchoneta-inflable-dona-bestway-piletas-rosa-1794881819409.webp" alt="Flotador dona inflable Bestway rosa" loading="lazy" decoding="async" width="300" height="375" /><span>Flotador dona inflable Bestway rosa</span><b>$15.999</b></a><a class="seo-card" href="producto/flotador-montable-flamenco-bestway-138-m-rosa/"><img src="https://virtualshopbaires.com.ar/img/min/productos/inflables/inflable-salvavidas-montable-infantil-bestway-flamingo-138m--1794884334491.webp" alt="Flotador montable flamenco Bestway 1,38 m rosa" loading="lazy" decoding="async" width="300" height="375" /><span>Flotador montable flamenco Bestway 1,38 m rosa</span><b>$44.999</b></a><a class="seo-card" href="producto/juego-de-voley-inflable-bestway-para-pileta-con-pelota/"><img src="https://virtualshopbaires.com.ar/img/min/productos/inflables/juego-de-voley-inflable-red-bestway-pileta-con-pelota-1794884417854.webp" alt="Juego de vóley inflable Bestway para pileta con pelota" loading="lazy" decoding="async" width="300" height="375" /><span>Juego de vóley inflable Bestway para pileta con pelota</span><b>$29.998</b></a><a class="seo-card" href="producto/colchoneta-inflable-rectangular-bestway-183-m/"><img src="https://virtualshopbaires.com.ar/img/min/productos/inflables/colchoneta-inflable-bestway-183m-rectangular-1794865956284.webp" alt="Colchoneta inflable rectangular Bestway 1,83 m" loading="lazy" decoding="async" width="300" height="375" /><span>Colchoneta inflable rectangular Bestway 1,83 m</span><b>Desde $15.998</b></a><a class="seo-card" href="producto/colchon-inflable-1-plaza-bestway-inflador-linterna-azul/"><img src="https://virtualshopbaires.com.ar/img/min/productos/inflables/colchon-inflable-1-plaza-bestway-inflador-linterna-azul-1795283753893.webp" alt="Colchón inflable 1 plaza Bestway + inflador + linterna azul" loading="lazy" decoding="async" width="300" height="375" /><span>Colchón inflable 1 plaza Bestway + inflador + linterna azul</span><b>$39.999</b></a><a class="seo-card" href="producto/colchoneta-inflable-con-red-bestway-hydroluxe-160-x-84-cm/"><img src="https://virtualshopbaires.com.ar/img/min/productos/inflables/colchoneta-con-red-inflable-bestway-160x84-cm-hydroluxe-1794885535764.webp" alt="Colchoneta inflable con red Bestway Hydroluxe 160 x 84 cm" loading="lazy" decoding="async" width="300" height="375" /><span>Colchoneta inflable con red Bestway Hydroluxe 160 x 84 cm</span><b>$37.999</b></a><a class="seo-card" href="producto/carpa-iglu-2-personas-colchon-inflable-1-plaza-inflador/"><img src="https://virtualshopbaires.com.ar/img/min/productos/camping/carpa-iglu-2-personas-colchon-1-plaza-inflable-inflador-nara-1794857162078.webp" alt="Carpa iglú 2 personas + colchón inflable 1 plaza + inflador" loading="lazy" decoding="async" width="300" height="375" /><span>Carpa iglú 2 personas + colchón inflable 1 plaza + inflador</span><b>$89.999</b></a><a class="seo-card" href="producto/inflador-manual-portatil-bestway-62002/"><img src="https://virtualshopbaires.com.ar/img/min/productos/inflables/inflador-manual-portatil-bestway-62002-1795283789175.webp" alt="Inflador manual portátil Bestway 62002" loading="lazy" decoding="async" width="300" height="375" /><span>Inflador manual portátil Bestway 62002</span><b>$7.999</b></a><a class="seo-card" href="producto/aro-de-basquet-inflable-para-pileta-intex-con-pelota/"><img src="https://virtualshopbaires.com.ar/img/min/productos/inflables/aro-basquet-inflable-para-pileta-intex-con-pelota-naranja-1-1793189056961.webp" alt="Aro de básquet inflable para pileta Intex con pelota" loading="lazy" decoding="async" width="300" height="375" /><span>Aro de básquet inflable para pileta Intex con pelota</span><b>$28.999</b></a><a class="seo-card" href="producto/colchoneta-inflable-bestway-188-x-71-cm/"><img src="https://virtualshopbaires.com.ar/img/min/productos/inflables/colchoneta-bestway-188x71cm-para-piletas-lagos-verano-1794886557580.webp" alt="Colchoneta inflable Bestway 188 x 71 cm" loading="lazy" decoding="async" width="300" height="375" /><span>Colchoneta inflable Bestway 188 x 71 cm</span><b>$26.999</b></a><a class="seo-card" href="producto/water-polo-inflable-bestway-142-x-76-cm-con-pelota/"><img src="https://virtualshopbaires.com.ar/img/min/productos/inflables/water-polo-inflable-y-pelota-bestway-142x76cm-color-amarillo-1794887184547.webp" alt="Water polo inflable Bestway 142 x 76 cm con pelota" loading="lazy" decoding="async" width="300" height="375" /><span>Water polo inflable Bestway 142 x 76 cm con pelota</span><b>$28.999</b></a><a class="seo-card" href="producto/arco-y-pelota-de-futbol-inflable-bestway-con-inflador/"><img src="https://virtualshopbaires.com.ar/img/min/productos/inflables/set-arco-y-pelota-futbol-inflable-pileta-bestway-inflador-az-1794887219735.webp" alt="Arco y pelota de fútbol inflable Bestway con inflador" loading="lazy" decoding="async" width="300" height="375" /><span>Arco y pelota de fútbol inflable Bestway con inflador</span><b>$39.999</b></a></div>
   <a class="seo-ver-todo" href="guias/">Ver todas las guías →</a>
 </main>
 
@@ -133,7 +166,7 @@
   <div class="container">
     <div class="footer-grid">
       <div class="footer-col">
-        <img src="logo.png?v=3" alt="Virtual Shop Baires" class="logo-footer" />
+        <img src="logo.png?v=4" alt="Virtual Shop Baires" class="logo-footer" />
         <p>Importadores de productos para el hogar, mascotas, fitness, jardín y tiempo libre. Envíos a todo el país.</p>
         <div class="social-links">
           <a href="https://www.instagram.com/virtualshopbaires" target="_blank" rel="noopener" aria-label="Instagram"><i class="fa-brands fa-instagram" aria-hidden="true"></i></a>
@@ -210,11 +243,11 @@
   </div>
 </div>
 
-<script src="js/sheets.js?v=24"></script>
-<script src="js/productos.js?v=26"></script>
-<script src="js/cart.js?v=9"></script>
+<script src="js/sheets.js?v=25"></script>
+<script src="js/productos.js?v=27"></script>
+<script src="js/cart.js?v=10"></script>
 <script src="js/main.js?v=11"></script>
-<script src="js/mejoras-ui.js?v=4"></script>
+<script src="js/mejoras-ui.js?v=5"></script>
 <script>
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {

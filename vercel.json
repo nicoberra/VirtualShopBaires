@@ -34,6 +34,66 @@
       ]
     },
     {
+      "source": "/img/productos/(.*)-([0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9])\\.(jpg|jpeg|png|webp)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=31536000, immutable"
+        }
+      ]
+    },
+    {
+      "source": "/img/min/productos/(.*)-([0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9])\\.webp",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=31536000, immutable"
+        }
+      ]
+    },
+    {
+      "source": "/(.*)\\.(js|css)",
+      "has": [
+        {
+          "type": "query",
+          "key": "v"
+        }
+      ],
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=31536000, immutable"
+        }
+      ]
+    },
+    {
+      "source": "/",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=0, must-revalidate"
+        }
+      ]
+    },
+    {
+      "source": "/(.*)\\.html",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=0, must-revalidate"
+        }
+      ]
+    },
+    {
+      "source": "/(.*)/",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=0, must-revalidate"
+        }
+      ]
+    },
+    {
       "source": "/(sw\\.js|crm/sw\\.js)",
       "headers": [
         {
@@ -54,6 +114,16 @@
       ],
       "destination": "https://virtualshopbaires.com.ar/inflables-verano.html",
       "statusCode": 302
+    },
+    {
+      "source": "/arrepentimiento",
+      "destination": "/arrepentimiento.html",
+      "statusCode": 301
+    },
+    {
+      "source": "/arrepentimiento/",
+      "destination": "/arrepentimiento.html",
+      "statusCode": 301
     },
     {
       "source": "/checkout",
@@ -174,6 +244,20 @@
       "source": "/productos/",
       "destination": "/productos.html",
       "statusCode": 301
+    }
+  ],
+  "rewrites": [
+    {
+      "source": "/img/min/productos/(.*)\\.webp",
+      "destination": "/img/productos/$1.jpg"
+    },
+    {
+      "source": "/producto/:slug/",
+      "destination": "/api/producto-viejo?slug=:slug"
+    },
+    {
+      "source": "/producto/:slug",
+      "destination": "/api/producto-viejo?slug=:slug"
     }
   ]
 }

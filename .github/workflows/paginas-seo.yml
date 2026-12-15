@@ -1,6 +1,7 @@
 name: Páginas SEO (categorías y productos)
 
-# Regenera /<categoria>/, /producto/<slug>/ y sitemap.xml desde la planilla pública.
+# Regenera /<categoria>/, /producto/<slug>/, sitemap.xml, el historial de slugs (301 de fichas viejas),
+# images-manifest-min.json y las miniaturas WebP, con el catálogo de Supabase (el mismo de la tienda).
 # Corre todos los días a las 6:00 (Argentina) y se puede lanzar a mano desde Actions.
 on:
   schedule:
@@ -22,13 +23,15 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - name: Instalar Pillow (miniaturas WebP)
+        run: pip install pillow
       - name: Generar páginas
         run: python tools/generar_seo.py
       - name: Publicar si hubo cambios
         run: |
           git config user.name  "vsb-bot"
           git config user.email "vsb-bot@users.noreply.github.com"
-          git add -A producto sitemap.xml autos-a-escala inflables juguetes fitness camping playa muebles bazar-bano-y-cocina mascotas pilates-y-yoga guias
+          git add -A producto sitemap.xml autos-a-escala inflables juguetes fitness camping playa muebles bazar-bano-y-cocina mascotas pilates-y-yoga guias tools/slugs-historicos.json images-manifest-min.json img/min
           if git diff --cached --quiet; then
             echo "Sin cambios"
             exit 0

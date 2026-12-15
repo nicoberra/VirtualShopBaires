@@ -1,2 +1,5 @@
 tools/.cache_planilla.json
 tools/.demo-crm.js
+
+# Caché local del generador de páginas SEO (datos de Supabase)
+tools/.cache_supabase.json

@@ -74,6 +74,7 @@ function _reloguearSilencioso(tokenViejo) {
     try {
       const r = await _crmLlamar({ action: 'loginDispositivo', dispositivo: llave });
       if (r && r.ok && r.token) { sessionStorage.setItem(_TOKEN_KEY, r.token); _quitarAvisoSesion(); return true; }
+      if (r && r.error === 'dispositivo') { _dispositivoRevocado(); return false; }   // lo dieron de baja: no solo venció
     } catch (e) { /* sin conexión: queda el aviso para reintentar */ }
     return false;
   })().finally(() => { _relogin = null; });
@@ -81,6 +82,8 @@ function _reloguearSilencioso(tokenViejo) {
 }
 function _avisoSesionVencida() {
   if (document.getElementById('aviso-sesion')) return;
+  const app = document.getElementById('app');
+  if (app && app.style.display === 'none') return;   // ya está el ingreso a la vista (dispositivo dado de baja)
   const b = document.createElement('button');
   b.id = 'aviso-sesion'; b.type = 'button'; b.setAttribute('role', 'status');
   b.textContent = 'Sesión vencida: tocá para volver a entrar';
@@ -107,6 +110,26 @@ async function _volverAEntrar() {
   if ($('login-err')) $('login-err').textContent = '';
   show('login-wrap', 'flex');
   const inp = $('login-pass'); if (inp) { inp.value = ''; inp.focus(); }
+}
+// Este navegador dejó de ser de confianza (baja desde «Dispositivos», cambio de clave o 60 días sin uso):
+// se borran los datos del CRM de la pantalla, de la memoria y del navegador, y aparece el ingreso.
+// Sin recargar la página (regla del dueño); al volver a entrar se carga todo de nuevo.
+function _dispositivoRevocado() {
+  try { localStorage.removeItem('vsb_crm_dispositivo'); localStorage.removeItem('vsb_crm_ingresos'); } catch (e) {}
+  try { localStorage.removeItem('ops_auth'); } catch (e) {}
+  sessionStorage.removeItem(_TOKEN_KEY);
+  lsBorrarTodo();
+  _pedidos = []; _clientes = []; _productos = [];
+  Object.keys(_cache).forEach(k => delete _cache[k]);
+  if (typeof limpiarDatosEnPantalla === 'function') limpiarDatosEnPantalla();
+  _quitarAvisoSesion();
+  _terminarReingreso();
+  currentSec = '';   // al volver a entrar, el Inicio se carga de cero
+  hide('app');
+  if (window.loginGlass && loginGlass.reiniciar) loginGlass.reiniciar();
+  show('login-wrap', 'flex');
+  if ($('login-err')) $('login-err').textContent = 'Este dispositivo ya no está autorizado. Entrá con la contraseña.';
+  const inp = $('login-pass'); if (inp) inp.value = '';
 }
 function _terminarReingreso() {
   _reingreso = false;
@@ -383,6 +406,7 @@ async function loadPanel() {
     } else {
       pedWrap.innerHTML = uiVacio('fa-inbox', 'Todavía no hay pedidos', 'Los pedidos de la tienda van a aparecer acá.', { texto: 'Ir a Pedidos', onclick: "goTo('pedidos')" });
     }
+    if (typeof pintarBandejaHoy === 'function') pintarBandejaHoy();
   } catch(e) {
     cards.innerHTML = `<div class="stat-card" style="grid-column:1/-1">${uiError(e.message, 'loadPanel()')}</div>`;
     $('panel-ops-pedidos-rec').innerHTML = '';
@@ -438,7 +462,7 @@ function pedidosDeCliente(cli) {
   const cliTel   = dig(cli.telefono);
   const cliEmail = (cli.email||'').toLowerCase().trim();
   const cliNom   = (cli.nombre||'').trim().toLowerCase();
-  return _pedidos.filter(p => {
+  return _pedCli().filter(p => {
     if (cliEmail && (p.email||'').toLowerCase().trim() === cliEmail) return true;
     if (cliTel   && dig(p.telefono) === cliTel) return true;
     // Por nombre solo si la ficha no tiene email ni teléfono, y el nombre es exactamente el mismo
@@ -466,6 +490,8 @@ async function loadClientes(force=false) {
     if (local) return;
     $('cli-table').innerHTML = uiError(e.message, 'loadClientes(true)');
   }
+  // Compras de todos los tiempos (no solo los 300 pedidos más nuevos): se suma sin trabar la lista
+  if (typeof cargarHistoricoPedidos === 'function' && await cargarHistoricoPedidos() && currentSec === 'clientes') filtrarClientes();
 }
 
 function filtrarClientes() {
@@ -492,11 +518,11 @@ function renderClientes(list) {
     </table>`;
   const tbody = $('cli-tbody');
   list.forEach(c => {
-    const numPedidos = pedidosDeCliente(c).length;
+    const pedCli = pedidosDeCliente(c).filter(p => !['Cancelado', 'Eliminado'].includes(p.estado)), numPedidos = pedCli.length;
     const nombreCompleto = [c.nombre, c.apellido].filter(Boolean).join(' ');
     const tr = document.createElement('tr');
     tr.innerHTML = `
-      <td class="td-nombre" style="cursor:pointer"><strong>${hx(nombreCompleto||'—')}</strong>${c.ciudad ? `<div class="prod-sub">${hx(c.ciudad)}</div>` : ''}</td>
+      <td class="td-nombre" style="cursor:pointer"><strong>${hx(nombreCompleto||'—')}</strong>${typeof etiquetaRecurrenteHTML === 'function' ? etiquetaRecurrenteHTML(comprasPagadas(pedCli)) : ''}${c.ciudad ? `<div class="prod-sub">${hx(c.ciudad)}</div>` : ''}</td>
       <td>${hx(c.email||'—')}</td>
       <td>${hx(c.telefono||'—')}</td>
       <td class="hide-mobile">${hx(c.ciudad||'—')}</td>
@@ -677,6 +703,9 @@ let _prodActual = null;
 // ─── PEDIDOS ─────────────────────────────────────────────────
 
 let _pedidos = [];
+// Pedidos más viejos («Cargar más») y lista completa para Clientes: viven en pedido-contacto.js (v38)
+const _pedTodos = () => typeof pedidosConMas === 'function' ? pedidosConMas() : _pedidos;
+const _pedCli = () => typeof pedidosParaClientes === 'function' ? pedidosParaClientes() : _pedidos;
 let _pedPeriodo = 'hoy';
 
 function setPedPeriodo(p) {
@@ -742,8 +771,10 @@ async function loadPedidos(force=false, silent=false) {
     $('ped-table').innerHTML = uiCargando(6);
   }
   try {
-    const raw = sinError(await crm({ action: 'ext_pedidos_listar' }));
-    const nuevos = Array.isArray(raw) ? _sinEliminados([...raw].reverse()) : [];
+    const raw = sinError(await crm({ action: 'ext_pedidos_listar', paginas: 1 }));
+    const pag = typeof leerPaginaPedidos === 'function' ? leerPaginaPedidos(raw) : { rows: Array.isArray(raw) ? raw : (raw && raw.rows) || [], hayMas: false };
+    if (pag.hayMas && typeof _pedHayMas !== 'undefined') _pedHayMas = true;
+    const nuevos = _sinEliminados([...pag.rows].reverse());
     // Sin cambios no se redibuja: antes cada 30 s se cerraba el pedido que tenías abierto
     const cambio = JSON.stringify(nuevos) !== JSON.stringify(_pedidos);
     _pedidos = nuevos;
@@ -760,7 +791,7 @@ const _pedAbiertos = new Set();
 function filtrarPedidos() {
   const q   = val('ped-search').toLowerCase();
   const est = val('ped-estado-fil');
-  let list = _filtrarPorPeriodo(_pedidos);
+  let list = _filtrarPorPeriodo(_pedTodos());
   // El más nuevo arriba (los de Mercado Pago y los de transferencia vienen en listas separadas)
   if (typeof tiempoPedido === 'function') list = [...list].sort((a, b) => tiempoPedido(b) - tiempoPedido(a));
   if (est) list = list.filter(p => (p.estado||'Pendiente') === est);
@@ -852,6 +883,8 @@ function renderPedidos(list) {
       ${_notasSinComprobante(p) ? `<div><span class="ped-label">Notas:</span> ${hx(_notasSinComprobante(p))}</div>` : ''}
       ${(p.subtotal && Number(p.descuento) > 0) ? `<div><span class="ped-label">Subtotal:</span> $${Number(p.subtotal).toLocaleString('es-AR')} · <span class="ped-label">Descuento:</span> -$${Number(p.descuento).toLocaleString('es-AR')}</div>` : ''}
       ${typeof avisoComprobanteHTML === 'function' && !['Confirmado', 'En camino', 'Entregado', 'Cancelado', 'Eliminado'].includes(p.estado || 'Pendiente') ? `<div style="flex-basis:100%">${avisoComprobanteHTML(p)}</div>` : ''}
+      ${typeof reembolsoParcialHTML === 'function' ? reembolsoParcialHTML(p) : ''}
+      ${typeof seguimientoPedidoHTML === 'function' && ['Confirmado', 'En camino', 'Entregado'].includes(estado) ? seguimientoPedidoHTML(p) : ''}
       <div style="margin-top:4px;flex-basis:100%">
         <span class="ped-label">Estado:</span>
         <select class="sel sel-sm" onchange="cambiarEstadoPedido(this,'${hx(p.fuente === 'mp' ? 'mp:' + p._mpId : 'row:' + (p._row || 0))}')">
@@ -878,16 +911,27 @@ function renderPedidos(list) {
 
   el.innerHTML = '';
   el.appendChild(t);
+  if (typeof botonMasPedidosHTML === 'function') el.insertAdjacentHTML('beforeend', botonMasPedidosHTML());
 }
 
 async function cambiarEstadoPedido(sel, clave) {
-  const estado = sel.value;
+  const p0 = _buscarPedido(clave);
+  const anterior = p0 ? (p0.estado || 'Pendiente') : null;
+  if (await _guardarEstado(clave, sel.value)) { _refrescarTrasEstado(); _ofrecerDeshacer(clave, sel.value, anterior); }
+  else if (anterior) sel.value = anterior;
+}
+function _buscarPedido(clave) {
   const m = String(clave).match(/^(mp|row):(.*)$/);
   const tipo = m ? m[1] : 'row', ref = m ? m[2] : String(clave);
-  const p = _pedidos.find(x => tipo === 'mp' ? String(x._mpId) === ref : String(x._row) === ref);
-  const anterior = p ? (p.estado || 'Pendiente') : null;
+  return _pedTodos().find(x => tipo === 'mp' ? String(x._mpId) === ref : String(x._row) === ref);
+}
+async function _guardarEstado(clave, estado) {
+  const m = String(clave).match(/^(mp|row):(.*)$/);
+  const tipo = m ? m[1] : 'row', ref = m ? m[2] : String(clave);
+  const p = _buscarPedido(clave);
   // Transferencia sin comprobante: no se puede marcar pagada
-  if (estado === 'Confirmado' && p && typeof faltaComprobante === 'function' && faltaComprobante(p)) { toast('Falta el comprobante de la transferencia. Adjuntalo primero.', 'err'); if (anterior) sel.value = anterior; return; }
+  // (si ya estaba cobrado, p. ej. «Deshacer» de entregado, no se pide: el servidor tampoco lo pide)
+  if (estado === 'Confirmado' && p && !['Confirmado', 'En camino', 'Entregado'].includes(p.estado || 'Pendiente') && typeof faltaComprobante === 'function' && faltaComprobante(p)) { toast('Falta el comprobante de la transferencia. Adjuntalo primero.', 'err'); return false; }
   try {
     if (tipo === 'mp') {
       const r = await crmOk({ action: 'update', tab: 'Pedidos', id: ref, estado });
@@ -897,40 +941,27 @@ async function cambiarEstadoPedido(sel, clave) {
     }
     if (p) p.estado = estado;
     lsGuardar('pedidos', _pedidos);
-    toast('Estado actualizado');
+    return true;
   } catch(e) {
-    if (anterior) sel.value = anterior;
-    toast('Error: ' + e.message, 'err');
+    if (e.message !== 'auth') toast('Error: ' + e.message, 'err');
+    return false;
   }
 }
-
-function abrirModalPedido() {
-  $('mped-title').textContent = 'Nuevo pedido';
-  ['mped-id','mped-cliente','mped-telefono','mped-detalle','mped-monto','mped-notas'].forEach(id => $(id).value = '');
-  $('mped-estado').value = 'Pendiente';
-  hide('nuevo-cli-wrap');
-  hide('mped-comp-wrap');
-  show('modal-pedido', 'flex');
-  setTimeout(() => $('mped-cliente').focus(), 50);
+function _refrescarTrasEstado() {
+  if (currentSec === 'pedidos') filtrarPedidos();
+  if (currentSec === 'panel') loadPanel();
+  else if (typeof pintarBandejaHoy === 'function') pintarBandejaHoy();
 }
-
-function editarPedido(p) {
-  $('mped-title').textContent  = 'Editar pedido';
-  $('mped-id').value       = p.id||'';
-  $('mped-cliente').value  = p.cliente||'';
-  $('mped-telefono').value = p.telefono||'';
-  $('mped-detalle').value  = p.detalle||'';
-  $('mped-monto').value    = p.monto||'';
-  $('mped-estado').value   = p.estado||'Pendiente';
-  $('mped-notas').value    = p.notas||'';
-  hide('nuevo-cli-wrap');
-  if (_comprobante(p)) {
-    $('mped-comp-link').href = _comprobante(p);
-    show('mped-comp-wrap');
-  } else {
-    hide('mped-comp-wrap');
-  }
-  show('modal-pedido', 'flex');
+// «Deshacer» unos segundos después de pasar a pagado / entregado (igual que en el Panel). Volver de pagado a
+// «Pendiente» repone el stock igual que una cancelación antes del envío (lo hace el servidor, DEC-VSB-029).
+function _ofrecerDeshacer(clave, estado, anterior) {
+  const txt = estado === 'Confirmado' ? 'Marcado como pagado ✓' : estado === 'Entregado' ? 'Marcado como entregado ✓' : 'Estado actualizado ✓';
+  if (!anterior || anterior === estado || !['Confirmado', 'Entregado'].includes(estado) || typeof avisoDeshacer !== 'function') { toast(txt); return; }
+  avisoDeshacer(txt, async () => {
+    if (!(await _guardarEstado(clave, anterior))) return;
+    _refrescarTrasEstado();
+    toast(estado === 'Confirmado' ? 'Listo, volvió a «' + anterior + '» (el stock se repone solo)' : 'Listo, volvió a «' + anterior + '»');
+  });
 }
 
 let _mostrarNuevoCli = false;
@@ -972,17 +1003,6 @@ async function guardarPedido() {
     invalidate('list:Pedidos');
     loadPedidos(true);
   } catch(e) { toast('Error: '+e.message,'err'); }
-}
-
-function borrarPedido(id) {
-  confirmar('¿Borrar este pedido?', async () => {
-    try {
-      await crm({ action:'delete', tab:'Pedidos', id });
-      toast('Pedido borrado');
-      invalidate('list:Pedidos');
-      loadPedidos(true);
-    } catch(e) { toast('Error: '+e.message,'err'); }
-  });
 }
 
 // ─── GESTIÓN DE PRODUCTOS Y CATEGORÍAS ───────────────────────
@@ -1043,17 +1063,32 @@ async function guardarNuevaCat() {
   } catch(e) { toast('Error al crear categoría', 'err'); }
 }
 
+// Borrar una categoría (v38): sus productos van a la Papelera de productos por 3 días y hay «Deshacer».
+// Se manda cuántos productos se vieron: si cambió algo desde que se cargó la lista, el servidor no borra nada.
 function eliminarCategoria(cat) {
-  confirmar(`¿Eliminar la categoría "${cat}" y TODOS sus productos? Esta acción no se puede deshacer.`, async () => {
+  const deCat = _productos.filter(p => (p._sheet || p.categoria) === cat);
+  const n = new Set(deCat.map(p => p.nombre)).size;
+  const msg = n
+    ? `¿Eliminar la categoría "${cat}" con sus ${n} producto${n === 1 ? '' : 's'} (${deCat.length} variante${deCat.length === 1 ? '' : 's'})? Van a la Papelera por 3 días: los podés restaurar desde ahí o con «Deshacer».`
+    : `¿Eliminar la categoría "${cat}"? Está vacía.`;
+  confirmar(msg, () => unaVez('eliminar-cat-' + cat, async () => {
     try {
-      await crmOk({ action:'ext_categoria_eliminar', nombre: cat });
-      toast('Categoría eliminada');
+      const r = await crmOk({ action: 'ext_categoria_eliminar', nombre: cat, productos: String(n) });
       if (typeof _catsBase !== 'undefined') _catsBase = _catsBase.filter(c => c !== cat);
       _prodCatFil = 'Todos';
       hide('modal-editar-cats');
       delete _cache['ext_productos_list']; _productos = []; loadProductos(true);
-    } catch(e) { toast('Error al eliminar categoría: ' + e.message, 'err'); }
-  });
+      const ids = (r.papelera || []).join(',');
+      if (!ids || typeof avisoDeshacer !== 'function') { toast('Categoría eliminada' + (ids ? ' (productos en la Papelera)' : '')); return; }
+      avisoDeshacer(`Categoría «${cat}» eliminada · ${r.productos} producto${r.productos === 1 ? '' : 's'} en la Papelera`, async () => {
+        try {
+          await crmOk({ action: 'ext_producto_restaurar', ids });
+          toast(`Categoría «${cat}» restaurada con sus productos ✓`);
+          delete _cache['ext_productos_list']; _productos = []; loadProductos(true);
+        } catch (e) { if (e.message !== 'auth') toast('No se pudo restaurar: ' + e.message + ' (probá desde la Papelera)', 'err'); }
+      }, 10000);
+    } catch(e) { if (e.message !== 'auth') toast('Error al eliminar categoría: ' + e.message, 'err'); }
+  }));
 }
 
 // ─── AUTO-REFRESH PEDIDOS ─────────────────────────────────────

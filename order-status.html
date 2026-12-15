@@ -12,7 +12,7 @@
   <meta name="apple-mobile-web-app-title" content="VSB Tienda" />
   <meta name="robots" content="noindex" />
   <link rel="icon" href="/icon-vsb.webp?v=3" type="image/webp" />
-  <link rel="stylesheet" href="css/styles.css?v=33" />
+  <link rel="stylesheet" href="css/styles.css?v=34" />
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" />
   <style>
     .status-page { min-height: 80vh; padding: 40px 0 80px; background: var(--black); }
@@ -97,7 +97,7 @@
       <div class="header-left">
         <button class="hamburger" id="hamburger" aria-label="Menú" aria-expanded="false" aria-controls="header-dropdown-nav"><span></span><span></span><span></span></button>
       </div>
-      <a href="index.html" class="logo"><img src="logo.png?v=3" alt="Virtual Shop Baires" /></a>
+      <a href="index.html" class="logo"><img src="logo.png?v=4" alt="Virtual Shop Baires" /></a>
       <div class="header-actions">
         <a href="mi-cuenta.html" class="user-action-btn" id="header-user-btn" style="display:none" aria-label="Mi cuenta"><i class="fa-solid fa-circle-user" aria-hidden="true"></i></a>
         <button class="cart-action-btn" onclick="openCart()" aria-label="Carrito de compras"><i class="fa-solid fa-cart-shopping" aria-hidden="true"></i><span id="cart-label" aria-live="polite">0</span></button>
@@ -202,9 +202,9 @@
   </div>
 </div>
 
-<script src="js/cart.js?v=9"></script>
+<script src="js/cart.js?v=10"></script>
 <script src="js/main.js?v=11"></script>
-<script src="js/mejoras-ui.js?v=4"></script>
+<script src="js/mejoras-ui.js?v=5"></script>
 <script src="js/cuenta.js?v=2"></script>
 <script>
 // REEMPLAZÁ con la misma URL del Apps Script que pusiste en checkout.html
@@ -320,6 +320,11 @@ function renderOrder(o) {
     tlHtml += `<div style="margin-top:16px;padding:12px;background:rgba(204,18,18,0.08);border-radius:8px;font-size:0.82rem;color:var(--red);"><i class="fa-solid fa-triangle-exclamation"></i> Tu comprobante no pudo verificarse. Subí uno nuevo o contactanos por WhatsApp.</div>`;
   }
 
+  if (o.estadoPago === "Link de pago vencido") {
+    tlHtml += `<div style="margin-top:16px;padding:12px;background:rgba(107,114,128,0.1);border-radius:8px;font-size:0.82rem;color:var(--gray);"><i class="fa-solid fa-hourglass-end"></i> Pasaron 48 h sin pago y el pedido se canceló. Si todavía lo querés, hacé la compra de nuevo.</div>`;
+  }
+  tlHtml += seguimientoHtml(o.numeroSeguimiento);
+
   document.getElementById("r-timeline").innerHTML = tlHtml;
 
   document.getElementById("r-total").innerHTML = `<div class="trow main"><span>Total</span><span>${fmt(o.total)}</span></div>`;
@@ -337,9 +342,23 @@ function paymentBadgeHtml(status) {
     "PENDIENTE DE VERIFICACIÓN":  ["badge-uploaded",  "fa-hourglass-half",  "Pendiente de verificación"],
     "PAGO CONFIRMADO":            ["badge-confirmed", "fa-check-circle",    "Pago confirmado"],
     "PAGO RECHAZADO":             ["badge-rejected",  "fa-xmark-circle",    "Comprobante rechazado"],
+    "PAGO REEMBOLSADO":           ["badge-rejected",  "fa-rotate-left",     "Pago reembolsado"],
+    "Link de pago vencido":       ["badge-expired",   "fa-hourglass-end",   "Link de pago vencido"],
   };
   const [cls, icon, label] = map[status] || ["badge-pending", "fa-clock", status || "—"];
-  return `<span class="payment-badge ${cls}"><i class="fa-solid ${icon}"></i> ${label}</span>`;
+  return `<span class="payment-badge ${cls}"><i class="fa-solid ${icon}"></i> ${escOS(label)}</span>`;
+}
+function escOS(s) {
+  return String(s ?? "").replace(/[&<>"']/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]));
+}
+// Número de seguimiento: link solo si la oficina cargó el link del correo (https); sin inventar links
+function seguimientoHtml(seg) {
+  const s = String(seg ?? "").trim();
+  if (!s) return "";
+  const caja = 'margin-top:16px;padding:12px;background:rgba(27,43,75,0.08);border-radius:8px;font-size:0.85rem;';
+  if (/^https:\/\/[^\s"'<>]+$/i.test(s)) return `<div style="${caja}"><i class="fa-solid fa-truck-fast"></i> Tu envío: <a href="${escOS(s)}" target="_blank" rel="noopener noreferrer" style="font-weight:700;color:var(--red)">ver dónde está</a></div>`;
+  const correo = /^[A-Z]{2}\d{9}AR$/i.test(s.replace(/\s/g, "")) ? " (Correo Argentino)" : "";
+  return `<div style="${caja}"><i class="fa-solid fa-truck-fast"></i> Nº de seguimiento: <b style="user-select:all">${escOS(s)}</b>${correo}</div>`;
 }
 
 function previewProofS(input) {

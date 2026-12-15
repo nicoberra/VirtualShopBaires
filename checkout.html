@@ -12,20 +12,29 @@
   <meta name="apple-mobile-web-app-title" content="VSB Tienda" />
   <meta name="robots" content="noindex" />
   <link rel="icon" href="/icon-vsb.webp?v=3" type="image/webp" />
-  <link rel="stylesheet" href="css/styles.css?v=33" />
+  <link rel="stylesheet" href="css/styles.css?v=34" />
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" />
   <style>
     html, body { overflow-x: hidden; }
 
-    /* ── CHECKOUT — TEMA CLARO ── */
+    /* ── CHECKOUT — colores de la marca: rojo, azul marino, blanco y gris claro ── */
     .checkout-page {
+      --co-rojo: #CC0000; --co-rojo-osc: #A30000;
+      --co-azul: #1C2C4D; --co-azul-osc: #0E1E46;
+      --co-gris: #F0F2F5; --co-borde: #E1E5EB; --co-texto: #1A1A2E; --co-suave: #6B7280;
       min-height: 80vh;
-      padding: 28px 0 80px;
-      background: #F0F2F5;
+      padding: 24px 0 80px;
+      background: var(--co-gris);
       width: 100%;
     }
 
-    /* Layout dos columnas */
+    /* Foco visible en todo el checkout (teclado y lectores de pantalla) */
+    .checkout-page :is(a, button, select, textarea, input, [tabindex]):focus-visible,
+    .loading-overlay :focus-visible {
+      outline: 3px solid var(--co-azul-osc, #0E1E46); outline-offset: 2px;
+    }
+
+    /* Layout: formulario a la izquierda, resumen a la derecha (compu) */
     .co-layout {
       display: grid;
       grid-template-columns: 1fr 360px;
@@ -36,33 +45,80 @@
       padding: 0 16px;
       box-sizing: border-box;
     }
-    @media (max-width: 800px) {
-      .co-layout { grid-template-columns: 1fr; }
-      .co-sidebar-col { order: -1; }
-      .co-layout .co-input { font-size: 16px; } /* 16 px: iPhone no hace zoom al tocar el campo */
-    }
+    .co-form-col { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+    .co-sidebar-col { min-width: 0; }
     .co-final-movil { display: none; }
+    .co-mini { display: none; }
     @media (max-width: 800px) {
-      .co-final-movil { display: block; background: #fff; border-radius: 14px; padding: 16px; box-shadow: 0 1px 4px rgba(0,0,0,.06); }
-      .co-final-total { display: flex; justify-content: space-between; align-items: baseline; font-weight: 700; margin-bottom: 12px; color: #1A1A2E; }
-      .co-final-total b { font-size: 1.35rem; font-weight: 800; }
+      .co-layout { grid-template-columns: 1fr; gap: 14px; }
+      .co-layout .co-input { font-size: 16px; } /* 16 px: iPhone no hace zoom al tocar el campo */
+      .co-sticky { position: static; }
+      /* En celular el resumen completo va al final: total grande + botón (bloque #co-final-movil) */
+      #btn-submit { display: none; }
+      #co-price-summary .co-price-total { display: none; }
+      .co-final-movil { display: block; margin-top: 14px; padding-top: 12px; border-top: 1.5px solid var(--co-borde); }
+      .co-final-total { display: flex; justify-content: space-between; align-items: baseline; font-weight: 700; color: var(--co-texto); }
+      .co-final-total b { font-size: 1.35rem; font-weight: 800; font-variant-numeric: tabular-nums; }
+      .co-final-movil .co-btn-submit { min-height: 50px; height: 50px; padding: 0 16px; margin-top: 12px; }
+      .co-mini { display: block; }
     }
-    .co-form-col { display: flex; flex-direction: column; gap: 14px; }
 
-    /* Cards */
+    /* Tarjetas y pasos numerados */
     .co-card {
       background: #fff;
       border-radius: 12px;
-      border: 1px solid #E1E5EB;
+      border: 1px solid var(--co-borde);
       padding: 20px 22px;
     }
+    @media (max-width: 520px) { .co-card { padding: 18px 16px; } }
     .co-card-title {
-      font-size: 1rem;
-      font-weight: 700;
-      color: #1B2B8B;
+      display: flex; align-items: center; gap: 10px;
+      font-size: 1.05rem;
+      font-weight: 800;
+      color: var(--co-azul-osc);
       margin: 0 0 16px;
     }
+    .co-paso {
+      flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center;
+      width: 28px; height: 28px; border-radius: 50%;
+      background: var(--co-azul-osc); color: #fff; font-size: 0.85rem; font-weight: 800;
+    }
+    .co-card-sub { margin: -8px 0 14px; font-size: 0.8rem; color: var(--co-suave); }
     .co-sticky { position: sticky; top: 76px; }
+
+    /* Resumen plegable arriba (solo celular) */
+    .co-mini { background: #fff; border: 1px solid var(--co-borde); border-radius: 12px; overflow: hidden; }
+    .co-mini-btn {
+      display: flex; align-items: center; gap: 10px; width: 100%; min-height: 52px; padding: 12px 16px;
+      background: #fff; border: 0; cursor: pointer; font: inherit; color: var(--co-texto); text-align: left;
+    }
+    .co-mini-btn i.fa-bag-shopping { color: var(--co-azul-osc); }
+    .co-mini-txt { flex: 1; font-size: 0.92rem; font-weight: 600; }
+    .co-mini-total { font-weight: 800; font-size: 1rem; font-variant-numeric: tabular-nums; }
+    .co-mini-flecha { color: var(--co-suave); transition: transform .2s ease; }
+    .co-mini-btn[aria-expanded="true"] .co-mini-flecha { transform: rotate(180deg); }
+    .co-mini-panel { padding: 0 16px 14px; border-top: 1px solid #F3F4F6; }
+    .co-mini-panel[hidden] { display: none; }
+
+    /* Aviso de productos agotados o precios cambiados */
+    .co-aviso { max-width: 1060px; margin: 0 auto 14px; padding: 0 16px; box-sizing: border-box; }
+    .co-aviso[hidden] { display: none; }
+    .co-aviso-caja {
+      position: relative; background: #FFF7E6; border: 1px solid #F5D9A8; border-left: 4px solid #D97706;
+      border-radius: 10px; padding: 14px 46px 14px 16px; color: #6B3E00; font-size: 0.88rem; line-height: 1.45;
+    }
+    .co-aviso-caja h2 { font-size: 0.95rem; margin: 0 0 6px; color: #5A3300; }
+    .co-aviso-caja ul { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 8px; }
+    .co-aviso-caja li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+    .co-aviso-quitar {
+      min-height: 36px; padding: 0 12px; border-radius: 8px; border: 1.5px solid var(--co-rojo); background: #fff;
+      color: var(--co-rojo); font: inherit; font-size: 0.8rem; font-weight: 700; cursor: pointer;
+    }
+    .co-aviso-cerrar {
+      position: absolute; top: 6px; right: 6px; width: 36px; height: 36px; border: 0; border-radius: 8px;
+      background: transparent; color: #6B3E00; cursor: pointer; font-size: 1rem;
+    }
+    .co-aviso-cerrar:hover { background: rgba(0,0,0,0.05); }
 
     /* Opciones de pago */
     .co-payment-option {
@@ -70,7 +126,7 @@
       align-items: center;
       gap: 12px;
       padding: 14px 16px;
-      border: 1.5px solid #E1E5EB;
+      border: 1.5px solid var(--co-borde);
       border-radius: 10px;
       cursor: pointer;
       margin-bottom: 10px;
@@ -78,53 +134,56 @@
       background: #fff;
     }
     .co-payment-option:last-child { margin-bottom: 0; }
-    .co-payment-option:has(input:checked) {
-      border-color: #1B2B4B;
-      background: #F4F6FB;
-    }
+    .co-payment-option:has(input:checked) { border-color: var(--co-azul); background: #F4F6FB; }
+    .co-payment-option:has(input:focus-visible) { outline: 3px solid var(--co-azul-osc); outline-offset: 2px; }
     .co-payment-option input[type="radio"] {
-      accent-color: #1B2B8B;
-      width: 18px;
-      height: 18px;
+      accent-color: var(--co-azul-osc);
+      width: 20px;
+      height: 20px;
       flex-shrink: 0;
       cursor: pointer;
     }
-    .co-pay-main { font-size: 0.95rem; font-weight: 600; color: #1A1A2E; }
-    .co-pay-sub { font-size: 0.78rem; color: #6B7280; font-weight: 400; margin-top: 2px; display: block; }
+    .co-pay-main { font-size: 0.95rem; font-weight: 700; color: var(--co-texto); }
+    .co-pay-sub { font-size: 0.8rem; color: var(--co-suave); font-weight: 400; margin-top: 2px; display: block; }
     .co-pay-badge {
       display: inline-block;
-      background: rgba(204,18,18,0.08);
-      color: #A00E0E;
-      font-size: 0.69rem;
-      font-weight: 700;
+      background: rgba(204,0,0,0.08);
+      color: #A30000;
+      font-size: 0.7rem;
+      font-weight: 800;
       padding: 2px 8px;
-      border-radius: 12px;
+      border-radius: 8px;
       margin-left: 6px;
     }
 
-    /* Inputs — tema claro */
+    /* Campos */
     .co-form-row { margin-bottom: 13px; }
-    .co-form-row label { display: block; font-size: 0.82rem; font-weight: 600; color: #374151; margin-bottom: 5px; }
-    .co-form-row.required label::after { content: " *"; color: #CC0000; }
+    .co-form-row > label { display: block; font-size: 0.84rem; font-weight: 600; color: #374151; margin-bottom: 5px; }
+    .co-form-row.required > label:first-child::after { content: " *"; color: var(--co-rojo); }
     .co-input {
       width: 100%; box-sizing: border-box;
+      min-height: 46px;
       padding: 10px 14px;
-      border: 1.5px solid #D1D5DB;
+      border: 1.5px solid #CBD0D8;
       border-radius: 8px;
-      font-size: 0.93rem;
+      font-size: 0.95rem;
       background: #fff;
-      color: #1A1A2E;
-      transition: border-color 0.2s;
-      outline: none;
+      color: var(--co-texto);
+      transition: border-color 0.15s, box-shadow 0.15s;
       font-family: inherit;
     }
-    .co-input:focus { border-color: #1B2B8B; }
+    .co-input:focus { border-color: var(--co-azul); outline: 2px solid var(--co-azul); outline-offset: 1px; }
+    .co-input[aria-invalid="true"] { border-color: #B42318; background: #FFFBFA; }
+    .co-input[aria-invalid="true"]:focus { outline-color: #B42318; }
     .co-input::placeholder { color: #9CA3AF; }
     textarea.co-input { resize: vertical; min-height: 68px; }
+    .co-ayuda { margin: 5px 0 0; font-size: 0.78rem; color: var(--co-suave); line-height: 1.4; }
+    .co-obligatorios { margin: -6px 0 12px; font-size: 0.75rem; color: var(--co-suave); }
+    .co-obligatorios span { color: var(--co-rojo); }
     .co-2col { display: grid; grid-template-columns: 1fr 1fr; gap: 0 14px; }
     @media (max-width: 520px) { .co-2col { grid-template-columns: 1fr; } }
     .co-section-label {
-      font-size: 0.72rem; font-weight: 700; color: #9CA3AF;
+      font-size: 0.74rem; font-weight: 700; color: var(--co-suave);
       text-transform: uppercase; letter-spacing: 0.06em;
       margin: 16px 0 12px; padding-bottom: 6px;
       border-bottom: 1px solid #F0F2F5;
@@ -132,154 +191,182 @@
 
     /* Info retiro */
     .co-retiro-box {
-      background: #EFF6FF; border: 1px solid #BFDBFE;
-      border-radius: 8px; padding: 12px 14px;
-      font-size: 0.83rem; color: #1E3A5F;
+      background: #F4F6FB; border: 1px solid #C7CFDF;
+      border-radius: 10px; padding: 12px 14px;
+      font-size: 0.85rem; color: var(--co-azul);
       margin-bottom: 14px; line-height: 1.7;
     }
-    .co-retiro-box i { color: #2563EB; margin-right: 6px; }
+    .co-retiro-box i { color: var(--co-azul-osc); margin-right: 6px; }
 
-    /* Resumen pedido */
+    /* Resumen del pedido */
     .co-items-scroll { max-height: 260px; overflow-y: auto; margin-bottom: 2px; }
     .co-items-scroll::-webkit-scrollbar { width: 4px; }
     .co-items-scroll::-webkit-scrollbar-thumb { background: #D1D5DB; border-radius: 4px; }
     .co-order-item { display: flex; justify-content: space-between; align-items: flex-start; padding: 9px 0; border-bottom: 1px solid #F3F4F6; gap: 8px; }
     .co-order-item:last-child { border-bottom: none; }
-    .co-order-item-name { font-size: 0.87rem; font-weight: 600; color: #1A1A2E; }
-    .co-order-item-var { font-size: 0.74rem; color: #6B7280; display: block; margin-top: 1px; }
-    .co-order-item-qty { font-size: 0.74rem; color: #9CA3AF; display: block; }
+    .co-order-item.sin-stock .co-order-item-name { color: #9CA3AF; text-decoration: line-through; }
+    .co-order-item-tag { display: inline-block; margin-top: 3px; font-size: 0.72rem; font-weight: 700; color: #B42318; }
+    .co-order-item-name { font-size: 0.87rem; font-weight: 600; color: var(--co-texto); }
+    .co-order-item-var { font-size: 0.75rem; color: var(--co-suave); display: block; margin-top: 1px; }
+    .co-order-item-qty { font-size: 0.75rem; color: #9CA3AF; display: block; }
     .co-order-item-right { text-align: right; flex-shrink: 0; }
-    .co-order-item-price { font-size: 0.9rem; font-weight: 700; color: #1A1A2E; }
-    .co-order-item-original { font-size: 0.74rem; color: #9CA3AF; text-decoration: line-through; }
-    .co-item-remove { background: none; border: none; cursor: pointer; color: #D1D5DB; font-size: 0.72rem; padding: 2px 3px; display: block; margin-top: 2px; transition: color 0.15s; }
-    .co-item-remove:hover { color: #CC0000; }
+    .co-order-item-price { font-size: 0.9rem; font-weight: 700; color: var(--co-texto); font-variant-numeric: tabular-nums; }
+    .co-order-item-original { font-size: 0.75rem; color: #9CA3AF; text-decoration: line-through; }
+    .co-item-remove { background: none; border: none; cursor: pointer; color: #9CA3AF; font-size: 0.75rem; min-width: 32px; min-height: 32px; padding: 4px; margin: 0 -6px 0 auto; display: block; border-radius: 6px; transition: color 0.15s; }
+    .co-item-remove:hover { color: var(--co-rojo); }
 
-    /* Precios sidebar */
+    /* Precios */
     .co-prices { margin-top: 12px; border-top: 1px solid #F3F4F6; padding-top: 10px; }
-    .co-price-row { display: flex; justify-content: space-between; align-items: center; padding: 4px 0; font-size: 0.9rem; color: #6B7280; }
-    .co-price-discount { color: #CC0000; font-weight: 600; }
-    .co-price-total { border-top: 1.5px solid #E1E5EB; margin-top: 8px; padding-top: 10px; font-size: 1.15rem; font-weight: 800; color: #1A1A2E; }
-    .co-badge { display: inline-block; background: rgba(204,0,0,0.08); color: #CC0000; font-size: 0.67rem; font-weight: 700; padding: 2px 7px; border-radius: 10px; margin-left: 4px; }
+    .co-price-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 4px 0; font-size: 0.9rem; color: var(--co-suave); }
+    .co-price-row span:last-child { font-variant-numeric: tabular-nums; text-align: right; }
+    .co-price-discount { color: var(--co-rojo); font-weight: 600; }
+    .co-price-total { border-top: 1.5px solid var(--co-borde); margin-top: 8px; padding-top: 10px; font-size: 1.15rem; font-weight: 800; color: var(--co-texto); }
+    .co-badge { display: inline-block; background: rgba(204,0,0,0.08); color: var(--co-rojo); font-size: 0.68rem; font-weight: 700; padding: 2px 7px; border-radius: 8px; margin-left: 4px; }
 
-    /* Botón confirmar */
+    /* Botón principal: rojo plano, sin degradados ni resplandores */
     .co-btn-submit {
-      display: block; width: 100%; margin-top: 16px;
-      padding: 15px; background: #CC1212; color: #fff;
-      border: none; border-radius: 50px;
-      font-size: 0.95rem; font-weight: 800; cursor: pointer;
+      display: flex; align-items: center; justify-content: center; gap: 8px;
+      width: 100%; min-height: 50px; margin-top: 16px;
+      padding: 0 16px; background: var(--co-rojo, #CC0000); color: #fff;
+      border: none; border-radius: 10px; box-shadow: none;
+      font-size: 1rem; font-weight: 800; cursor: pointer;
       transition: background 0.15s, transform 0.1s;
-      font-family: inherit;
+      font-family: inherit; touch-action: manipulation;
     }
-    .co-btn-submit:hover { background: #A00E0E; }
+    .co-btn-submit:hover { background: var(--co-rojo-osc, #A30000); }
     .co-btn-submit:active { transform: scale(0.98); }
-    .co-btn-submit:disabled { opacity: 0.5; cursor: not-allowed; }
-    .co-security { text-align: center; font-size: 0.72rem; color: #9CA3AF; margin-top: 8px; }
+    .co-btn-submit:disabled { opacity: 0.55; cursor: not-allowed; transform: none; }
+    .co-security { text-align: center; font-size: 0.75rem; color: var(--co-suave); margin-top: 8px; }
+
+    /* Error al enviar (red caída): reintentar o WhatsApp, sin perder lo cargado */
+    .co-error-envio { margin-top: 14px; padding: 14px; border-radius: 10px; background: #FEF3F2; border: 1px solid #FECDCA; color: #912018; font-size: 0.88rem; line-height: 1.45; }
+    .co-error-envio[hidden] { display: none; }
+    .co-error-envio p { margin: 0 0 10px; }
+    .co-error-envio strong { display: block; margin-bottom: 4px; color: #7A271A; }
+    .co-error-acciones { display: flex; flex-wrap: wrap; gap: 8px; }
+    .co-error-acciones > * {
+      flex: 1 1 140px; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      min-height: 44px; padding: 0 12px; border-radius: 8px; font: inherit; font-size: 0.86rem; font-weight: 700;
+      cursor: pointer; text-decoration: none;
+    }
+    .co-error-reintentar { background: var(--co-azul-osc); color: #fff; border: 0; }
+    .co-error-reintentar:hover { background: var(--co-azul); }
+    .co-error-wa { background: #fff; color: #15803D; border: 1.5px solid #86EFAC; }
+
     /* Confianza: cuotas, tarjetas, sellos y sugeridos */
-    .co-pay-cuotas { color: #1A1A2E; font-weight: 700; }
+    .co-pay-cuotas { color: var(--co-texto); font-weight: 700; }
     .co-tarjetas { display: inline-flex; align-items: center; gap: 6px; margin-top: 6px; font-size: 1.35rem; color: #4B5563; }
-    .co-tarjetas span { font-size: 0.74rem; color: #6B7280; }
-    .co-cuotas { display: flex; gap: 8px; align-items: flex-start; margin: 10px 0 0; padding: 9px 11px; border-radius: 10px; background: #EEF7FD; color: #0B4F79; font-size: 0.8rem; line-height: 1.4; }
+    .co-tarjetas span { font-size: 0.75rem; color: var(--co-suave); }
+    .co-cuotas { display: flex; gap: 8px; align-items: flex-start; margin: 10px 0 0; padding: 9px 11px; border-radius: 10px; background: #F4F6FB; color: var(--co-azul); font-size: 0.8rem; line-height: 1.4; }
     .co-cuotas i { margin-top: 2px; }
-    .co-cuotas[hidden], .co-sugeridos[hidden], #co-direccion[hidden] { display: none; }
+    .co-cuotas[hidden], .co-sugeridos[hidden], #co-direccion[hidden], #co-cuenta-pass[hidden] { display: none; }
     .co-sellos { list-style: none; margin: 14px 0 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
-    .co-sellos li { display: flex; gap: 10px; align-items: flex-start; font-size: 0.76rem; color: #6B7280; line-height: 1.35; }
+    .co-sellos li { display: flex; gap: 10px; align-items: flex-start; font-size: 0.77rem; color: var(--co-suave); line-height: 1.35; }
     .co-sellos i { color: #16A34A; font-size: 0.95rem; width: 18px; text-align: center; margin-top: 1px; }
-    .co-sellos b { display: block; color: #1A1A2E; font-size: 0.8rem; }
-    .co-dudas { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; margin-top: 12px; border-radius: 12px; border: 1px solid #D1FAE5; background: #F0FDF4; color: #15803D; font-size: 0.84rem; font-weight: 700; text-decoration: none; }
+    .co-sellos b { display: block; color: var(--co-texto); font-size: 0.8rem; }
+    .co-dudas { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; margin-top: 12px; border-radius: 10px; border: 1px solid #D1FAE5; background: #F0FDF4; color: #15803D; font-size: 0.84rem; font-weight: 700; text-decoration: none; text-align: center; padding: 6px 10px; }
     .co-dudas i { font-size: 1.1rem; }
-    .co-sugeridos { margin-top: 12px; padding-top: 10px; border-top: 1px solid #F3F4F6; }
-    .co-sug-tit { font-size: 0.82rem; font-weight: 800; color: #1A1A2E; margin: 0 0 8px; }
-    .co-sug { display: grid; grid-template-columns: 48px 1fr auto; gap: 10px; align-items: center; padding: 6px 0; }
-    .co-sug img { width: 48px; height: 48px; border-radius: 8px; object-fit: cover; background: #F3F4F6; }
-    .co-sug-nom { font-size: 0.8rem; color: #1A1A2E; line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-    .co-sug-pre { font-size: 0.8rem; font-weight: 700; color: #1A1A2E; margin-top: 2px; }
-    .co-sug-btn { min-height: 40px; padding: 0 14px; border-radius: 50px; border: 1.5px solid #CC1212; background: #fff; color: #CC1212; font: inherit; font-size: 0.8rem; font-weight: 800; cursor: pointer; touch-action: manipulation; }
+    .co-sugeridos { margin-top: 14px; padding-top: 12px; border-top: 1px solid #F3F4F6; }
+    .co-sug-tit { font-size: 0.82rem; font-weight: 800; color: var(--co-texto); margin: 0 0 6px; }
+    .co-sug { display: grid; grid-template-columns: 40px 1fr auto; gap: 10px; align-items: center; padding: 5px 0; }
+    .co-sug img { width: 40px; height: 40px; border-radius: 8px; object-fit: cover; background: #F3F4F6; }
+    .co-sug-nom { font-size: 0.78rem; color: var(--co-texto); line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+    .co-sug-pre { font-size: 0.78rem; font-weight: 700; color: var(--co-texto); margin-top: 2px; }
+    .co-sug-btn { min-height: 40px; padding: 0 12px; border-radius: 8px; border: 1.5px solid var(--co-rojo); background: #fff; color: var(--co-rojo); font: inherit; font-size: 0.8rem; font-weight: 800; cursor: pointer; touch-action: manipulation; }
     .co-sug-btn:hover { background: #FEF2F2; }
     .co-sug-btn:active { transform: scale(0.97); }
 
     /* Estado vacío */
-    .co-empty { text-align: center; padding: 80px 20px; color: #6B7280; max-width: 400px; margin: 0 auto; }
+    .co-empty { text-align: center; padding: 80px 20px; color: var(--co-suave); max-width: 400px; margin: 0 auto; }
     .co-empty i { font-size: 3rem; color: #D1D5DB; }
-    .co-empty h2 { margin: 16px 0 8px; color: #1A1A2E; font-size: 1.25rem; }
+    .co-empty h2 { margin: 16px 0 8px; color: var(--co-texto); font-size: 1.25rem; }
+    .co-empty a { display: inline-flex; align-items: center; min-height: 48px; margin-top: 20px; padding: 0 28px; background: var(--co-azul-osc); color: #fff; border-radius: 10px; font-weight: 700; text-decoration: none; font-size: 0.95rem; }
 
-    /* Estado confirmación */
+    /* Confirmación (transferencia / efectivo) */
     .co-confirmation { max-width: 600px; margin: 0 auto; padding: 0 16px; }
-    .co-confirm-header { background: #FDECEC; border-radius: 12px; padding: 24px; text-align: center; margin-bottom: 16px; }
-    .co-confirm-header h2 { color: #1A1A2E; margin: 0 0 6px; font-size: 1.25rem; }
-    .co-confirm-header p { color: #374151; margin: 0; font-size: 0.9rem; }
-    .co-order-num-box { background: #1B2B8B; color: #fff; border-radius: 10px; padding: 14px 20px; text-align: center; margin-bottom: 12px; }
-    .co-order-num-box small { font-size: 0.78rem; opacity: 0.8; display: block; }
+    .co-confirm-header { background: #fff; border: 1px solid var(--co-borde); border-radius: 12px; padding: 22px; text-align: center; margin-bottom: 14px; }
+    .co-confirm-header h2 { color: var(--co-texto); margin: 0 0 6px; font-size: 1.25rem; }
+    .co-confirm-header p { color: #374151; margin: 0; font-size: 0.92rem; }
+    .co-order-num-box { background: var(--co-azul-osc); color: #fff; border-radius: 12px; padding: 14px 20px; text-align: center; margin-bottom: 12px; }
+    .co-order-num-box small { font-size: 0.8rem; opacity: 0.85; display: block; }
     .co-order-num-box strong { font-size: 1.4rem; letter-spacing: 1px; }
-    .co-total-box { background: #CC0000; color: #fff; border-radius: 10px; padding: 14px 20px; text-align: center; margin-bottom: 14px; }
-    .co-total-box small { font-size: 0.82rem; opacity: 0.85; display: block; }
+    .co-total-box { background: var(--co-rojo); color: #fff; border-radius: 12px; padding: 14px 20px; text-align: center; margin-bottom: 14px; }
+    .co-total-box small { font-size: 0.84rem; opacity: 0.9; display: block; }
     .co-total-box strong { font-size: 1.5rem; font-weight: 800; }
-    .co-bank-box { background: #fff; border: 1.5px solid #E1E5EB; border-radius: 12px; padding: 18px 20px; margin-bottom: 14px; }
-    .co-bank-box h3 { color: #1B2B8B; font-size: 0.95rem; margin: 0 0 12px; }
-    .co-bank-row { display: flex; gap: 8px; align-items: baseline; padding: 4px 0; }
-    .co-bank-label { font-size: 0.78rem; font-weight: 700; color: #6B7280; min-width: 70px; }
-    .co-bank-val { font-size: 0.93rem; font-weight: 600; color: #1A1A2E; word-break: break-all; flex: 1; }
-    .co-bank-copy { background: none; border: none; cursor: pointer; color: #9CA3AF; font-size: 0.85rem; padding: 2px 6px; border-radius: 4px; transition: color 0.2s; }
-    .co-bank-copy:hover { color: #1B2B8B; }
-    .co-upload-zone { border: 2px dashed #D1D5DB; border-radius: 10px; padding: 24px; text-align: center; cursor: pointer; transition: border-color 0.2s, background 0.2s; background: #F9FAFB; margin-top: 14px; }
-    .co-upload-zone:hover, .co-upload-zone.drag { border-color: #1B2B8B; background: #EEF2FF; }
-    .co-upload-zone i { font-size: 1.8rem; color: #D1D5DB; }
-    .co-upload-zone p { font-size: 0.84rem; color: #6B7280; margin: 8px 0 0; }
+    .co-bank-box { background: #fff; border: 1.5px solid var(--co-borde); border-radius: 12px; padding: 18px 20px; margin-bottom: 14px; }
+    .co-bank-box h3 { color: var(--co-azul-osc); font-size: 1rem; margin: 0 0 12px; }
+    .co-bank-row { display: flex; gap: 8px; align-items: center; padding: 4px 0; }
+    .co-bank-label { font-size: 0.8rem; font-weight: 700; color: var(--co-suave); min-width: 70px; }
+    .co-bank-val { font-size: 0.95rem; font-weight: 600; color: var(--co-texto); word-break: break-all; flex: 1; }
+    .co-bank-copy { background: none; border: none; cursor: pointer; color: var(--co-suave); font-size: 0.9rem; min-width: 40px; min-height: 40px; border-radius: 8px; transition: color 0.2s, background 0.2s; }
+    .co-bank-copy:hover { color: var(--co-azul-osc); background: #F4F6FB; }
+    .co-upload-zone { border: 2px dashed #CBD0D8; border-radius: 12px; padding: 24px; text-align: center; cursor: pointer; transition: border-color 0.2s, background 0.2s; background: #F9FAFB; margin-top: 14px; }
+    .co-upload-zone:hover, .co-upload-zone.drag { border-color: var(--co-azul); background: #F4F6FB; }
+    .co-upload-zone i { font-size: 1.8rem; color: #9CA3AF; }
+    .co-upload-zone p { font-size: 0.86rem; color: var(--co-suave); margin: 8px 0 0; }
     #proof-preview { max-width: 100%; max-height: 200px; border-radius: 8px; margin-top: 12px; display: none; }
-    .co-btn-upload { display: block; width: 100%; margin-top: 12px; padding: 13px; background: #1B2B8B; color: #fff; border: none; border-radius: 50px; font-size: 0.95rem; font-weight: 700; cursor: pointer; font-family: inherit; }
-    .co-btn-upload:disabled { opacity: 0.5; }
+    .co-btn-upload { display: flex; align-items: center; justify-content: center; width: 100%; min-height: 50px; margin-top: 12px; padding: 0 16px; background: var(--co-azul-osc); color: #fff; border: none; border-radius: 10px; font-size: 0.98rem; font-weight: 700; cursor: pointer; font-family: inherit; }
+    .co-btn-upload:hover { background: var(--co-azul); }
+    .co-btn-upload:disabled { opacity: 0.55; }
 
-    /* Loading */
-    .loading-overlay { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.55); z-index: 999; align-items: center; justify-content: center; flex-direction: column; gap: 16px; }
+    /* Cargando */
+    .loading-overlay { display: none; position: fixed; inset: 0; background: rgba(14,30,70,0.6); z-index: 999; align-items: center; justify-content: center; flex-direction: column; gap: 16px; }
     .loading-overlay.show { display: flex; }
     .loading-overlay p { color: #fff; font-weight: 600; }
 
     /* ─── Envíos por zona ─────────────────────────────────── */
-    .co-envio { margin-top: 14px; border: 1px solid #E1E5EB; border-radius: 12px; padding: 14px; background: #FAFBFC; }
-    .co-envio-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
-    .co-envio-head h4 { font-size: 0.92rem; font-weight: 800; color: #1A1A2E; margin: 0; }
-    .co-envio-head span { font-size: 0.74rem; color: #9CA3AF; }
+    .co-envio { margin: 2px 0 14px; border: 1px solid var(--co-borde); border-radius: 12px; padding: 14px; background: #FAFBFC; }
+    .co-envio-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin: 12px 0 8px; }
+    .co-envio-head h4 { font-size: 0.86rem; font-weight: 800; color: var(--co-texto); margin: 0; }
+    .co-envio-head span { font-size: 0.75rem; color: var(--co-suave); }
     .co-zonas { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
     .co-zona {
       --z: #999; position: relative; text-align: left; cursor: pointer; font-family: inherit;
-      background: #fff; border: 1.5px solid #E1E5EB; border-radius: 10px; padding: 10px 10px 9px 14px;
+      background: #fff; border: 1.5px solid var(--co-borde); border-radius: 10px; padding: 8px 10px 7px 14px;
       transition: border-color .18s ease, box-shadow .18s ease, transform .18s ease;
     }
     .co-zona::before { content: ""; position: absolute; left: 0; top: 8px; bottom: 8px; width: 4px; border-radius: 0 4px 4px 0; background: var(--z); }
     .co-zona:hover { border-color: var(--z); transform: translateY(-1px); }
-    .co-zona:focus-visible { outline: 2px solid var(--z); outline-offset: 2px; }
+    .co-zona:focus-visible { outline: 3px solid var(--co-azul-osc); outline-offset: 2px; }
     .co-zona.activa { border-color: var(--z); box-shadow: 0 0 0 3px color-mix(in srgb, var(--z) 18%, transparent); background: color-mix(in srgb, var(--z) 6%, #fff); }
     .co-zona-nombre { display: block; font-size: 0.72rem; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: var(--z); }
-    .co-zona-precio { display: block; font-size: 1.05rem; font-weight: 800; color: #1A1A2E; font-variant-numeric: tabular-nums; margin-top: 2px; }
+    .co-zona-precio { display: block; font-size: 0.98rem; font-weight: 800; color: var(--co-texto); font-variant-numeric: tabular-nums; margin-top: 2px; }
     .co-zona-check { position: absolute; top: 8px; right: 8px; color: var(--z); font-size: 0.85rem; opacity: 0; transition: opacity .18s ease; }
     .co-zona.activa .co-zona-check { opacity: 1; }
-    .co-zona-partidos { margin-top: 10px; font-size: 0.78rem; color: #4B5563; line-height: 1.5; background: #fff; border: 1px dashed #E1E5EB; border-radius: 8px; padding: 8px 10px; }
-    .co-zona-partidos strong { color: #1A1A2E; }
-    .co-cuenta { margin-top: 14px; padding: 14px; border: 1.5px solid #E1E5EB; border-radius: 12px; background: #F8FAFC; }
-    .co-cuenta-check { display: flex; gap: 10px; align-items: flex-start; cursor: pointer; font-size: .9rem; line-height: 1.35; color: #1A1A2E; }
-    .co-cuenta-check input { width: 20px; height: 20px; margin-top: 1px; accent-color: #CC1212; flex: 0 0 auto; }
+    .co-zona-partidos { margin-top: 10px; font-size: 0.78rem; color: #4B5563; line-height: 1.5; background: #fff; border: 1px dashed var(--co-borde); border-radius: 8px; padding: 8px 10px; }
+    .co-zona-partidos strong { color: var(--co-texto); }
+    .co-cuenta { margin-top: 6px; padding: 14px; border: 1.5px solid var(--co-borde); border-radius: 12px; background: #F8FAFC; }
+    .co-cuenta-check { display: flex; gap: 10px; align-items: flex-start; cursor: pointer; font-size: .9rem; line-height: 1.35; color: var(--co-texto); }
+    .co-cuenta-check input { width: 20px; height: 20px; margin-top: 1px; accent-color: var(--co-azul-osc); flex: 0 0 auto; }
+    .co-opcional { font-weight: 600; color: var(--co-suave); font-size: 0.8rem; }
     .co-cuenta .co-form-row { margin-top: 12px; margin-bottom: 0; }
     .co-cuenta-ok { margin-top: 14px; padding: 10px 14px; border-radius: 10px; background: #ECFDF3; color: #166534; font-size: .88rem; font-weight: 600; }
-    .co-ofertas { display: flex; gap: 8px; align-items: flex-start; margin-top: 8px; font-size: .84rem; color: #374151; cursor: pointer; font-weight: 500; }
-    .co-ofertas input { width: 18px; height: 18px; margin-top: 1px; accent-color: #CC1212; flex: 0 0 auto; }
+    .co-ofertas { display: flex; gap: 8px; align-items: flex-start; margin: -4px 0 13px; font-size: .84rem; color: #374151; cursor: pointer; font-weight: 500; }
+    .co-ofertas input { width: 18px; height: 18px; margin-top: 1px; accent-color: var(--co-azul-osc); flex: 0 0 auto; }
     .co-partido-ayuda { margin: 6px 2px 0; font-size: .8rem; color: #4B5563; min-height: 1em; }
     .co-envio-result {
-      display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 12px;
-      padding: 10px 12px; border-radius: 10px; font-size: 0.86rem; background: #fff; border: 1px solid #E1E5EB; color: #4B5563;
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      padding: 10px 12px; border-radius: 10px; font-size: 0.86rem; background: #fff; border: 1px solid var(--co-borde); color: #4B5563;
     }
-    .co-envio-result strong { color: #1A1A2E; font-size: 1rem; font-variant-numeric: tabular-nums; }
-    .co-envio-result.ok { border-color: #C7CFDF; background: #F4F6FB; color: #1B2B4B; }
-    .co-envio-result.ok strong { color: #1B2B4B; }
+    .co-envio-result strong { color: var(--co-texto); font-size: 1rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .co-envio-result small { display: block; margin-top: 2px; font-size: 0.78rem; color: inherit; opacity: .9; }
+    .co-envio-result.ok { border-color: #C7CFDF; background: #F4F6FB; color: var(--co-azul); }
+    .co-envio-result.ok strong { color: var(--co-azul-osc); }
     .co-envio-result.viacargo { border-color: #FDE68A; background: #FFFBEB; color: #92400E; }
     .co-envio-result.viacargo strong { color: #92400E; }
-    .co-price-envio { color: #1A1A2E; }
-    .co-mapa-btn { margin-top: 10px; background: none; border: none; padding: 4px 0; color: #1B2B8B; font-weight: 700; font-size: 0.82rem; cursor: pointer; font-family: inherit; display: inline-flex; align-items: center; gap: 6px; }
+    .co-price-envio { color: var(--co-texto); }
+    .co-mapa-btn { margin-top: 8px; background: none; border: none; min-height: 36px; padding: 4px 0; color: var(--co-azul-osc); font-weight: 700; font-size: 0.82rem; cursor: pointer; font-family: inherit; display: inline-flex; align-items: center; gap: 6px; }
     .co-mapa-btn:hover { text-decoration: underline; }
-    .co-mapa-wrap { position: relative; margin-top: 8px; border-radius: 10px; border: 1px solid #E1E5EB; overflow: hidden; background: #fff; }
+    .co-mapa-wrap { position: relative; margin-top: 8px; border-radius: 10px; border: 1px solid var(--co-borde); overflow: hidden; background: #fff; }
     .co-mapa-img { display: block; width: 100%; height: auto; }
     @media (max-width: 640px) { .co-zonas { grid-template-columns: repeat(2, 1fr); } }
-    @media (prefers-reduced-motion: reduce) { .co-zona, .co-zona-check { transition: none; } .co-zona:hover { transform: none; } }
+    @media (prefers-reduced-motion: reduce) {
+      .co-zona, .co-zona-check, .co-mini-flecha, .co-btn-submit { transition: none; }
+      .co-zona:hover { transform: none; }
+      .co-btn-submit:active { transform: none; }
+    }
   </style>
-  <script src="js/meta-pixel.js?v=3"></script>
+  <script src="js/meta-pixel.js?v=4"></script>
 </head>
 <body>
 
@@ -299,7 +386,7 @@
       <div class="header-left">
         <button class="hamburger" id="hamburger" aria-label="Menú" aria-expanded="false" aria-controls="header-dropdown-nav"><span></span><span></span><span></span></button>
       </div>
-      <a href="index.html" class="logo"><img src="logo.png?v=3" alt="Virtual Shop Baires" /></a>
+      <a href="index.html" class="logo"><img src="logo.png?v=4" alt="Virtual Shop Baires" /></a>
       <div class="header-actions">
         <a href="mi-cuenta.html" class="user-action-btn" id="header-user-btn" style="display:none" aria-label="Mi cuenta"><i class="fa-solid fa-circle-user" aria-hidden="true"></i></a>
         <button class="cart-action-btn" onclick="openCart()" aria-label="Carrito de compras"><i class="fa-solid fa-cart-shopping" aria-hidden="true"></i><span id="cart-label" aria-live="polite">0</span></button>
@@ -325,7 +412,7 @@
     <i class="fa-solid fa-cart-shopping"></i>
     <h2>Tu carrito está vacío</h2>
     <p>Agregá productos antes de continuar con la compra.</p>
-    <a href="productos.html" style="display:inline-block;margin-top:20px;padding:12px 28px;background:#1B2B8B;color:#fff;border-radius:50px;font-weight:700;text-decoration:none;font-size:0.95rem;">Ver productos →</a>
+    <a href="productos.html">Ver productos →</a>
   </div>
 
   <!-- Estado confirmación (después del pedido) -->
@@ -354,21 +441,21 @@
     <!-- Transferencia bancaria -->
     <div id="bank-transfer-section" class="co-bank-box">
       <h3><i class="fa-solid fa-building-columns" style="margin-right:6px;"></i>Datos para la transferencia</h3>
-      <div class="co-bank-row"><span class="co-bank-label">Titular</span><span class="co-bank-val" id="bank-holder">—</span><button class="co-bank-copy" onclick="copyVal('bank-holder')"><i class="fa-solid fa-copy"></i></button></div>
-      <div class="co-bank-row"><span class="co-bank-label">CUIT</span><span class="co-bank-val" id="bank-cuit">—</span><button class="co-bank-copy" onclick="copyVal('bank-cuit')"><i class="fa-solid fa-copy"></i></button></div>
-      <div class="co-bank-row"><span class="co-bank-label">CVU</span><span class="co-bank-val" id="bank-cbu">—</span><button class="co-bank-copy" onclick="copyVal('bank-cbu')"><i class="fa-solid fa-copy"></i></button></div>
-      <div class="co-bank-row"><span class="co-bank-label">Alias</span><span class="co-bank-val" id="bank-alias">—</span><button class="co-bank-copy" onclick="copyVal('bank-alias')"><i class="fa-solid fa-copy"></i></button></div>
+      <div class="co-bank-row"><span class="co-bank-label">Titular</span><span class="co-bank-val" id="bank-holder">—</span><button type="button" class="co-bank-copy" onclick="copyVal('bank-holder')" aria-label="Copiar el titular"><i class="fa-solid fa-copy" aria-hidden="true"></i></button></div>
+      <div class="co-bank-row"><span class="co-bank-label">CUIT</span><span class="co-bank-val" id="bank-cuit">—</span><button type="button" class="co-bank-copy" onclick="copyVal('bank-cuit')" aria-label="Copiar el CUIT"><i class="fa-solid fa-copy" aria-hidden="true"></i></button></div>
+      <div class="co-bank-row"><span class="co-bank-label">CVU</span><span class="co-bank-val" id="bank-cbu">—</span><button type="button" class="co-bank-copy" onclick="copyVal('bank-cbu')" aria-label="Copiar el CVU"><i class="fa-solid fa-copy" aria-hidden="true"></i></button></div>
+      <div class="co-bank-row"><span class="co-bank-label">Alias</span><span class="co-bank-val" id="bank-alias">—</span><button type="button" class="co-bank-copy" onclick="copyVal('bank-alias')" aria-label="Copiar el alias"><i class="fa-solid fa-copy" aria-hidden="true"></i></button></div>
       <div class="co-bank-row"><span class="co-bank-label">Banco</span><span class="co-bank-val" id="bank-bank">—</span></div>
 
       <p id="proof-falta" role="status" style="margin:16px 0 0;padding:12px 14px;border-radius:10px;background:#FFF6E5;color:#7A4B00;font-size:0.88rem;font-weight:600;line-height:1.45;">
         <i class="fa-solid fa-triangle-exclamation" style="margin-right:6px;"></i>Último paso: hacé la transferencia y subí el comprobante acá abajo. Sin el comprobante no podemos preparar tu pedido.</p>
-      <div id="upload-zone" class="co-upload-zone" onclick="document.getElementById('proof-file').click()">
+      <div id="upload-zone" class="co-upload-zone" role="button" tabindex="0" aria-label="Elegir el comprobante (foto o PDF)" onclick="document.getElementById('proof-file').click()" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click();}">
         <i class="fa-solid fa-cloud-arrow-up"></i>
         <p>Tocá o arrastrá el comprobante acá<br><small style="font-size:0.72rem;color:#9CA3AF;">Foto o PDF · máx. 4 MB</small></p>
         <input type="file" id="proof-file" accept="image/*,application/pdf" style="display:none;" onchange="previewProof(this)" />
         <img id="proof-preview" src="" alt="Comprobante" />
       </div>
-      <button id="btn-upload" class="co-btn-upload" onclick="uploadProof()">
+      <button type="button" id="btn-upload" class="co-btn-upload" onclick="uploadProof()">
         <i class="fa-solid fa-paper-plane" style="margin-right:6px;"></i>Enviar comprobante
       </button>
       <div id="upload-success" style="display:none;margin-top:12px;padding:12px 16px;background:#F4F6FB;border:1px solid #C7CFDF;border-radius:8px;text-align:center;color:#1B2B4B;font-weight:600;font-size:0.88rem;">
@@ -383,215 +470,259 @@
     </div>
   </div>
 
-  <!-- Checkout principal -->
+  <!-- Checkout principal: 1 Tus datos → 2 Entrega → 3 Pago → 4 Revisá y pagá -->
   <div id="checkout-main" style="display:none;">
+
+    <!-- Aviso: productos del carrito agotados o con precio cambiado (lo arma revisarCarrito) -->
+    <div class="co-aviso" id="co-aviso-carrito" hidden>
+      <div class="co-aviso-caja" role="status">
+        <h2 id="co-aviso-tit">Revisá tu carrito</h2>
+        <ul id="co-aviso-lista"></ul>
+        <button type="button" class="co-aviso-cerrar" id="co-aviso-cerrar" aria-label="Cerrar aviso"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+      </div>
+    </div>
+
     <div class="co-layout">
 
       <!-- IZQUIERDA: Formulario -->
-      <div class="co-form-col">
+      <form class="co-form-col" id="co-form" novalidate onsubmit="event.preventDefault(); submitOrder();">
 
-        <!-- Medio de pago -->
-        <div class="co-card">
-          <h3 class="co-card-title">Medio de pago</h3>
-
-          <label class="co-payment-option">
-            <input type="radio" name="metodoPago" value="transferencia" checked onchange="onPaymentChange()" />
-            <div>
-              <div class="co-pay-main">Transferencia bancaria <span class="co-pay-badge">10% OFF</span></div>
-              <span class="co-pay-sub">Al terminar subís el comprobante de la transferencia. Precio con descuento.</span>
-            </div>
-          </label>
-
-          <label class="co-payment-option">
-            <input type="radio" name="metodoPago" value="mercadopago" onchange="onPaymentChange()" />
-            <div>
-              <div class="co-pay-main" style="color:#009EE3;">Mercado Pago</div>
-              <span class="co-pay-sub"><b class="co-pay-cuotas">Pagalo en cuotas con tarjeta de crédito</b> · débito · dinero en cuenta</span>
-              <span class="co-tarjetas" aria-label="Visa, Mastercard, American Express y más tarjetas"><i class="fa-brands fa-cc-visa" aria-hidden="true"></i><i class="fa-brands fa-cc-mastercard" aria-hidden="true"></i><i class="fa-brands fa-cc-amex" aria-hidden="true"></i><span aria-hidden="true">y más</span></span>
-            </div>
-          </label>
-
-          <label id="efectivo-option" class="co-payment-option" style="display:none;">
-            <input type="radio" name="metodoPago" value="efectivo" onchange="onPaymentChange()" />
-            <div>
-              <div class="co-pay-main">Efectivo en el depósito <span class="co-pay-badge">10% OFF</span></div>
-              <span class="co-pay-sub">Solo disponible para retiro en persona</span>
-            </div>
-          </label>
+        <!-- Celular: resumen compacto plegable (el completo, con el botón, queda al final) -->
+        <div class="co-mini" id="co-mini">
+          <button type="button" class="co-mini-btn" id="co-mini-btn" aria-expanded="false" aria-controls="co-mini-panel">
+            <i class="fa-solid fa-bag-shopping" aria-hidden="true"></i>
+            <span class="co-mini-txt" id="co-mini-txt">Tu pedido</span>
+            <span class="co-mini-total" id="co-mini-total"></span>
+            <i class="fa-solid fa-chevron-down co-mini-flecha" aria-hidden="true"></i>
+          </button>
+          <div class="co-mini-panel" id="co-mini-panel" hidden>
+            <div id="co-mini-items"></div>
+            <div id="co-mini-prices" class="co-prices"></div>
+          </div>
         </div>
 
-        <!-- Datos de contacto -->
-        <div class="co-card">
-          <h3 class="co-card-title">Datos de contacto</h3>
+        <!-- 1. Tus datos -->
+        <section class="co-card" id="co-paso-datos" aria-labelledby="co-tit-datos">
+          <h2 class="co-card-title" id="co-tit-datos"><span class="co-paso" aria-hidden="true">1</span> Tus datos</h2>
+          <p class="co-obligatorios">Los campos con <span aria-hidden="true">*</span> son obligatorios.</p>
           <div class="co-2col">
             <div class="co-form-row required">
               <label for="f-nombre">Nombre</label>
-              <input class="co-input" type="text" id="f-nombre" placeholder="Juan" autocomplete="given-name" />
+              <input class="co-input" type="text" id="f-nombre" name="given-name" placeholder="Juan" autocomplete="given-name" autocapitalize="words" required />
             </div>
             <div class="co-form-row required">
               <label for="f-apellido">Apellido</label>
-              <input class="co-input" type="text" id="f-apellido" placeholder="García" autocomplete="family-name" />
+              <input class="co-input" type="text" id="f-apellido" name="family-name" placeholder="García" autocomplete="family-name" autocapitalize="words" required />
             </div>
           </div>
           <div class="co-form-row required">
             <label for="f-email">Email</label>
-            <input class="co-input" type="email" id="f-email" placeholder="juan@email.com" autocomplete="email" />
-            <label class="co-ofertas"><input type="checkbox" id="f-ofertas"> <span>Quiero recibir ofertas e ingresos por email</span></label>
+            <input class="co-input" type="email" id="f-email" name="email" placeholder="juan@email.com" autocomplete="email" inputmode="email" autocapitalize="off" spellcheck="false" required aria-describedby="f-email-ayuda" />
+            <p class="co-ayuda" id="f-email-ayuda">Te mandamos acá el resumen de la compra.</p>
           </div>
+          <label class="co-ofertas"><input type="checkbox" id="f-ofertas"> <span>Quiero recibir ofertas e ingresos por email</span></label>
           <div class="co-2col">
             <div class="co-form-row required">
               <label for="f-phone">Teléfono / WhatsApp</label>
-              <input class="co-input" type="tel" id="f-phone" placeholder="11 2345 6789" autocomplete="tel" inputmode="tel" />
+              <input class="co-input" type="tel" id="f-phone" name="tel" placeholder="11 2345 6789" autocomplete="tel" inputmode="tel" required />
             </div>
             <div class="co-form-row required">
               <label for="f-dni">DNI / CUIT</label>
-              <input class="co-input" type="text" id="f-dni" placeholder="12345678" autocomplete="off" inputmode="numeric" />
+              <input class="co-input" type="text" id="f-dni" name="dni" placeholder="12345678" autocomplete="off" inputmode="numeric" required aria-describedby="f-dni-ayuda" />
+              <p class="co-ayuda" id="f-dni-ayuda">Solo números. Lo pide el correo para el envío.</p>
             </div>
           </div>
-          <!-- Cuenta: ya tildada; quien no quiere la destilda y compra igual -->
+          <!-- Cuenta: viene tildada pero es opcional. Sin contraseña se compra igual, sin cuenta -->
           <div class="co-cuenta" id="co-cuenta">
             <label class="co-cuenta-check">
               <input type="checkbox" id="f-crear-cuenta" checked>
-              <span><strong>Crear mi cuenta</strong> para ver mis compras y comprar más rápido la próxima vez</span>
+              <span><strong>Crear mi cuenta</strong> <span class="co-opcional">(opcional)</span> para ver mis compras y comprar más rápido la próxima vez</span>
             </label>
             <div class="co-form-row" id="co-cuenta-pass">
-              <label for="f-pass">Elegí una contraseña</label>
-              <input class="co-input" type="password" id="f-pass" placeholder="Mínimo 6 caracteres" autocomplete="new-password" minlength="6" />
+              <label for="f-pass">Opcional: elegí una contraseña para ver tus compras</label>
+              <input class="co-input" type="password" id="f-pass" name="new-password" placeholder="Mínimo 6 caracteres" autocomplete="new-password" minlength="6" aria-describedby="f-pass-ayuda" />
+              <p class="co-ayuda" id="f-pass-ayuda">Si la dejás vacía, comprás igual sin crear la cuenta.</p>
             </div>
           </div>
-        </div>
+        </section>
 
-        <!-- Entrega y dirección -->
-        <div class="co-card">
-          <h3 class="co-card-title">Entrega</h3>
+        <!-- 2. Entrega: el costo y el plazo del envío se ven acá, antes del total -->
+        <section class="co-card" id="co-paso-entrega" aria-labelledby="co-tit-entrega">
+          <h2 class="co-card-title" id="co-tit-entrega"><span class="co-paso" aria-hidden="true">2</span> Entrega</h2>
 
           <div class="co-form-row required">
-            <label for="f-entrega">Método de entrega</label>
-            <select class="co-input" id="f-entrega" onchange="toggleAddressFields()">
+            <label for="f-entrega">¿Cómo lo querés recibir?</label>
+            <select class="co-input" id="f-entrega" name="entrega" onchange="toggleAddressFields()" required>
               <option value="">— Seleccioná —</option>
-              <option value="retiro">Retiro en persona (CABA - Versalles)</option>
               <option value="envio">Envío a domicilio</option>
+              <option value="retiro">Retiro en persona (CABA - Versalles) · Gratis</option>
             </select>
           </div>
 
-          <div id="envio-box" class="co-envio" style="display:none;">
-            <div class="co-envio-head">
-              <h4><i class="fa-solid fa-truck-fast" style="color:#CC0000;margin-right:6px;"></i>Costo de envío por zona</h4>
-              <span>Tocá una zona para ver sus partidos</span>
-            </div>
-            <div class="co-zonas" id="co-zonas" role="list"></div>
-            <div class="co-zona-partidos" id="co-zona-partidos" style="display:none;"></div>
-
-            <div class="co-form-row" id="partido-row" style="margin-top:12px;display:none;">
-              <label for="f-partido-buscar">¿En qué partido lo recibís?</label>
-              <input class="co-input" id="f-partido-buscar" list="lista-partidos" autocomplete="off" placeholder="Escribí tu partido (ej: Morón, Lanús, Pilar…)">
-              <datalist id="lista-partidos"></datalist>
-              <p class="co-partido-ayuda" id="partido-ayuda" aria-live="polite"></p>
-              <select class="co-input" id="f-partido" onchange="actualizarEnvio()" hidden aria-hidden="true" tabindex="-1"></select>
-            </div>
-
-            <div class="co-envio-result" id="co-envio-result" aria-live="polite">
-              <span>Elegí tu provincia más abajo para calcular el envío.</span>
-            </div>
-
-            <button type="button" class="co-mapa-btn" onclick="toggleMapaZonas(this)" aria-expanded="false">
-              <i class="fa-solid fa-map-location-dot"></i> Ver mapa de zonas
-            </button>
-            <div class="co-mapa-wrap" id="co-mapa-zonas" style="display:none;">
-              <img src="img/mapa-zonas-envio.webp?v=2" alt="Mapa de zonas de envío: Capital, GBA 1, GBA 2 y GBA 3" class="co-mapa-img" width="2400" height="2160" loading="lazy">
-            </div>
-          </div>
-
           <div id="retiro-info" class="co-retiro-box" style="display:none;">
-            <div><i class="fa-solid fa-location-dot"></i><strong>Dirección del local:</strong> Marcelo Gamboa 6306, Versalles, CABA</div>
-            <div style="margin-top:3px;"><i class="fa-solid fa-clock"></i><strong>Horario:</strong> Lunes a viernes de 9 a 17 hs</div>
-            <div style="margin-top:3px;"><i class="fa-brands fa-whatsapp"></i>Coordiná el retiro por WhatsApp antes de venir</div>
+            <div><i class="fa-solid fa-location-dot" aria-hidden="true"></i><strong>Dirección:</strong> Marcelo Gamboa 6306, Versalles, CABA</div>
+            <div style="margin-top:3px;"><i class="fa-solid fa-clock" aria-hidden="true"></i><strong>Horario:</strong> Lunes a viernes de 9 a 17 hs</div>
+            <div style="margin-top:3px;"><i class="fa-brands fa-whatsapp" aria-hidden="true"></i>Retiro sin costo. Coordiná por WhatsApp antes de venir.</div>
           </div>
 
           <div id="co-direccion">
-          <div class="co-section-label">Dirección</div>
-          <div class="co-2col">
-            <div class="co-form-row required">
-              <label for="f-provincia">Provincia</label>
-              <select class="co-input" id="f-provincia" onchange="actualizarEnvio()">
-                <option value="">— Seleccioná —</option>
-                <option>Buenos Aires</option><option>CABA</option><option>Catamarca</option>
-                <option>Chaco</option><option>Chubut</option><option>Córdoba</option>
-                <option>Corrientes</option><option>Entre Ríos</option><option>Formosa</option>
-                <option>Jujuy</option><option>La Pampa</option><option>La Rioja</option>
-                <option>Mendoza</option><option>Misiones</option><option>Neuquén</option>
-                <option>Río Negro</option><option>Salta</option><option>San Juan</option>
-                <option>San Luis</option><option>Santa Cruz</option><option>Santa Fe</option>
-                <option>Santiago del Estero</option><option>Tierra del Fuego</option><option>Tucumán</option>
-              </select>
+            <div class="co-section-label">Dirección de entrega</div>
+            <div class="co-2col">
+              <div class="co-form-row required">
+                <label for="f-provincia">Provincia</label>
+                <select class="co-input" id="f-provincia" name="address-level1" autocomplete="address-level1" onchange="actualizarEnvio()" required>
+                  <option value="">— Seleccioná —</option>
+                  <option>Buenos Aires</option><option>CABA</option><option>Catamarca</option>
+                  <option>Chaco</option><option>Chubut</option><option>Córdoba</option>
+                  <option>Corrientes</option><option>Entre Ríos</option><option>Formosa</option>
+                  <option>Jujuy</option><option>La Pampa</option><option>La Rioja</option>
+                  <option>Mendoza</option><option>Misiones</option><option>Neuquén</option>
+                  <option>Río Negro</option><option>Salta</option><option>San Juan</option>
+                  <option>San Luis</option><option>Santa Cruz</option><option>Santa Fe</option>
+                  <option>Santiago del Estero</option><option>Tierra del Fuego</option><option>Tucumán</option>
+                </select>
+              </div>
+              <div class="co-form-row required">
+                <label for="f-localidad">Localidad</label>
+                <input class="co-input" type="text" id="f-localidad" name="address-level2" placeholder="Ciudad o localidad" autocomplete="address-level2" required />
+              </div>
             </div>
-            <div class="co-form-row required">
-              <label for="f-localidad">Localidad</label>
-              <input class="co-input" type="text" id="f-localidad" placeholder="Ciudad o localidad" autocomplete="address-level2" />
+
+            <div id="envio-box" class="co-envio" style="display:none;">
+              <div class="co-form-row" id="partido-row" style="display:none;">
+                <label for="f-partido-buscar">¿En qué partido lo recibís? <span aria-hidden="true" style="color:#CC0000">*</span></label>
+                <input class="co-input" id="f-partido-buscar" list="lista-partidos" autocomplete="off" placeholder="Escribí tu partido (ej: Morón, Lanús, Pilar…)" aria-describedby="partido-ayuda">
+                <datalist id="lista-partidos"></datalist>
+                <p class="co-partido-ayuda" id="partido-ayuda" aria-live="polite"></p>
+                <select class="co-input" id="f-partido" onchange="actualizarEnvio()" hidden aria-hidden="true" tabindex="-1"></select>
+              </div>
+
+              <div class="co-envio-result" id="co-envio-result" aria-live="polite">
+                <span>Elegí tu provincia para ver el costo y el plazo del envío.</span>
+              </div>
+
+              <div class="co-envio-head">
+                <h4><i class="fa-solid fa-truck-fast" style="color:#CC0000;margin-right:6px;" aria-hidden="true"></i>Costo por zona (CABA y GBA)</h4>
+                <span>Tocá una zona para ver sus partidos</span>
+              </div>
+              <div class="co-zonas" id="co-zonas" role="list"></div>
+              <div class="co-zona-partidos" id="co-zona-partidos" style="display:none;"></div>
+
+              <button type="button" class="co-mapa-btn" onclick="toggleMapaZonas(this)" aria-expanded="false" aria-controls="co-mapa-zonas">
+                <i class="fa-solid fa-map-location-dot" aria-hidden="true"></i> Ver mapa de zonas
+              </button>
+              <div class="co-mapa-wrap" id="co-mapa-zonas" style="display:none;">
+                <img src="img/mapa-zonas-envio.webp?v=2" alt="Mapa de zonas de envío: Capital, GBA 1, GBA 2 y GBA 3" class="co-mapa-img" width="2400" height="2160" loading="lazy">
+              </div>
             </div>
-          </div>
-          <div class="co-2col">
-            <div class="co-form-row required">
-              <label for="f-calle">Calle</label>
-              <input class="co-input" type="text" id="f-calle" placeholder="Nombre de la calle" autocomplete="street-address" />
+
+            <div class="co-2col">
+              <div class="co-form-row required">
+                <label for="f-calle">Calle</label>
+                <input class="co-input" type="text" id="f-calle" name="address-line1" placeholder="Nombre de la calle" autocomplete="address-line1" required />
+              </div>
+              <div class="co-form-row required">
+                <label for="f-numero-calle">Número</label>
+                <input class="co-input" type="text" id="f-numero-calle" name="numero" placeholder="1234" autocomplete="off" inputmode="numeric" required />
+              </div>
             </div>
-            <div class="co-form-row required">
-              <label for="f-numero-calle">Número</label>
-              <input class="co-input" type="text" id="f-numero-calle" placeholder="1234" autocomplete="off" inputmode="numeric" />
+            <div class="co-2col">
+              <div class="co-form-row">
+                <label for="f-piso">Piso / Dpto (opcional)</label>
+                <input class="co-input" type="text" id="f-piso" name="address-line2" placeholder="2° B" autocomplete="address-line2" />
+              </div>
+              <div class="co-form-row required">
+                <label for="f-cp">Código postal</label>
+                <input class="co-input" type="text" id="f-cp" name="postal-code" placeholder="1407" autocomplete="postal-code" inputmode="numeric" required />
+              </div>
             </div>
-          </div>
-          <div class="co-2col">
-            <div class="co-form-row">
-              <label for="f-piso">Piso / Dpto (opcional)</label>
-              <input class="co-input" type="text" id="f-piso" placeholder="2° B" autocomplete="off" />
-            </div>
-            <div class="co-form-row required">
-              <label for="f-cp">Código postal</label>
-              <input class="co-input" type="text" id="f-cp" placeholder="1234" autocomplete="postal-code" inputmode="numeric" />
-            </div>
-          </div>
           </div><!-- /co-direccion -->
 
-          <div class="co-form-row" style="margin-top:4px;">
+          <div class="co-form-row" style="margin:4px 0 0;">
             <label for="f-notes">Observaciones (opcional)</label>
-            <textarea class="co-input" id="f-notes" placeholder="Alguna indicación adicional..."></textarea>
+            <textarea class="co-input" id="f-notes" name="notas" placeholder="Horario para recibir, entre calles, etc."></textarea>
             <div style="position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden" aria-hidden="true">
               <label for="f-website">No completar</label>
               <input type="text" id="f-website" name="website" tabindex="-1" autocomplete="off">
             </div>
           </div>
-        </div>
+        </section>
 
-        <!-- Celular: el resumen queda arriba, así que el botón se repite al terminar el formulario -->
-        <div class="co-final-movil" id="co-final-movil">
-          <div class="co-final-total"><span>Total</span><b id="co-final-total"></b></div>
-          <button class="co-btn-submit" id="btn-submit-2" type="button" onclick="submitOrder()">
-            <i class="fa-solid fa-lock" style="margin-right:6px;"></i>Pago seguro
-          </button>
-        </div>
+        <!-- 3. Pago -->
+        <section class="co-card" id="co-paso-pago" aria-labelledby="co-tit-pago">
+          <h2 class="co-card-title" id="co-tit-pago"><span class="co-paso" aria-hidden="true">3</span> Pago</h2>
+          <fieldset style="border:0;margin:0;padding:0;min-width:0;">
+            <legend class="sr-only" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;">Medio de pago</legend>
+            <label class="co-payment-option">
+              <input type="radio" name="metodoPago" value="transferencia" checked onchange="onPaymentChange()" />
+              <div>
+                <div class="co-pay-main">Transferencia bancaria <span class="co-pay-badge">10% OFF</span></div>
+                <span class="co-pay-sub">Al confirmar te mostramos los datos para transferir y subís el comprobante.</span>
+              </div>
+            </label>
 
-      </div>
+            <label class="co-payment-option">
+              <input type="radio" name="metodoPago" value="mercadopago" onchange="onPaymentChange()" />
+              <div>
+                <div class="co-pay-main" style="color:#007BB5;">Mercado Pago</div>
+                <span class="co-pay-sub"><b class="co-pay-cuotas">Pagalo en cuotas con tarjeta de crédito</b> · débito · dinero en cuenta</span>
+                <span class="co-tarjetas" aria-label="Visa, Mastercard, American Express y más tarjetas"><i class="fa-brands fa-cc-visa" aria-hidden="true"></i><i class="fa-brands fa-cc-mastercard" aria-hidden="true"></i><i class="fa-brands fa-cc-amex" aria-hidden="true"></i><span aria-hidden="true">y más</span></span>
+              </div>
+            </label>
+
+            <label id="efectivo-option" class="co-payment-option" style="display:none;">
+              <input type="radio" name="metodoPago" value="efectivo" onchange="onPaymentChange()" />
+              <div>
+                <div class="co-pay-main">Efectivo en el depósito <span class="co-pay-badge">10% OFF</span></div>
+                <span class="co-pay-sub">Solo para retiro en persona</span>
+              </div>
+            </label>
+          </fieldset>
+          <p id="co-cuotas" class="co-cuotas" hidden><i class="fa-solid fa-credit-card" aria-hidden="true"></i> Podés pagarlo en cuotas con tarjeta de crédito. Elegís la cantidad en Mercado Pago.</p>
+        </section>
+
+      </form>
       <!-- FIN columna izquierda -->
 
-      <!-- DERECHA: Resumen -->
-      <div class="co-sidebar-col">
-        <div class="co-card co-sticky">
-          <h3 class="co-card-title">Tu pedido</h3>
+      <!-- 4. Resumen y botón (a la derecha en compu, al final en celular) -->
+      <aside class="co-sidebar-col" aria-labelledby="co-tit-resumen">
+        <section class="co-card co-sticky" id="co-paso-resumen">
+          <h2 class="co-card-title" id="co-tit-resumen"><span class="co-paso" aria-hidden="true">4</span> Revisá y pagá</h2>
           <div id="co-items-list" class="co-items-scroll"></div>
-          <div id="co-sugeridos" class="co-sugeridos" hidden></div>
-          <div id="co-price-summary" class="co-prices"></div>
-          <p id="co-cuotas" class="co-cuotas" hidden><i class="fa-solid fa-credit-card" aria-hidden="true"></i> Podés pagarlo en cuotas con tarjeta de crédito. Elegís la cantidad en Mercado Pago.</p>
-          <button class="co-btn-submit" id="btn-submit" onclick="submitOrder()">
-            <i class="fa-solid fa-lock" style="margin-right:6px;"></i>Pago seguro
+          <div id="co-price-summary" class="co-prices" aria-live="polite"></div>
+
+          <!-- Error al enviar el pedido: reintentar sin perder lo cargado, o seguir por WhatsApp -->
+          <div class="co-error-envio" id="co-error-envio" role="alert" tabindex="-1" hidden>
+            <strong id="co-error-tit">No pudimos enviar tu pedido</strong>
+            <p id="co-error-txt"></p>
+            <div class="co-error-acciones">
+              <button type="button" class="co-error-reintentar" id="co-error-reintentar" onclick="submitOrder()"><i class="fa-solid fa-rotate-right" aria-hidden="true"></i> Reintentar</button>
+              <a class="co-error-wa" id="co-error-wa" href="https://wa.me/5491149457266" target="_blank" rel="noopener"><i class="fa-brands fa-whatsapp" aria-hidden="true"></i> Seguir por WhatsApp</a>
+            </div>
+          </div>
+
+          <button class="co-btn-submit" id="btn-submit" type="button" onclick="submitOrder()">
+            <i class="fa-solid fa-lock" aria-hidden="true"></i>Pago seguro
           </button>
+          <!-- Celular: total grande + botón (copian al de arriba con el MutationObserver del final) -->
+          <div class="co-final-movil" id="co-final-movil">
+            <div class="co-final-total"><span>Total</span><b id="co-final-total"></b></div>
+            <button class="co-btn-submit" id="btn-submit-2" type="button" onclick="submitOrder()">
+              <i class="fa-solid fa-lock" aria-hidden="true"></i>Pago seguro
+            </button>
+          </div>
+
           <ul class="co-sellos" aria-label="Compra segura">
             <li><i class="fa-solid fa-lock" aria-hidden="true"></i><span><b>Pago seguro con Mercado Pago</b>Los datos de tu tarjeta los cargás en Mercado Pago, no en nuestra web</span></li>
             <li><i class="fa-solid fa-box" aria-hidden="true"></i><span><b>Importador directo</b>Sin intermediarios · Envío a todo el país</span></li>
-            <li><i class="fa-solid fa-rotate-left" aria-hidden="true"></i><span><b>Cambios y devoluciones</b>Dentro de los 7 días hábiles de recibido</span></li>
+            <li><i class="fa-solid fa-rotate-left" aria-hidden="true"></i><span><b>Garantía y devoluciones</b>6 meses de garantía · 10 días para arrepentirte</span></li>
           </ul>
           <a class="co-dudas" href="https://wa.me/5491149457266?text=Hola!%20Tengo%20una%20duda%20antes%20de%20pagar%20mi%20pedido." target="_blank" rel="noopener"><i class="fa-brands fa-whatsapp" aria-hidden="true"></i> ¿Dudas antes de pagar? Escribinos por WhatsApp</a>
-        </div>
-      </div>
+
+          <!-- Sugeridos: al final del resumen, compactos -->
+          <div id="co-sugeridos" class="co-sugeridos" hidden></div>
+        </section>
+      </aside>
 
     </div>
   </div>
@@ -624,10 +755,10 @@
   </div>
 </div>
 
-<script src="js/sheets.js?v=24"></script>
-<script src="js/cart.js?v=9"></script>
+<script src="js/sheets.js?v=25"></script>
+<script src="js/cart.js?v=10"></script>
 <script src="js/main.js?v=11"></script>
-<script src="js/mejoras-ui.js?v=4"></script>
+<script src="js/mejoras-ui.js?v=5"></script>
 <script>
 const CO_API_URL = "https://script.google.com/macros/s/AKfycbwovdDoOyb7WN-Hw-WpThWqpTCOWVHxuzaaTt1PH3lwiJ8ju_PigCFVgsEiRrbgE3dN/exec";
 const CRM_URL = "https://script.google.com/macros/s/AKfycbwovdDoOyb7WN-Hw-WpThWqpTCOWVHxuzaaTt1PH3lwiJ8ju_PigCFVgsEiRrbgE3dN/exec";
@@ -666,10 +797,31 @@ document.addEventListener("DOMContentLoaded", () => {
     document.getElementById("empty-state").style.display = "block";
     return;
   }
-  if (typeof vsbPixel === "function") vsbPixel("InitiateCheckout", { content_ids: cartItems.map(i => String(i.id)), content_type: "product", num_items: cartItems.reduce((s, i) => s + i.qty, 0), value: Cart.getTotal() });
+  if (typeof vsbPixel === "function") vsbPixel("InitiateCheckout", { content_ids: cartItems.map(i => vsbIdProducto(i.nombre)), contents: cartItems.map(i => ({ id: vsbIdProducto(i.nombre), quantity: i.qty, item_price: i.precio, name: i.nombre })), content_type: "product", num_items: cartItems.reduce((s, i) => s + i.qty, 0), value: Cart.getTotal() });
   document.getElementById("checkout-main").style.display = "block";
   renderItems();
-  cargarSugeridos();
+  cargarCatalogoCheckout();
+
+  // Resumen plegable del celular
+  const miniBtn = document.getElementById("co-mini-btn"), miniPanel = document.getElementById("co-mini-panel");
+  miniBtn.addEventListener("click", () => {
+    const abrir = miniBtn.getAttribute("aria-expanded") !== "true";
+    miniBtn.setAttribute("aria-expanded", String(abrir));
+    miniPanel.hidden = !abrir;
+  });
+  document.getElementById("co-aviso-cerrar").addEventListener("click", () => {
+    document.getElementById("co-aviso-carrito").hidden = true;
+  });
+  // Errores al salir del campo (solo si ya escribió algo): el cliente se entera antes de tocar «Pago seguro»
+  ["f-email", "f-phone", "f-dni", "f-pass"].forEach(id => {
+    const el = document.getElementById(id);
+    el.addEventListener("blur", () => {
+      if (!el.value.trim()) return;
+      const msg = (REGLAS.find(r => r[0] === id) || [])[1];
+      const err = msg && msg();
+      if (err) marcarError(id, err); else limpiarError(id);
+    });
+  });
 
   const zone = document.getElementById("upload-zone");
   if (zone) {
@@ -682,6 +834,9 @@ document.addEventListener("DOMContentLoaded", () => {
     });
   }
 });
+
+// Texto seguro para meter en HTML (nombres de productos, mensajes)
+function esc(t) { return String(t == null ? "" : t).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }
 
 // Con centavos se muestran siempre dos decimales ($14.399,10, no $14.399,1). El monto no cambia.
 function fmt(n) {
@@ -777,11 +932,11 @@ function calcEnvio() {
   const entrega = document.getElementById("f-entrega").value;
   if (entrega !== "envio") return { estado: "retiro", costo: 0 };
   const prov = document.getElementById("f-provincia").value;
-  if (!prov) return { estado: "pendiente", costo: 0, msg: "Elegí tu provincia más abajo para calcular el envío." };
+  if (!prov) return { estado: "pendiente", costo: 0, campo: "f-provincia", msg: "Elegí tu provincia para ver el costo y el plazo del envío." };
   if (prov === "CABA") { const z = ZONAS_ENVIO[0]; return { estado: "zona", costo: z.precio, zona: z, partido: "CABA" }; }
   if (prov === "Buenos Aires") {
     const val = document.getElementById("f-partido").value;
-    if (!val) return { estado: "pendiente", costo: 0, msg: "Elegí tu partido para calcular el envío." };
+    if (!val) return { estado: "pendiente", costo: 0, campo: "f-partido-buscar", msg: "Escribí tu partido para calcular el envío." };
     const [id, partido] = val.split("|");
     if (id === "otro") return { estado: "viacargo", costo: 0, partido, msg: "Te contactamos por WhatsApp para coordinar el envío a tu zona." };
     const z = ZONAS_ENVIO.find(x => x.id === id);
@@ -808,55 +963,115 @@ function actualizarEnvio() {
   });
   const res = document.getElementById("co-envio-result");
   res.className = "co-envio-result" + (e.estado === "zona" ? " ok" : e.estado === "viacargo" ? " viacargo" : "");
+  // Plazos: los mismos que publica la tienda (fichas y preguntas frecuentes): AMBA 24-48 h hábiles, interior 3-7 días hábiles
+  const plazo = e.estado === "zona" ? "Llega en 24 a 48 h hábiles"
+    : e.estado === "viacargo" && prov !== "Buenos Aires" ? "Llega en 3 a 7 días hábiles" : "";
   res.innerHTML = e.estado === "zona"
-    ? `<span><i class="fa-solid fa-location-dot"></i> Envío a <b>${e.partido}</b> · ${e.zona.nombre}</span><strong>${fmt(e.costo)}</strong>`
+    ? `<span><i class="fa-solid fa-location-dot" aria-hidden="true"></i> Envío a <b>${esc(e.partido)}</b> · ${esc(e.zona.nombre)}<small><i class="fa-regular fa-clock" aria-hidden="true"></i> ${plazo}</small></span><strong>${fmt(e.costo)}</strong>`
     : e.estado === "viacargo"
-    ? `<span><i class="fa-solid fa-truck"></i> ${e.msg}</span><strong>A coordinar</strong>`
-    : `<span>${e.msg}</span>`;
+    ? `<span><i class="fa-solid fa-truck" aria-hidden="true"></i> ${esc(e.msg)}${plazo ? `<small><i class="fa-regular fa-clock" aria-hidden="true"></i> ${plazo}</small>` : ""}</span><strong>A coordinar</strong>`
+    : `<span>${esc(e.msg)}</span>`;
   renderPrices("co-price-summary");
 }
 
+// Ítems del carrito: se dibujan en el resumen (paso 4) y en el resumen plegable del celular
+let _agotados = new Set();   // cartKey de los productos que el catálogo actual ya no tiene
 function renderItems() {
   const esTransf = ["transferencia", "efectivo"].includes(getPaymentMethod());
-  document.getElementById("co-items-list").innerHTML = cartItems.map(item => {
+  const html = cartItems.map(item => {
     const precioOriginal = item.precio * item.qty;
     const precioFinal = esTransf ? Math.round(precioOriginal * (1 - DISCOUNT_PCT / 100) * 100) / 100 : precioOriginal;
     const vars = [item.color, item.talle].filter(Boolean);
-    const cartKeyEsc = item.cartKey.replace(/'/g, "\\'");
-    return `<div class="co-order-item">
+    const sinStock = _agotados.has(item.cartKey);
+    return `<div class="co-order-item${sinStock ? " sin-stock" : ""}">
       <div>
-        <div class="co-order-item-name">${item.nombre}</div>
-        ${vars.length ? `<span class="co-order-item-var">${vars.join(' / ')}</span>` : ''}
+        <div class="co-order-item-name">${esc(item.nombre)}</div>
+        ${vars.length ? `<span class="co-order-item-var">${esc(vars.join(' / '))}</span>` : ''}
         <span class="co-order-item-qty">x${item.qty}</span>
+        ${sinStock ? '<span class="co-order-item-tag">Ya no está disponible</span>' : ''}
       </div>
       <div class="co-order-item-right">
         ${esTransf ? `<div class="co-order-item-original">${fmt(precioOriginal)}</div>` : ''}
         <div class="co-order-item-price">${fmt(precioFinal)}</div>
-        <button class="co-item-remove" onclick="removeFromOrder('${cartKeyEsc}')" title="Quitar"><i class="fa-solid fa-xmark"></i></button>
+        <button type="button" class="co-item-remove" data-key="${esc(item.cartKey)}" aria-label="Quitar ${esc(item.nombre)} del pedido"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
       </div>
     </div>`;
   }).join("");
+  ["co-items-list", "co-mini-items"].forEach(id => {
+    const caja = document.getElementById(id);
+    if (!caja) return;
+    caja.innerHTML = html;
+    caja.querySelectorAll(".co-item-remove").forEach(b => b.addEventListener("click", () => removeFromOrder(b.dataset.key)));
+  });
   renderPrices("co-price-summary");
+}
+
+// ─── CATÁLOGO AL DÍA ───
+// Al abrir el checkout se compara el carrito con el catálogo actual (js/sheets.js → cargarProductos/PRODUCTOS):
+// productos agotados o con precio cambiado se avisan arriba. Si el catálogo no carga, no se avisa nada y se
+// compra igual (el servidor vuelve a verificar precio y stock).
+async function cargarCatalogoCheckout() {
+  try {
+    if (typeof cargarProductos !== "function") return;
+    if (!PRODUCTOS.length) await cargarProductos();
+    if ((typeof CATALOGO_ERROR !== "undefined" && CATALOGO_ERROR) || !PRODUCTOS.length) return;
+    revisarCarrito(PRODUCTOS);
+    renderSugeridos();
+  } catch (e) { /* sin catálogo no pasa nada: la compra sigue */ }
+}
+
+function precioActual(item, productos) {
+  const p = productos.find(x => x.nombre === item.nombre && (!item.categoria || x.categoria === item.categoria));
+  if (!p) {
+    // Solo se da por agotado si el catálogo trae esa categoría (si faltó la categoría entera, no se sabe)
+    const hayCategoria = item.categoria && productos.some(x => x.categoria === item.categoria);
+    return hayCategoria ? { agotado: true } : null;
+  }
+  if (p.agotado || p.disponible === false) return { agotado: true };
+  if (!p.tieneVariantes) return p.precio > 0 ? { precio: p.precio } : { agotado: true };
+  const v = (p.variantes || []).find(v => (v.color || null) === (item.color || null) && (v.talle || null) === (item.talle || null));
+  return v && v.stock !== false && v.precio > 0 ? { precio: v.precio } : { agotado: true };
+}
+
+function revisarCarrito(productos) {
+  cartItems = Cart.getItems();
+  const agotados = [], cambios = [];
+  cartItems.forEach(i => {
+    const r = precioActual(i, productos);
+    if (!r) return;
+    if (r.agotado) agotados.push(i);
+    else if (r.precio !== i.precio) cambios.push({ item: i, antes: i.precio, ahora: r.precio });
+  });
+  // Precios del carrito al día (se cobra el del catálogo; el servidor lo recalcula igual)
+  if (Cart.actualizarPrecios) Cart.actualizarPrecios(productos);
+  cartItems = Cart.getItems();
+  _agotados = new Set(agotados.map(i => i.cartKey));
+  renderItems();
+  if (typeof actualizarEnvio === "function") actualizarEnvio();
+  mostrarAvisoCarrito(agotados, cambios);
+}
+
+function mostrarAvisoCarrito(agotados, cambios) {
+  const caja = document.getElementById("co-aviso-carrito"), lista = document.getElementById("co-aviso-lista");
+  if (!caja || !lista) return;
+  agotados = agotados.filter(i => _agotados.has(i.cartKey));
+  if (!agotados.length && !cambios.length) { caja.hidden = true; return; }
+  const nombre = i => esc(i.nombre + ([i.color, i.talle].filter(Boolean).length ? " (" + [i.color, i.talle].filter(Boolean).join(" / ") + ")" : ""));
+  document.getElementById("co-aviso-tit").textContent = agotados.length ? "Hay cambios en tu carrito" : "Cambió un precio de tu carrito";
+  lista.innerHTML =
+    agotados.map(i => `<li><span><i class="fa-solid fa-circle-exclamation" aria-hidden="true"></i> <b>${nombre(i)}</b> ya no está disponible.</span>
+      <button type="button" class="co-aviso-quitar" data-key="${esc(i.cartKey)}">Quitar del pedido</button></li>`).join("") +
+    cambios.map(c => `<li><span><i class="fa-solid fa-tag" aria-hidden="true"></i> El precio de <b>${nombre(c.item)}</b> cambió: antes ${fmt(c.antes)}, ahora ${fmt(c.ahora)}. Ya está actualizado en el total.</span></li>`).join("");
+  lista.querySelectorAll(".co-aviso-quitar").forEach(b => b.addEventListener("click", () => removeFromOrder(b.dataset.key)));
+  caja._cambios = cambios;
+  caja.hidden = false;
 }
 
 // ─── SUMÁ A TU PEDIDO ───
 // Hasta 3 productos con stock y una sola opción (se suman sin elegir color): primero infladores si hay
 // inflables en el carrito; después más baratos de la misma categoría (tipo accesorio). Mismo Cart.add que la
-// tienda (precio de la tienda; el servidor lo recalcula igual).
+// tienda (precio de la tienda; el servidor lo recalcula igual). Van al final del resumen, compactos.
 let _sugeridos = [];
-async function cargarSugeridos() {
-  try {
-    if (typeof cargarProductos !== "function") return;
-    if (!PRODUCTOS.length) await cargarProductos();
-    // Precios del carrito al día con el catálogo (si cambió un precio, se ve el que se va a cobrar)
-    if (Cart.actualizarPrecios && Cart.actualizarPrecios(PRODUCTOS)) {
-      cartItems = Cart.getItems();
-      renderItems();
-      if (typeof actualizarEnvio === "function") actualizarEnvio();
-    }
-    renderSugeridos();
-  } catch (e) { /* sin sugeridos no pasa nada */ }
-}
 function _opcionUnica(p) {
   if (p.agotado || p.disponible === false) return null;
   if (!p.tieneVariantes) return p.precio > 0 ? { variante: null, precio: p.precio } : null;
@@ -880,12 +1095,11 @@ function renderSugeridos() {
   _sugeridos = elegirSugeridos(cartItems, typeof PRODUCTOS !== "undefined" ? PRODUCTOS : []);
   caja.hidden = !_sugeridos.length;
   if (!_sugeridos.length) { caja.innerHTML = ""; return; }
-  const esc = t => String(t == null ? "" : t).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   caja.innerHTML = '<p class="co-sug-tit">Sumá a tu pedido</p>' + _sugeridos.map((x, i) => {
     const img = x.p.imagen || (x.p.imagenes || [])[0] || "";
     const src = img && typeof fotoSrc === "function" ? fotoSrc(img) : String(img).split("#")[0];
     return `<div class="co-sug">
-      ${src ? `<img src="${esc(src)}" alt="" loading="lazy" onerror="this.style.visibility='hidden'">` : '<span></span>'}
+      ${src ? `<img src="${esc(src)}" alt="" loading="lazy" width="40" height="40" onerror="this.style.visibility='hidden'">` : '<span></span>'}
       <div><div class="co-sug-nom">${esc(x.p.nombre)}</div><div class="co-sug-pre">${fmt(x.o.precio)}</div></div>
       <button type="button" class="co-sug-btn" data-i="${i}" aria-label="Sumar ${esc(x.p.nombre)} al pedido">Sumar</button>
     </div>`;
@@ -909,22 +1123,27 @@ function calcPrices() {
   return { sub, disc, envio: envio.costo, envioInfo: envio, total: sub - disc + envio.costo };
 }
 
-function renderPrices(id) {
+// Subtotal, descuento, envío y total: en el paso 4 y en el resumen plegable del celular
+function renderPrices() {
   const { sub, disc, envioInfo: e, total } = calcPrices();
   const qty = cartItems.reduce((s, i) => s + i.qty, 0);
   const envioRow = e.estado === "zona"
-    ? `<div class="co-price-row co-price-envio"><span>Envío (${e.zona.nombre})</span><span>${fmt(e.costo)}</span></div>`
+    ? `<div class="co-price-row co-price-envio"><span>Envío (${esc(e.zona.nombre)})</span><span>${fmt(e.costo)}</span></div>`
     : e.estado === "viacargo"
     ? `<div class="co-price-row"><span>Envío (Vía Cargo)</span><span>A coordinar</span></div>`
     : e.estado === "pendiente"
     ? `<div class="co-price-row"><span>Envío</span><span>Elegí tu zona</span></div>`
     : document.getElementById("f-entrega").value === "retiro"
     ? `<div class="co-price-row"><span>Retiro en persona</span><span>Gratis</span></div>` : "";
-  document.getElementById(id).innerHTML = `
-    <div class="co-price-row"><span>Subtotal (${qty})</span><span>${fmt(sub)}</span></div>
-    ${disc > 0 ? `<div class="co-price-row co-price-discount"><span>Descuento <span class="co-badge">${DISCOUNT_PCT}% OFF</span></span><span>-${fmt(disc)}</span></div>` : ''}
+  const html = `
+    <div class="co-price-row"><span>Subtotal (${qty} ${qty === 1 ? "producto" : "productos"})</span><span>${fmt(sub)}</span></div>
+    ${disc > 0 ? `<div class="co-price-row co-price-discount"><span>Descuento ${getPaymentMethod() === "efectivo" ? "efectivo" : "transferencia"} <span class="co-badge">${DISCOUNT_PCT}% OFF</span></span><span>-${fmt(disc)}</span></div>` : ''}
     ${envioRow}
     <div class="co-price-row co-price-total"><span>Total</span><span>${fmt(total)}</span></div>`;
+  ["co-price-summary", "co-mini-prices"].forEach(id => { const c = document.getElementById(id); if (c) c.innerHTML = html; });
+  const txt = document.getElementById("co-mini-txt"), tot = document.getElementById("co-mini-total");
+  if (txt) txt.textContent = `Tu pedido · ${qty} ${qty === 1 ? "producto" : "productos"}`;
+  if (tot) tot.textContent = fmt(total);
 }
 
 function removeFromOrder(cartKey) {
@@ -935,7 +1154,15 @@ function removeFromOrder(cartKey) {
     document.getElementById("empty-state").style.display = "block";
     return;
   }
+  _agotados.delete(cartKey);
+  const aviso = document.getElementById("co-aviso-carrito");
+  if (aviso && !aviso.hidden) {
+    const quedan = cartItems.filter(i => _agotados.has(i.cartKey));
+    mostrarAvisoCarrito(quedan, (aviso._cambios || []).filter(c => cartItems.some(i => i.cartKey === c.item.cartKey)));
+  }
   renderItems();
+  renderSugeridos();
+  if (typeof actualizarEnvio === "function") actualizarEnvio();
 }
 
 function getPaymentMethod() {
@@ -963,33 +1190,121 @@ function onPaymentChange() {
   renderItems();
   const cuotas = document.getElementById("co-cuotas");
   if (cuotas) cuotas.hidden = getPaymentMethod() !== "mercadopago";
-  const btn = document.getElementById("btn-submit");
-  if (!btn) return;
-  if (getPaymentMethod() === "mercadopago") {
-    btn.innerHTML = '<i class="fa-solid fa-lock" style="margin-right:6px;"></i>Pago seguro';
-  } else {
-    btn.innerHTML = '<i class="fa-solid fa-lock" style="margin-right:6px;"></i>Pago seguro';
-  }
+  // El botón dice «Pago seguro» para los dos medios de pago (decisión del dueño)
 }
 
 function v(id) { return document.getElementById(id).value.trim(); }
 
-// Muestra el error debajo del campo, lo marca y lleva el foco ahí (en vez de alert)
-function errorCampo(id, msg) {
-  document.querySelectorAll(".campo-error").forEach(e => e.remove());
-  document.querySelectorAll("[aria-invalid='true']").forEach(e => e.removeAttribute("aria-invalid"));
+// ─── VALIDACIÓN ───
+// Reglas en el mismo orden en que se ven los campos. Cada una devuelve el mensaje de error o "".
+const esEnvio = () => v("f-entrega") === "envio";
+const quiereCuenta = () => !document.getElementById("co-cuenta").hidden && document.getElementById("f-crear-cuenta").checked;
+const digitos = id => v(id).replace(/\D/g, "").length;
+const REGLAS = [
+  ["f-nombre",   () => v("f-nombre").length < 2 ? "Ingresá tu nombre." : ""],
+  ["f-apellido", () => v("f-apellido").length < 2 ? "Ingresá tu apellido." : ""],
+  ["f-email",    () => !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v("f-email")) ? "Revisá el email: tiene que ser del tipo nombre@correo.com." : ""],
+  ["f-phone",    () => digitos("f-phone") < 7 ? "Ingresá tu teléfono con código de área (ej: 11 2345 6789)." : ""],
+  ["f-dni",      () => digitos("f-dni") < 7 ? "Ingresá tu DNI o CUIT (solo números)." : ""],
+  ["f-pass",     () => { const p = document.getElementById("f-pass").value; return quiereCuenta() && p.length > 0 && p.length < 6 ? "La contraseña necesita al menos 6 caracteres (o dejala vacía y comprás sin cuenta)." : ""; }],
+  ["f-entrega",  () => !v("f-entrega") ? "Elegí cómo querés recibir tu pedido." : ""],
+  ["f-provincia",() => esEnvio() && !v("f-provincia") ? "Elegí la provincia." : ""],
+  ["f-localidad",() => esEnvio() && !v("f-localidad") ? "Ingresá la localidad." : ""],
+  ["f-partido-buscar", () => esEnvio() && v("f-provincia") === "Buenos Aires" && !document.getElementById("f-partido").value ? "Escribí tu partido y elegilo de la lista (o «Mi partido no está en la lista»)." : ""],
+  ["f-calle",    () => esEnvio() && !v("f-calle") ? "Ingresá la calle." : ""],
+  ["f-numero-calle", () => esEnvio() && !v("f-numero-calle") ? "Ingresá el número de la calle." : ""],
+  ["f-cp",       () => esEnvio() && !v("f-cp") ? "Ingresá el código postal." : ""],
+];
+
+// Error al lado del campo: aria-invalid + aria-describedby (sin pisar la ayuda que ya tenía el campo)
+function marcarError(id, msg) {
   const el = document.getElementById(id);
   if (!el) { if (typeof showToast === "function") showToast(msg, "error"); return; }
-  const err = document.createElement("p");
-  err.className = "campo-error"; err.id = id + "-error"; err.setAttribute("role", "alert"); err.textContent = msg;
+  if (el.dataset.desc === undefined) el.dataset.desc = el.getAttribute("aria-describedby") || "";
+  let err = document.getElementById(id + "-error");
+  if (!err) {
+    err = document.createElement("p");
+    err.className = "campo-error"; err.id = id + "-error";
+    el.insertAdjacentElement("afterend", err);
+  }
+  err.textContent = msg;
   el.setAttribute("aria-invalid", "true");
-  el.setAttribute("aria-describedby", err.id);
-  el.insertAdjacentElement("afterend", err);
-  el.focus({ preventScroll: true });
-  el.scrollIntoView({ behavior: "smooth", block: "center" });
-  el.addEventListener("input", () => { err.remove(); el.removeAttribute("aria-invalid"); }, { once: true });
-  el.addEventListener("change", () => { err.remove(); el.removeAttribute("aria-invalid"); }, { once: true });
+  el.setAttribute("aria-describedby", (err.id + " " + el.dataset.desc).trim());
+  if (!el.dataset.escucha) {
+    el.dataset.escucha = "1";
+    const limpiar = () => { if (el.getAttribute("aria-invalid") === "true") limpiarError(id); };
+    el.addEventListener("input", limpiar);
+    el.addEventListener("change", limpiar);
+  }
 }
+function limpiarError(id) {
+  const el = document.getElementById(id), err = document.getElementById(id + "-error");
+  if (err) err.remove();
+  if (!el) return;
+  el.removeAttribute("aria-invalid");
+  if (el.dataset.desc) el.setAttribute("aria-describedby", el.dataset.desc); else el.removeAttribute("aria-describedby");
+}
+function irAlCampo(id) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  const suave = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  el.focus({ preventScroll: true });
+  el.scrollIntoView({ behavior: suave ? "smooth" : "auto", block: "center" });
+}
+// Compatibilidad: un solo error puntual
+function errorCampo(id, msg) { marcarError(id, msg); irAlCampo(id); }
+
+// Marca todos los campos con problemas a la vez y lleva el foco al primero
+function validarFormulario() {
+  let primero = "";
+  REGLAS.forEach(([id, regla]) => {
+    const msg = regla();
+    if (msg) { marcarError(id, msg); if (!primero) primero = id; }
+    else limpiarError(id);
+  });
+  if (primero) irAlCampo(primero);
+  return !primero;
+}
+
+// ─── ENVÍO AL CRM ───
+// POST con el cuerpo en JSON como text/plain (sin preflight; Apps Script lo lee de e.postData), sin datos
+// personales en la URL y con 20 s de tope. El CRM responde lo mismo que antes por JSONP.
+async function enviarAlCRM(datos, ms = 20000) {
+  const ctrl = new AbortController();
+  const t = setTimeout(() => ctrl.abort(), ms);
+  try {
+    const res = await fetch(CRM_URL, {
+      method: "POST",
+      headers: { "Content-Type": "text/plain;charset=utf-8" },
+      body: JSON.stringify(datos),
+      redirect: "follow",
+      cache: "no-store",
+      signal: ctrl.signal,
+    });
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    return await res.json();
+  } finally {
+    clearTimeout(t);
+  }
+}
+
+function mostrarErrorEnvio(tipo, detalle, metodoPago) {
+  const caja = document.getElementById("co-error-envio");
+  const esMP = metodoPago === "mercadopago";
+  document.getElementById("co-error-tit").textContent = tipo === "red"
+    ? (esMP ? "No pudimos conectarnos con Mercado Pago" : "No pudimos enviar tu pedido")
+    : "No pudimos completar el pedido";
+  document.getElementById("co-error-txt").textContent = tipo === "red"
+    ? "Parece un problema de conexión. Tus datos siguen cargados: revisá tu internet y tocá «Reintentar» (no se duplica el pedido). No se te cobró nada."
+    : (detalle || "Intentá de nuevo en un momento.") + " Si sigue sin funcionar, escribinos por WhatsApp y te ayudamos a terminar la compra.";
+  const resumen = cartItems.map(i => `${i.qty} x ${i.nombre}${[i.color, i.talle].filter(Boolean).length ? " (" + [i.color, i.talle].filter(Boolean).join(" / ") + ")" : ""}`).join(", ");
+  document.getElementById("co-error-wa").href = "https://wa.me/5491149457266?text=" +
+    encodeURIComponent(`Hola! Quise comprar en la web y me dio un error al confirmar. Mi pedido: ${resumen}. Pago con ${esMP ? "Mercado Pago" : metodoPago === "efectivo" ? "efectivo" : "transferencia"}.`);
+  caja.hidden = false;
+  caja.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "center" });
+  caja.focus({ preventScroll: true });
+}
+function ocultarErrorEnvio() { const c = document.getElementById("co-error-envio"); if (c) c.hidden = true; }
 
 // Crea la cuenta de la tienda con el email de la compra. Si falla o ya existe, la compra sigue igual.
 async function _hashCuenta(password, email) {
@@ -1020,10 +1335,15 @@ document.addEventListener("DOMContentLoaded", () => {
     const em = document.getElementById("f-email"); if (em && !em.value) em.value = u.email;
   }
   const chk = document.getElementById("f-crear-cuenta");
-  chk.addEventListener("change", () => { document.getElementById("co-cuenta-pass").hidden = !chk.checked; });
+  chk.addEventListener("change", () => { document.getElementById("co-cuenta-pass").hidden = !chk.checked; if (!chk.checked) limpiarError("f-pass"); });
 });
 
+let _enviando = false, _suscripto = false, _cuentaHecha = "";
 async function submitOrder() {
+  if (_enviando) return;
+  ocultarErrorEnvio();
+  if (!validarFormulario()) return;
+
   const nombre   = v("f-nombre");
   const apellido = v("f-apellido");
   const email    = v("f-email");
@@ -1032,21 +1352,14 @@ async function submitOrder() {
   const entrega  = v("f-entrega");
   const notes    = v("f-notes");
 
-  if (nombre.length < 2) return errorCampo("f-nombre", "Ingresá tu nombre.");
-  if (apellido.length < 2) return errorCampo("f-apellido", "Ingresá tu apellido.");
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return errorCampo("f-email", "Revisá el email: tiene que ser del tipo nombre@correo.com.");
-  if (telefono.length < 7) return errorCampo("f-phone", "Ingresá tu teléfono con código de área.");
-  if (dni.length < 7) return errorCampo("f-dni", "Ingresá tu DNI o CUIT.");
-  if (!entrega) return errorCampo("f-entrega", "Elegí cómo querés recibir tu pedido.");
-
   const envio = calcEnvio();
-  if (entrega === "envio" && envio.estado === "pendiente") return errorCampo(document.getElementById("f-localidad") && !v("f-localidad") ? "f-localidad" : "f-provincia", envio.msg);
+  if (entrega === "envio" && envio.estado === "pendiente") return errorCampo(envio.campo || "f-provincia", envio.msg);
   const envioTxt = envio.estado === "zona" ? `Envío ${envio.zona.nombre} (${envio.partido}): ${fmt(envio.costo)}`
     : envio.estado === "viacargo" ? `Envío a coordinar (Vía Cargo)${envio.partido ? " · " + envio.partido : ""}` : "";
 
   const metodoPago = getPaymentMethod();
-  // Un id por intento de compra: si se reenvía (doble clic, reintento) el servidor devuelve
-  // el mismo pedido. Cambia solo si cambia el carrito, el email, el pago o el envío.
+  // Un id por intento de compra: si se reenvía (doble clic, «Reintentar» tras un corte) el servidor devuelve
+  // el mismo pedido o el mismo link de pago (_claveIdem). Cambia solo si cambia el carrito, el email, el pago o el envío.
   const idPedido = (() => {
     const firma = JSON.stringify([cartItems.map(i => [i.nombre, i.color, i.talle, i.qty]), email, metodoPago, entrega, envio.costo,
       ["f-calle", "f-numero-calle", "f-piso", "f-localidad", "f-provincia", "f-cp"].map(v)]);
@@ -1059,6 +1372,7 @@ async function submitOrder() {
     return id;
   })();
 
+  const precios = calcPrices();
   const payload = {
     action: "createOrder",
     idPedido,
@@ -1080,63 +1394,62 @@ async function submitOrder() {
     envioZona: envio.estado === "zona" ? envio.zona.id : "",
     website: v("f-website"),     // antispam: queda vacío para personas
     utm: typeof vsbUtm === "function" ? vsbUtm() : "",   // origen de la visita (Instagram, anuncios…)
-    subtotal: calcPrices().sub,
-    descuento: calcPrices().disc,
-    total: calcPrices().total,
+    subtotal: precios.sub,
+    descuento: precios.disc,
+    total: precios.total,
+    provincia:   v("f-provincia"),
+    localidad:   v("f-localidad"),
+    calle:       v("f-calle"),
+    numeroCalle: v("f-numero-calle"),
+    piso:        v("f-piso"),
+    cp:          v("f-cp"),
   };
-
-  payload.provincia   = v("f-provincia");
-  payload.localidad   = v("f-localidad");
-  payload.calle       = v("f-calle");
-  payload.numeroCalle = v("f-numero-calle");
-  payload.piso        = v("f-piso");
-  payload.cp          = v("f-cp");
-  if (entrega === "envio") {
-  if (!payload.provincia) return errorCampo("f-provincia", "Elegí la provincia.");
-  if (!payload.localidad) return errorCampo("f-localidad", "Ingresá la localidad.");
-  if (!payload.calle)     return errorCampo("f-calle", "Ingresá la calle.");
-  if (!payload.numeroCalle) return errorCampo("f-numero-calle", "Ingresá el número de la calle.");
-  if (!payload.cp)        return errorCampo("f-cp", "Ingresá el código postal.");
-  }
 
   const passCuenta = document.getElementById("f-pass").value;
   // Sin contraseña no se crea la cuenta y la compra sigue igual (la casilla tildada no puede frenar una venta)
-  const crearCuenta = !document.getElementById("co-cuenta").hidden && document.getElementById("f-crear-cuenta").checked && passCuenta.length > 0;
-  if (crearCuenta && passCuenta.length < 6) return errorCampo("f-pass", "Elegí una contraseña de al menos 6 caracteres (o destildá «Crear mi cuenta»).");
+  const crearCuenta = quiereCuenta() && passCuenta.length >= 6;
 
   const btn = document.getElementById("btn-submit");
+  _enviando = true;
   btn.disabled = true;
+  let redirigiendo = false;
   // Mis compras queda listo en este celular con el email de la compra
   try { localStorage.setItem("vsb_mc_email", email); } catch (e) {}
-  // Ofertas e ingresos por email: solo si tildó la casilla (no frena la compra)
-  if (document.getElementById("f-ofertas").checked)
+  // Ofertas e ingresos por email: solo si tildó la casilla (no frena la compra; una vez aunque reintente)
+  if (document.getElementById("f-ofertas").checked && !_suscripto) {
+    _suscripto = true;
     fetch(CRM_URL, { method: "POST", redirect: "follow", body: JSON.stringify({ action: "suscribir", email, nombre: nombre + " " + apellido, origen: "checkout" }) }).catch(() => {});
-  if (crearCuenta) await crearCuentaCheckout(nombre + " " + apellido, email, passCuenta);
+  }
+  try {
+    if (crearCuenta && _cuentaHecha !== email) {
+      showLoading("Creando tu cuenta...");
+      _cuentaHecha = email;
+      await crearCuentaCheckout(nombre + " " + apellido, email, passCuenta);
+    }
 
-  // ── MercadoPago: crear preferencia y redirigir ───────────
-  if (metodoPago === "mercadopago") {
-    showLoading("Redirigiendo a MercadoPago...");
-    // Se mandan producto + variante + cantidad; el precio y el envío los calcula el servidor.
-    const mpItems = cartItems.map(i => ({
-      nombre:    i.nombre,
-      categoria: i.categoria || "",
-      color:     i.color || "",
-      talle:     i.talle || "",
-      cantidad:  i.qty
-    }));
-    try {
-      const data = await mpJSONP({
-        action:   'mp_preferencia',
+    // ── Mercado Pago: crear la preferencia y redirigir ───────────
+    if (metodoPago === "mercadopago") {
+      showLoading("Conectando con Mercado Pago...");
+      // Se mandan producto + variante + cantidad; el precio y el envío los calcula el servidor.
+      const mpItems = cartItems.map(i => ({
+        nombre:    i.nombre,
+        categoria: i.categoria || "",
+        color:     i.color || "",
+        talle:     i.talle || "",
+        cantidad:  i.qty
+      }));
+      const data = await enviarAlCRM({
+        action:   "mp_preferencia",
         idPedido,
-        items:    JSON.stringify(mpItems),
+        items:    JSON.stringify(mpItems),   // crearPreferencia hace JSON.parse(p.items): va como texto
         envio:    envio.estado === "zona" ? envio.zona.id : "",
-        website:  v("f-website"),
-        utm:      typeof vsbUtm === "function" ? vsbUtm() : "",
-        nombre:   nombre + ' ' + apellido,
+        website:  payload.website,
+        utm:      payload.utm,
+        nombre:   nombre + " " + apellido,
         email,
         telefono,
         dni,
-        // Dirección y entrega: sin esto el pedido con Mercado Pago llegaba al CRM sin adónde enviarlo
+        // Dirección y entrega: sin esto el pedido con Mercado Pago llegaba al CRM sin adónde enviarlo (ERR-VSB-025)
         provincia:   payload.provincia,
         localidad:   payload.localidad,
         calle:       payload.calle,
@@ -1145,53 +1458,42 @@ async function submitOrder() {
         cp:          payload.cp,
         entrega:     payload.metodoEntrega,
         obs:         payload.observaciones || "",
-        ref:      'vsb-' + Date.now()
+        ref:         "vsb-" + Date.now()
       });
-      hideLoading();
       if (data.ok && data.url) {
         // La compra se cuenta en gracias.html cuando Mercado Pago vuelve con el pago aprobado
-        try { localStorage.setItem("vsb_px_compra", JSON.stringify({ id: idPedido, value: Cart.getTotal(), ids: cartItems.map(i => String(i.id)), n: cartItems.reduce((s, i) => s + i.qty, 0), t: Date.now() })); } catch (e) {}
+        try { localStorage.setItem("vsb_px_compra", JSON.stringify({ id: idPedido, value: Cart.getTotal(), ids: cartItems.map(i => vsbIdProducto(i.nombre)), contents: cartItems.map(i => ({ id: vsbIdProducto(i.nombre), quantity: i.qty, item_price: i.precio })), n: cartItems.reduce((s, i) => s + i.qty, 0), t: Date.now() })); } catch (e) {}
         // El carrito se vacía en gracias.html: si el pago no se completa, vuelve con todo cargado
         try { sessionStorage.removeItem("vsb_id_pedido"); } catch (e) {}
+        redirigiendo = true;
         window.location.href = data.url;
-      } else {
-        btn.disabled = false;
-        alert('Error al generar el pago: ' + (data.error || 'Intentá de nuevo.'));
+        return;
       }
-    } catch(err) {
       hideLoading();
-      btn.disabled = false;
-      alert('Error de conexión. Verificá tu internet e intentá de nuevo.');
+      mostrarErrorEnvio("servidor", data.error || "No se pudo generar el pago.", metodoPago);
+      return;
     }
-    return;
-  }
-  // ────────────────────────────────────────────────────────
 
-  showLoading("Procesando tu pedido...");
-
-  try {
-    const res = await fetch(CRM_URL, {
-      method: "POST",
-      body: JSON.stringify(payload),
-      redirect: "follow",
-    });
-    const data = await res.json();
+    // ── Transferencia / efectivo ───────────
+    showLoading("Procesando tu pedido...");
+    const data = await enviarAlCRM(payload);
     hideLoading();
-    btn.disabled = false;
-
-    if (!data.ok) { alert("Error: " + (data.error || "No se pudo crear el pedido.")); return; }
+    if (!data.ok) { mostrarErrorEnvio("servidor", data.error || "No se pudo crear el pedido.", metodoPago); return; }
 
     createdOrder = data;
     customerEmail = email;
     // Compra por transferencia/efectivo: el total viene del servidor
-    if (typeof vsbPixel === "function") vsbPixel("Purchase", { content_ids: cartItems.map(i => String(i.id)), content_type: "product", num_items: cartItems.reduce((s, i) => s + i.qty, 0), value: data.total || Cart.getTotal() }, "pedido-" + (data.orderNumber || idPedido));
+    if (typeof vsbPixel === "function") vsbPixel("Purchase", { content_ids: cartItems.map(i => vsbIdProducto(i.nombre)), contents: cartItems.map(i => ({ id: vsbIdProducto(i.nombre), quantity: i.qty, item_price: i.precio, name: i.nombre })), content_type: "product", num_items: cartItems.reduce((s, i) => s + i.qty, 0), value: data.total || Cart.getTotal() }, "pedido-" + (data.orderNumber || idPedido));
     Cart.clear();
     try { sessionStorage.removeItem("vsb_id_pedido"); } catch (e) {}
     showConfirmation(data, email);
   } catch (err) {
+    // Corte de red o más de 20 s sin respuesta: nada se pierde y «Reintentar» usa el mismo idPedido
     hideLoading();
-    btn.disabled = false;
-    alert("Error de conexión. Verificá tu internet e intentá de nuevo.");
+    mostrarErrorEnvio("red", "", metodoPago);
+  } finally {
+    _enviando = false;
+    if (!redirigiendo) btn.disabled = false;
   }
 }
 
@@ -1352,32 +1654,6 @@ if (new URLSearchParams(location.search).get("mp") === "error") {
   document.addEventListener("DOMContentLoaded", () => setTimeout(() => {
     if (typeof showToastCo === "function") showToastCo("El pago no se completó. Tu carrito sigue acá: podés intentarlo de nuevo.");
   }, 600));
-}
-
-function mpJSONP(params) {
-  return new Promise((resolve, reject) => {
-    const cbName = '_mpCb' + Date.now();
-    params.callback = cbName;
-    const qs = new URLSearchParams(params);
-    const s  = document.createElement('script');
-    s.src = CRM_URL + '?' + qs.toString();
-    window[cbName] = function(data) {
-      delete window[cbName];
-      try { s.parentNode.removeChild(s); } catch(e) {}
-      resolve(data);
-    };
-    s.onerror = () => {
-      delete window[cbName];
-      try { s.parentNode.removeChild(s); } catch(e) {}
-      reject(new Error('Error de red'));
-    };
-    setTimeout(() => {
-      delete window[cbName];
-      try { s.parentNode.removeChild(s); } catch(e) {}
-      reject(new Error('Tiempo de espera agotado'));
-    }, 25000);
-    document.head.appendChild(s);
-  });
 }
 </script>
 <script>

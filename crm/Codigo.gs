@@ -106,7 +106,23 @@ var TABS = {
     { k:'direccion',   h:'Dirección'    },
     { k:'dni',         h:'DNI'          },
     { k:'entrega',     h:'Entrega'      },
-    { k:'obs',         h:'Notas cliente' }
+    { k:'obs',         h:'Notas cliente' },
+    // Agregadas al final (v38): costo del envío cobrado (no es ganancia) y número de seguimiento del correo
+    { k:'envio',       h:'Envío'        },
+    { k:'seguimiento', h:'Seguimiento'  }
+  ],
+  // Botón de arrepentimiento (ley de defensa del consumidor): un pedido por fila, con código ARR-…
+  'Arrepentimientos': [
+    { k:'id',       h:'ID'       },
+    { k:'fecha',    h:'Fecha'    },
+    { k:'codigo',   h:'Código'   },
+    { k:'nombre',   h:'Nombre'   },
+    { k:'email',    h:'Email'    },
+    { k:'telefono', h:'Teléfono' },
+    { k:'pedido',   h:'Pedido'   },
+    { k:'motivo',   h:'Motivo'   },
+    { k:'estado',   h:'Estado'   },
+    { k:'vinculo',  h:'Pedido encontrado' }
   ],
   'Suscriptores': [
     { k:'id',     h:'ID'     },
@@ -155,6 +171,7 @@ function manejar(e) {
       'ext_pedidos_list':1,'ext_pedidos_listar':1,'ext_pedido_update':1,
       'push_suscribir':1,'push_desuscribir':1,'push_probar':1,
       'leads_list':1, 'mp_conciliar':1, 'ext_pedido_comprobante':1,
+      'stock_revisar':1, 'stock_revisado':1, 'capi_probar':1,
       // Viejas, sin uso en la web (la tienda usa registerUser / loginUser): públicas dejaban tomar la ficha de otro
       'registrar':1, 'login':1, 'comprobante_subir':1
     };
@@ -204,7 +221,11 @@ function manejar(e) {
     else if (accion === 'ext_pedido_comprobante') out = extPedidoComprobante(p);
     else if (accion === 'leads_list')           out = leadsListar();
     else if (accion === 'createOrder')          out = crearPedido(p);
-    else if (accion === 'version')              out = { ok:true, version: 'v37-auditoria-crm' };
+    else if (accion === 'stock_revisar')        out = stockRevisarListar();
+    else if (accion === 'stock_revisado')       out = stockMarcarRevisado(p);
+    else if (accion === 'arrepentimiento')      out = arrepentimientoCrear(p);
+    else if (accion === 'capi_probar')          out = _capiProbar(p);
+    else if (accion === 'version')              out = { ok:true, version: 'v38-crm-completo' };
     else if (accion === 'aviso_stock')          out = avisoStockGuardar(p);
     else if (accion === 'loginPanel')           out = loginPanel(p);
     else if (accion === 'verifyPanel')          out = verifyPanel(p);
@@ -247,14 +268,24 @@ function responder(obj, callback) {
 
 // ─── TELEGRAM ────────────────────────────────────────────────
 
+// Un aviso que no sale queda anotado en «Errores» (sin volver a avisar por Telegram: evita el bucle
+// _registrarError → avisarTelegram → _registrarError).
+var _TG_FALLANDO = false;
 function avisarTelegram(texto) {
-  if (!TG_TOKEN || !TG_CHAT) return;
+  if (!TG_TOKEN || !TG_CHAT || _TG_FALLANDO) return;
+  var error = '';
   try {
-    UrlFetchApp.fetch('https://api.telegram.org/bot' + TG_TOKEN + '/sendMessage', {
+    var r = UrlFetchApp.fetch('https://api.telegram.org/bot' + TG_TOKEN + '/sendMessage', {
       method: 'post', muteHttpExceptions: true,
       payload: { chat_id: TG_CHAT, text: texto, disable_web_page_preview: 'true' }
     });
-  } catch(e) {}
+    var code = r && typeof r.getResponseCode === 'function' ? r.getResponseCode() : 200;
+    if (code >= 300) error = 'Telegram respondió ' + code;
+  } catch(e) { error = String(e); }
+  if (error) {
+    _TG_FALLANDO = true;
+    try { _registrarError('telegram', error + ' · aviso: ' + String(texto).slice(0, 120)); } finally { _TG_FALLANDO = false; }
+  }
 }
 
 // ─── NOTIFICACIONES PUSH (CRM instalado en celular o compu) ──
@@ -470,7 +501,7 @@ function ss() {
 // Cada fila de una pestaña es una fila de crm_filas (encabezado incluido, con orden 0), así toda la lógica
 // que ya funcionaba con la planilla sigue igual. La primera vez copia sola los datos de la planilla
 // (que queda intacta como respaldo). Volver atrás: propiedad FUENTE_DATOS = planilla.
-var DATOS_HOJAS = { 'stock vendido':1, 'avisos':1, 'clientes':1, 'pedidos':1, 'suscriptores':1, 'pedidos externos':1, 'usuarios':1, 'dispositivos':1, 'push':1, 'errores':1 };
+var DATOS_HOJAS = { 'arrepentimientos':1, 'stock vendido':1, 'avisos':1,'clientes':1, 'pedidos':1, 'suscriptores':1, 'pedidos externos':1, 'usuarios':1, 'dispositivos':1, 'push':1, 'errores':1 };
 var _DATOS_SB = null;
 function _datosEnSupabase() {
   if (_DATOS_SB === null) _DATOS_SB = !!SB_KEY && PropertiesService.getScriptProperties().getProperty('FUENTE_DATOS') !== 'planilla';
@@ -748,6 +779,7 @@ function actualizar(tab, p) {
   var sh = hoja(tab);
   var cols = TABS[tab];
   if (p.telefono) p.telefono = limpiarTel(p.telefono);
+  if (tab === 'Pedidos' && p.seguimiento !== undefined) p.seguimiento = _limpiarSeguimiento(p.seguimiento);
   var datos = sh.getDataRange().getValues();
 
   for (var i = 1; i < datos.length; i++) {
@@ -1270,6 +1302,44 @@ function _antiabuso(p, tipo) {
     return 'Estamos recibiendo muchos pedidos en este momento. Probá de nuevo en un minuto.';
   return '';
 }
+// ─── TURNSTILE (Cloudflare) EN EL SERVIDOR ───────────────────
+// Se valida con siteverify SOLO si existe la propiedad del script TURNSTILE_SECRET (este código no la crea).
+//  - Sin TURNSTILE_SECRET: no se consulta nada y todo sigue igual que antes.
+//  - Con TURNSTILE_SECRET y un token en el pedido (cf_token / turnstileToken / cf-turnstile-response):
+//    si Cloudflare dice que no es válido, el pedido se rechaza.
+//  - TURNSTILE_EXIGIR = true además rechaza los pedidos SIN token. Dejarlo en false hasta que el checkout
+//    (y arrepentimiento.html) manden el token en todos los envíos; si no, se frenarían todas las compras.
+var TURNSTILE_EXIGIR = false;
+var MSJ_TURNSTILE = 'No pudimos verificar que seas una persona. Recargá la página e intentá de nuevo.';
+function _turnstileToken(p) {
+  return String(p.cf_token || p.turnstileToken || p['cf-turnstile-response'] || '').trim();
+}
+// Devuelve '' si está bien, o el mensaje de error para el cliente.
+function _turnstileError(p) {
+  var secreto = PropertiesService.getScriptProperties().getProperty('TURNSTILE_SECRET') || '';
+  if (!secreto) return '';
+  var token = _turnstileToken(p);
+  if (!token) return TURNSTILE_EXIGIR ? MSJ_TURNSTILE : '';
+  if (token.length > 2048) return MSJ_TURNSTILE;
+  try {
+    var r = UrlFetchApp.fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', {
+      method: 'post', muteHttpExceptions: true, payload: { secret: secreto, response: token }
+    });
+    var j = null;
+    try { j = JSON.parse(r.getContentText()); } catch (ex) { j = null; }
+    if (r.getResponseCode() === 200 && j && j.success === true) return '';
+    if (r.getResponseCode() !== 200 || !j) {
+      // Cloudflare caído: no se frena la venta, pero queda anotado
+      _registrarError('turnstile', 'siteverify respondió ' + r.getResponseCode());
+      return '';
+    }
+    return MSJ_TURNSTILE;
+  } catch (e) {
+    _registrarError('turnstile', e);
+    return '';
+  }
+}
+
 // Bloqueo tras intentos FALLIDOS (los ingresos correctos no cuentan y limpian el contador).
 function _fallosClave(clave) { return 'fl_' + _md5(clave); }
 function _bloqueado(clave, max) {
@@ -1540,7 +1610,7 @@ function crearPreferencia(p) {
   var idem = _claveIdem('mp', p, items);
   var previo = cacheMP.get(idem);
   if (previo) { try { return JSON.parse(previo); } catch(e) {} }
-  var abuso = _antiabuso(p, 'mp');
+  var abuso = _antiabuso(p, 'mp') || _turnstileError(p);
   if (abuso) return { ok:false, error: abuso };
 
   // Lock corto: dos clics simultáneos no crean dos links de pago ni dos pedidos Pendiente
@@ -1622,7 +1692,8 @@ function _crearPreferenciaCuerpo(p, items, cacheMP, idem) {
     direccion: _direccionPedido(p),
     dni:      String(p.dni || '').slice(0, 20),
     entrega:  String(p.entrega || '').slice(0, 120),
-    obs:      String(p.obs || '').slice(0, 300)
+    obs:      String(p.obs || '').slice(0, 300),
+    envio:    calc.envio || ''   // el envío cobrado no es ganancia (facturación del CRM)
   }, true);
 
   _stockAnotar(ref, calc.items);
@@ -1937,7 +2008,7 @@ var SBP = {
 
   // Productos borrados hace menos de 3 días (el CRM los muestra con "Restaurar")
   ext_productos_papelera: function() {
-    try { purgarProductosPapelera(); } catch (e) {}
+    try { purgarProductosPapelera(); } catch (e) { _registrarError('papelera_productos', e); }
     var ahora = new Date().getTime();
     var items = _papeleraProdLeer().map(function(f) {
       var d = f.valores || {}, va = d.variante || {};
@@ -1978,12 +2049,36 @@ var SBP = {
     return { ok: true };
   },
 
+  // Borrar una categoría ya no borra sus productos para siempre (v38): cada variante va a la papelera de
+  // productos (3 días, «Restaurar» la devuelve y vuelve a crear la categoría si hace falta). Si tiene productos,
+  // el CRM tiene que mandar cuántos vio (productos=N): con una lista vieja o sin ese dato no se borra nada.
   ext_categoria_eliminar: function(p) {
     var nombre = String(p.nombre || '').trim();
     if (!nombre) return { ok: false, error: 'Falta el nombre' };
-    _sbR(_sb('delete', 'productos?categoria=eq.' + encodeURIComponent(nombre), undefined, 'return=minimal'), 'Eliminar categoría');
-    _sbR(_sb('delete', 'categorias?nombre=eq.' + encodeURIComponent(nombre), undefined, 'return=minimal'), 'Eliminar categoría');
-    return { ok: true };
+    var lock = LockService.getScriptLock(); lock.waitLock(20000);
+    try {
+      var cat = _sbR(_sb('get', 'categorias?select=*&nombre=eq.' + encodeURIComponent(nombre)), 'Eliminar categoría')[0] || null;
+      var prods = _sbR(_sb('get', 'productos?select=' + encodeURIComponent('*,variantes(*)') + '&categoria=eq.' + encodeURIComponent(nombre)), 'Eliminar categoría') || [];
+      // Se cuentan los que el CRM muestra (con al menos una variante); los vacíos no se ven en la tienda ni en el CRM
+      var visibles = prods.filter(function(pr) { return (pr.variantes || []).length; }).length;
+      if (visibles && String(p.productos || '') !== String(visibles))
+        return { ok: false, error: 'La categoría «' + nombre + '» tiene ' + visibles + ' producto' + (visibles === 1 ? '' : 's') +
+          '. Tocá actualizar y confirmá de nuevo (van a la papelera por ' + PAPELERA_PROD_DIAS + ' días).' };
+      var t = new Date().getTime(), filas = [];
+      prods.forEach(function(pr) {
+        var producto = {};
+        for (var k in pr) if (k !== 'variantes') producto[k] = pr[k];
+        (pr.variantes || []).forEach(function(va, i) {
+          filas.push({ hoja: PAPELERA_PROD_HOJA, orden: t + filas.length, valores: { borrado: t, categoria: nombre, nombre: pr.nombre,
+            variante: va, producto: producto, categoriaFila: cat, porCategoria: true } });
+        });
+      });
+      // Primero a la papelera (si eso falla, no se borra nada)
+      var ids = filas.length ? (_sbR(_sb('post', 'crm_filas?select=id', filas, 'return=representation'), 'Papelera') || []).map(function(x) { return x.id; }) : [];
+      if (prods.length) _sbR(_sb('delete', 'productos?categoria=eq.' + encodeURIComponent(nombre), undefined, 'return=minimal'), 'Eliminar categoría');
+      _sbR(_sb('delete', 'categorias?nombre=eq.' + encodeURIComponent(nombre), undefined, 'return=minimal'), 'Eliminar categoría');
+      return { ok: true, papelera: ids, productos: prods.length, variantes: filas.length, dias: PAPELERA_PROD_DIAS };
+    } finally { lock.releaseLock(); }
   },
 
   // Fotos de las categorías (el carrusel que gira en la portada de la tienda)
@@ -2061,14 +2156,14 @@ var SBP = {
       _sbImagenesSet(categoria, nombre, urls);
       _papeleraAnotar(act.length ? (act[0].imagenes || []) : [], urls, { categoria: categoria, nombre: nombre });
     } finally { lock.releaseLock(); }
-    try { productoFotosSet(p); } catch (e) {}   // el manifest viejo queda igual que Supabase (respaldo)
+    try { productoFotosSet(p); } catch (e) { _registrarError('manifest_fotos', e); }   // el manifest viejo queda igual que Supabase (respaldo)
     return { ok: true, fotos: urls };
   },
 
   // Fotos quitadas hace menos de 5 minutos de este producto (se pueden recuperar desde la ficha)
   fotos_papelera: function(p) {
     var categoria = String(p.categoria || '').trim(), nombre = String(p.nombre || '').trim();
-    try { purgarFotosPapelera(); } catch (e) {}   // de paso, borra las vencidas (por si no está el activador)
+    try { purgarFotosPapelera(); } catch (e) { _registrarError('papelera_fotos', e); }   // de paso, borra las vencidas (por si no está el activador)
     var ahora = new Date().getTime();
     var fotos = [];
     _papeleraLeer().forEach(function(f) {
@@ -2140,6 +2235,9 @@ function _sbReinsertar(tabla, fila) {
 function _papeleraProdRestaurar(d) {
   var va = d.variante, pr = d.producto;
   if (!va) throw 'La papelera no tiene los datos de ese producto';
+  // Si se había borrado la categoría entera, primero vuelve la categoría (con su foto y su orden)
+  if (d.porCategoria && d.categoria && !_sbR(_sb('get', 'categorias?select=nombre&nombre=eq.' + encodeURIComponent(d.categoria)), 'Restaurar').length)
+    _sbReinsertar('categorias', d.categoriaFila || { nombre: d.categoria, orden: 999, visible: true });
   // El producto puede seguir existiendo (se había borrado solo una variante) o haberse vuelto a crear
   var prodId = null;
   var porId = _sbR(_sb('get', 'productos?select=id&id=eq.' + Number(va.producto_id)), 'Restaurar');
@@ -2164,7 +2262,7 @@ function purgarProductosPapelera() {
   var vencidas = _papeleraProdLeer().filter(function(f) { return f.valores && Number(f.valores.borrado) <= limite; }).slice(0, 30);
   vencidas.forEach(function(f) {
     var d = f.valores, va = d.variante || {};
-    try { _papeleraAnotar(_papeleraProdFotos(d), [], { categoria: d.categoria, nombre: d.nombre, vid: va.id }); } catch (e) {}
+    try { _papeleraAnotar(_papeleraProdFotos(d), [], { categoria: d.categoria, nombre: d.nombre, vid: va.id }); } catch (e) { _registrarError('papelera_productos', e); }
     _papeleraBorrarFilas([f.id]);
   });
   return { vencidas: vencidas.length };
@@ -2285,7 +2383,9 @@ function _rankVentas(pedidos, nombres, desde) {
   var orden = nombres.slice().sort(function(a, b) { return b.length - a.length; });
   var ventas = {};
   pedidos.forEach(function(o) {
-    if (/cancel/i.test(String(o.estado || '')) || _rankEsPrueba(o)) return;
+    // Solo ventas de verdad: sin Pendientes (sin pagar; vacío = Pendiente), Cancelados ni Eliminados (v38)
+    var est = String(o.estado || '').trim().toLowerCase();
+    if (!est || /pendiente|cancel|elimin/.test(est) || _rankEsPrueba(o)) return;
     var f = _rankFecha(o.timestamp || o.fecha);
     if (f && f < desde) return;
     var txt = ' ' + _normKey(o.productos || o.detalle || o.producto || '') + ' ';
@@ -2692,6 +2792,8 @@ function extCategoriaEliminar(p) {
   var ssP = ss();
   var sh = ssP.getSheetByName(nombre);
   if (!sh) return { ok:false, error:'Hoja no encontrada' };
+  // Con la planilla (modo viejo) no hay papelera: solo se borra una categoría vacía
+  if (sh.getLastRow() > 1) return { ok:false, error:'La categoría todavía tiene productos: eliminalos primero (van a la papelera).' };
   ssP.deleteSheet(sh);
   return { ok:true };
 }
@@ -2721,7 +2823,8 @@ var PED_ALIAS = {
   total:         ['total'],
   observaciones: ['observaciones'],
   estado:        ['estado', 'estadopedido'],
-  utm:           ['utm']
+  utm:           ['utm'],
+  seguimiento:   ['seguimiento', 'numeroseguimiento', 'nseguimiento', 'tracking']
 };
 function _normH(h) { return _normKey(h).replace(/\s+/g, ''); }
 // Devuelve { campo: índice de columna (0-based) } según los encabezados reales de la pestaña.
@@ -2734,13 +2837,32 @@ function _mapaPedidos(headers) {
   return idx;
 }
 
+var PEDIDOS_POR_PAGINA = 300;
+// Envío de un pedido de Mercado Pago: la columna Envío (pedidos desde v38) o, en los viejos, la zona que figura
+// en el detalle («…, Envío GBA 1») con la tabla de zonas actual. Sin envío o zona desconocida: 0.
+function _envioPedidoMP(guardado, detalle) {
+  var n = _numPrecio(guardado);
+  if (n !== null && n >= 0 && String(guardado) !== '') return n;
+  var m = /(?:^|,\s*)Envío\s+(.+?)\s*$/.exec(String(detalle || ''));
+  if (!m) return 0;
+  var z = Object.keys(ZONAS_ENVIO_SRV).filter(function(k) { return ZONAS_ENVIO_SRV[k].nombre === m[1]; })[0];
+  return z ? ZONAS_ENVIO_SRV[z].precio : 0;
+}
+// Reembolsos parciales de MP anotados en las notas («reembolso parcial MP <pago> $<devuelto>»). MP informa el
+// total devuelto de cada pago (acumulado): se toma el mayor de cada pago y se suman los pagos.
+function _reembolsoParcialDeNotas(notas) {
+  var porPago = {}, re = /reembolso parcial MP (\d+) \$([\d.]+)/g, m;
+  while ((m = re.exec(String(notas || '')))) porPago[m[1]] = Math.max(porPago[m[1]] || 0, Number(m[2]) || 0);
+  return Object.keys(porPago).reduce(function(t, k) { return t + porPago[k]; }, 0);
+}
+
 function extPedidosListar(p) {
   try {
     var ssO  = ss();
     var sh   = ssO.getSheetByName('Pedidos externos') || ssO.getSheetByName('Pedidos Externos');
-    if (!sh) return [];
-    var data = sh.getDataRange().getValues();
-    if (data.length < 2) return [];
+    // Sin pedidos web igual se listan los de Mercado Pago (antes la lista salía vacía)
+    var data = sh ? sh.getDataRange().getValues() : [];
+    if (!data.length) data = [[]];
 
     var headers = data[0].map(function(h) { return String(h||'').trim(); });
     var mapa    = _mapaPedidos(headers);
@@ -2804,7 +2926,10 @@ function extPedidosListar(p) {
           direccion:     dm[m][cols.indexOf('direccion')] || '',
           dni:           dm[m][cols.indexOf('dni')] || '',
           metodoEntrega: dm[m][cols.indexOf('entrega')] || '',
-          obs:           dm[m][cols.indexOf('obs')] || ''
+          obs:           dm[m][cols.indexOf('obs')] || '',
+          envio:         _envioPedidoMP(dm[m][cols.indexOf('envio')], dm[m][cols.indexOf('detalle')]),
+          seguimiento:   dm[m][cols.indexOf('seguimiento')] || '',
+          reembolsoParcial: _reembolsoParcialDeNotas(notas)
         });
         var ult = result[result.length - 1];
         if (!ult.direccion) {
@@ -2820,7 +2945,14 @@ function extPedidosListar(p) {
 
     // Más viejos primero (el panel los da vuelta). Sin "todos", solo los 300 más recientes.
     result.sort(function(a, b) { return String(a.timestamp || '') < String(b.timestamp || '') ? -1 : 1; });
-    return (p && p.todos) ? result : result.slice(-300);
+    if (p && p.todos) return result;
+    // Páginas («Cargar más» del CRM, v38): saltar = cuántos de los más nuevos ya tiene el CRM; limite = cuántos más.
+    // Con paginas=1 responde { ok, rows, total, hayMas }; sin eso, la lista de siempre (los paneles viejos siguen andando).
+    var limite = Math.max(1, Math.min(1000, parseInt(p && p.limite, 10) || PEDIDOS_POR_PAGINA));
+    var saltar = Math.max(0, parseInt(p && p.saltar, 10) || 0);
+    var fin = Math.max(0, result.length - saltar), ini = Math.max(0, fin - limite);
+    var pagina = result.slice(ini, fin);
+    return (p && p.paginas) ? { ok:true, rows: pagina, total: result.length, hayMas: ini > 0 } : pagina;
   } catch(ex) {
     // Un error no es «no hay ventas»: el CRM muestra el error y conserva lo que ya tenía
     _registrarError('ext_pedidos_listar', ex);
@@ -2851,7 +2983,7 @@ function crearPedido(p) {
     var idem   = _claveIdem('pedido', p, prodsIdem);
     var previo = cacheP.get(idem);
     if (previo) { try { return JSON.parse(previo); } catch(ex) {} }
-    var abuso = _antiabuso(p, 'pedido');
+    var abuso = _antiabuso(p, 'pedido') || _turnstileError(p);
     if (abuso) return { ok:false, error: abuso };
     // «Comprobante: <link>» solo lo escribe tiendaComprobante: en las notas del cliente se neutraliza
     p.observaciones = String(p.observaciones || '').replace(/comprobante\s*:/ig, 'Comprobante (nota del cliente) -');
@@ -3001,15 +3133,169 @@ function _stockAnotar(ref, items) {
   } catch(ex) { _registrarError('stock_anotar', ex); }
 }
 
+// ─── API de Conversiones de Meta (Purchase desde el servidor) ───────────────────────────────
+// Muchas ventas se cierran por transferencia o WhatsApp: cuando un pedido pasa a pagado (Mercado Pago
+// aprobado o transferencia marcada como pagada) se manda la compra a Meta desde acá, con el MISMO
+// event_id que usa la web («pedido-<ref>»), así Meta la cuenta una sola vez.
+// El token va en Propiedades del script como META_CAPI_TOKEN (nunca en el código). Sin token no se manda nada.
+// META_CAPI_TEST_CODE (opcional): código de «Probar eventos» del Administrador de eventos; mientras exista,
+// los eventos van solo a la herramienta de prueba (no cuentan en los anuncios). Borrarlo al terminar de probar.
+var META_PIXEL_ID = '1446799197056704';
+var META_API_VERSION = 'v21.0';
+
+function _sha256(t) {
+  t = String(t || '').trim().toLowerCase();
+  if (!t) return null;
+  return Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, t, Utilities.Charset.UTF_8)
+    .map(function(b) { return ('0' + (b & 0xff).toString(16)).slice(-2); }).join('');
+}
+
+// Teléfono en formato internacional sin signos (Argentina: 54 + 9 + área + número)
+function _telMeta(t) {
+  var d = String(t || '').replace(/\D/g, '');
+  if (!d) return null;
+  d = d.replace(/^0+/, '');
+  if (d.indexOf('54') !== 0) d = '54' + d;
+  return d.length >= 11 ? d : null;
+}
+
+// Mismo slug que js/meta-pixel.js (vsbIdProducto), tools/generar_seo.py y los feeds
+function _slugMeta(s) {
+  var t = String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '')
+    .replace(/[^a-z0-9\s]/g, '').replace(/\s+/g, ' ').trim().replace(/\s+/g, '-').replace(/-+/g, '-').replace(/^-|-$/g, '');
+  if (t.length > 70) { t = t.slice(0, 70); var i = t.lastIndexOf('-'); if (i > 0) t = t.slice(0, i); }
+  return t || 'producto';
+}
+
+// Arma y manda el evento. datos: { ref, valor, email, telefono, nombre, apellido, ciudad, cp, items:[{n,q,precio}] }
+function _capiEnviar(datos, codigoPrueba) {
+  var props = PropertiesService.getScriptProperties();
+  var token = props.getProperty('META_CAPI_TOKEN');
+  if (!token) return { ok:false, motivo:'sin_token' };
+  var test = codigoPrueba || props.getProperty('META_CAPI_TEST_CODE') || '';
+  var ud = {};
+  var em = _sha256(datos.email); if (em) ud.em = [em];
+  var tel = _telMeta(datos.telefono); if (tel) ud.ph = [_sha256(tel)];
+  var fn = _sha256(datos.nombre); if (fn) ud.fn = [fn];
+  var ln = _sha256(datos.apellido); if (ln) ud.ln = [ln];
+  var ct = _sha256(String(datos.ciudad || '').replace(/\s+/g, '')); if (ct) ud.ct = [ct];
+  var zp = _sha256(String(datos.cp || '').replace(/\s+/g, '')); if (zp) ud.zp = [zp];
+  ud.country = [_sha256('ar')];
+  ud.external_id = [_sha256(datos.email || datos.telefono || datos.ref)];
+  var items = (datos.items || []).filter(function(i) { return i && i.n; });
+  var ev = {
+    event_name: 'Purchase',
+    event_time: Math.floor(Date.now() / 1000),
+    event_id: 'pedido-' + datos.ref,
+    action_source: datos.canal || 'website',   // 'chat' = venta cerrada por WhatsApp y cargada a mano en el CRM
+    user_data: ud,
+    custom_data: {
+      currency: 'ARS',
+      value: Math.round(Number(datos.valor) || 0),
+      content_type: 'product',
+      content_ids: items.map(function(i) { return _slugMeta(i.n); }),
+      contents: items.map(function(i) { var c = { id: _slugMeta(i.n), quantity: Number(i.q) || 1 }; if (i.precio) c.item_price = Number(i.precio); return c; }),
+      num_items: items.reduce(function(s, i) { return s + (Number(i.q) || 1); }, 0),
+      order_id: String(datos.ref)
+    }
+  };
+  if (ev.action_source === 'website') ev.event_source_url = 'https://virtualshopbaires.com.ar/checkout.html';
+  var cuerpo = { data: [ev] };
+  if (test) cuerpo.test_event_code = test;
+  var r = UrlFetchApp.fetch('https://graph.facebook.com/' + META_API_VERSION + '/' + META_PIXEL_ID + '/events', {
+    method: 'post', contentType: 'application/json', muteHttpExceptions: true,
+    headers: { Authorization: 'Bearer ' + token },
+    payload: JSON.stringify(cuerpo)
+  });
+  var code = r.getResponseCode(), txt = r.getContentText();
+  if (code !== 200) {
+    _registrarError('capi', 'Meta respondió ' + code + ': ' + txt.slice(0, 300));
+    return { ok:false, motivo:'meta_' + code, detalle: txt.slice(0, 300) };
+  }
+  return { ok:true, prueba: !!test, respuesta: txt.slice(0, 200) };
+}
+
+// Datos de un pedido para Meta, buscándolo por su referencia: transferencia (pestaña «Pedidos externos», orderNumber
+// VSB-…) o Mercado Pago (pestaña «Pedidos», nota «ref: vsb-…»). Los productos salen de «Stock vendido».
+function _capiDatosPedido(ref) {
+  ref = String(ref || '');
+  if (!ref) return null;
+  var d = null, libro = ss();
+  var shE = libro.getSheetByName('Pedidos externos') || libro.getSheetByName('Pedidos Externos');
+  if (shE && shE.getLastRow() > 1) {
+    var vE = shE.getDataRange().getValues(), m = _mapaPedidos(vE[0]);
+    var cel = function(f, k) { return m[k] !== undefined ? f[m[k]] : ''; };
+    for (var i = vE.length - 1; i >= 1 && m.orderNumber !== undefined; i--) {
+      if (String(vE[i][m.orderNumber]) !== ref) continue;
+      d = { ref: ref, valor: _numPrecio(cel(vE[i], 'total')) || 0, email: cel(vE[i], 'email'), telefono: cel(vE[i], 'telefono'),
+            nombre: cel(vE[i], 'nombre'), apellido: cel(vE[i], 'apellido'), ciudad: cel(vE[i], 'localidad'), cp: cel(vE[i], 'cp') };
+      break;
+    }
+  }
+  if (!d) {
+    var cols = TABS['Pedidos'].map(function(c) { return c.k; });
+    var vP = hoja('Pedidos').getDataRange().getValues();
+    for (var j = vP.length - 1; j >= 1; j--) {
+      var notas = String(vP[j][cols.indexOf('notas')] || '');
+      if (!_notaTieneRef(notas, ref)) continue;
+      var partes = String(vP[j][cols.indexOf('cliente')] || '').trim().split(/\s+/);
+      d = { ref: ref, valor: _numPrecio(vP[j][cols.indexOf('monto')]) || 0, telefono: vP[j][cols.indexOf('telefono')],
+            email: (notas.match(/email: ([^\s·]+)/) || [])[1] || '', nombre: partes[0] || '', apellido: partes.slice(1).join(' ') };
+      break;
+    }
+  }
+  if (!d) return null;
+  try {
+    var shS = libro.getSheetByName('Stock vendido');
+    if (shS) {
+      var cS = TABS['Stock vendido'].map(function(c) { return c.k; }), vS = shS.getDataRange().getValues();
+      for (var k = vS.length - 1; k >= 1; k--) if (String(vS[k][cS.indexOf('ref')]) === ref) {
+        d.items = JSON.parse(vS[k][cS.indexOf('items')] || '[]'); break;
+      }
+    }
+  } catch (ex) {}
+  return d;
+}
+
+// Manda la compra a Meta una sola vez por pedido (además Meta descarta repetidos con el mismo event_id por 48 h).
+// Nunca frena ni rompe el cambio de estado: cualquier falla queda en «Errores».
+function _capiCompra(ref, extra) {
+  try {
+    if (!ref || !PropertiesService.getScriptProperties().getProperty('META_CAPI_TOKEN')) return null;
+    var cache = CacheService.getScriptCache(), k = 'capi_' + String(ref).slice(0, 200);
+    if (cache.get(k)) return { ok:true, motivo:'ya_enviado' };
+    var datos = (extra && extra.datos) || _capiDatosPedido(ref);
+    if (!datos || !(Number(datos.valor) > 0)) return { ok:false, motivo:'sin_datos' };
+    var r = _capiEnviar(datos);
+    if (r.ok) cache.put(k, '1', 21600);
+    return r;
+  } catch (e) { _registrarError('capi', e); return { ok:false, motivo:'error' }; }
+}
+
+// Prueba desde el CRM (acción de admin «capi_probar»): manda una compra ficticia de $1 SOLO a la herramienta
+// «Probar eventos» del Administrador de eventos, con el código que se pase. No cuenta como venta real.
+function _capiProbar(p) {
+  var codigo = String(p.codigo || '').trim();
+  if (!/^TEST\w{2,20}$/.test(codigo)) return { ok:false, error:'Pasá el código de «Probar eventos» (empieza con TEST).' };
+  return _capiEnviar({ ref: 'prueba-' + Date.now(), valor: 1, email: '', telefono: '',
+    items: [{ n: 'Prueba API de Conversiones', q: 1, precio: 1 }] }, codigo);
+}
+
 // Un estado nuevo de un pedido: pagado → descontar; cancelado o eliminado → reponer (si se había descontado).
 // Si el pedido ya había salido (En camino / Entregado) NO se repone solo: el producto puede no haber vuelto.
 // Se avisa por Telegram y la fila de «Stock vendido» queda en «Revisar» (auditoría v37).
 var ESTADOS_ENVIADOS = ['En camino', 'Entregado'];
 function _stockPorEstado(ref, estado, anterior) {
   estado = String(estado || '').trim();
-  if (ESTADOS_COBRADOS.indexOf(estado) >= 0) return _stockMover(ref, 'descontar');
-  if (estado === 'Cancelado' || estado === 'Eliminado') {
-    var ant = String(anterior || '').trim();
+  var ant = String(anterior || '').trim();
+  if (ESTADOS_COBRADOS.indexOf(estado) >= 0) {
+    var movS = _stockMover(ref, 'descontar');
+    if (ESTADOS_COBRADOS.indexOf(ant) < 0) _capiCompra(ref);   // pasó a pagado: la compra va a Meta (API de Conversiones)
+    return movS;
+  }
+  // Volver a «Pendiente» desde un estado pagado (el «Deshacer» de «Marcar pagado», v38) = cancelación antes de
+  // cobrar: se repone igual que al cancelar. Si ya había salido (En camino / Entregado), queda para revisar.
+  if (estado === 'Cancelado' || estado === 'Eliminado' || (estado === 'Pendiente' && ESTADOS_COBRADOS.indexOf(ant) >= 0)) {
     return _stockMover(ref, ESTADOS_ENVIADOS.indexOf(ant) >= 0 ? 'revisar' : 'reponer', ant);
   }
   return null;
@@ -3038,10 +3324,10 @@ function _stockMover(ref, accion, anterior) {
         if (String(datos[i][cRef]) !== String(ref)) continue;
         var est = String(datos[i][cEst] || '');
         var items = [];
-        try { items = JSON.parse(datos[i][cItems] || '[]'); } catch(ex) {}
+        try { items = JSON.parse(datos[i][cItems] || '[]'); } catch(ex) { _registrarError('stock_' + accion, ref + ': productos ilegibles en «Stock vendido»'); }
         // Descontados de verdad que todavía no se repusieron (incluye un descuento que quedó a medias)
         var pendientes = items.filter(function(it) { return it.d && !it.r; });
-        if (est === 'Revisar') return null;                                    // la oficina lo resuelve a mano
+        if (est === 'Revisar' || est === 'Revisado') return null;              // la oficina lo resuelve a mano
         if (accion === 'descontar') {
           if (est === 'Descontado') return null;                               // ya se descontó: nunca dos veces
           if (est === 'Repuesto') items.forEach(function(it) { delete it.p; delete it.d; delete it.r; });   // se vuelve a cobrar: ciclo nuevo
@@ -3112,6 +3398,124 @@ function _stockVariante(it, delta) {
   return { cambiado:true, texto: antes + ' → ' + despues, aviso: aviso };
 }
 
+// Filas de «Stock vendido» en «Revisar» (pedido cancelado ya enviado): la bandeja «Para hacer hoy» del CRM.
+function stockRevisarListar() {
+  var sh = ss().getSheetByName('Stock vendido');
+  if (!sh || sh.getLastRow() < 2) return { ok:true, rows: [] };
+  var cols = TABS['Stock vendido'].map(function(c) { return c.k; }), datos = sh.getDataRange().getValues(), out = [];
+  for (var i = 1; i < datos.length; i++) {
+    if (String(datos[i][cols.indexOf('estado')] || '').trim() !== 'Revisar') continue;
+    var f = datos[i][cols.indexOf('fecha')];
+    out.push({ ref: String(datos[i][cols.indexOf('ref')] || ''), detalle: String(datos[i][cols.indexOf('detalle')] || '').slice(-400),
+               fecha: (f instanceof Date) ? Utilities.formatDate(f, 'GMT-3', 'yyyy-MM-dd HH:mm') : String(f || '') });
+  }
+  return { ok:true, rows: out };
+}
+// «Listo, ya lo revisé»: la fila pasa a «Revisado» (tampoco se mueve sola después; el stock lo ajustó la oficina a mano)
+function stockMarcarRevisado(p) {
+  var ref = String(p.ref || '').trim();
+  if (!ref) return { ok:false, error:'Falta el pedido' };
+  return _conLock(function() {
+    _olvidarHojas(['Stock vendido']);
+    var sh = ss().getSheetByName('Stock vendido');
+    if (!sh) return { ok:false, error:'No hay filas de stock' };
+    var cols = TABS['Stock vendido'].map(function(c) { return c.k; }), datos = sh.getDataRange().getValues();
+    var cRef = cols.indexOf('ref'), cEst = cols.indexOf('estado'), cDet = cols.indexOf('detalle');
+    for (var i = datos.length - 1; i >= 1; i--) {
+      if (String(datos[i][cRef]) !== ref || String(datos[i][cEst] || '').trim() !== 'Revisar') continue;
+      var det = String(datos[i][cDet] || '');
+      sh.getRange(i + 1, cEst + 1, 1, 2).setValues([['Revisado', det + (det ? ' | ' : '') + '✓ Revisado a mano desde el CRM']]);
+      return { ok:true };
+    }
+    return { ok:false, error:'Ese pedido ya no está para revisar (tocá actualizar).' };
+  });
+}
+
+// ─── BOTÓN DE ARREPENTIMIENTO (ley de defensa del consumidor) ─
+// Acción pública 'arrepentimiento' (arrepentimiento.html la manda por POST con JSON). Guarda una fila en
+// «Arrepentimientos» (mismo mecanismo que las demás pestañas del CRM), da un código ARR-AAAAMMDD-XXXX,
+// avisa por Telegram y le manda al cliente un email con el código. Apps Script no ve la IP del visitante:
+// el límite es por email (3 por hora) y en total (30 por minuto).
+var ARR_LETRAS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';   // sin 0/O ni 1/I/L para que se dicte sin errores
+function _sinFormula(s) { return String(s == null ? '' : s).replace(/^[=+\-@\s]+/, ''); }
+function _arrCodigo(usados) {
+  var dia = Utilities.formatDate(new Date(), 'GMT-3', 'yyyyMMdd');
+  for (var n = 0; n < 50; n++) {
+    var x = '';
+    for (var i = 0; i < 4; i++) x += ARR_LETRAS.charAt(Math.floor(Math.random() * ARR_LETRAS.length));
+    var c = 'ARR-' + dia + '-' + x;
+    if (!usados[c]) return c;
+  }
+  throw 'No se pudo generar el código de arrepentimiento';
+}
+// ¿Existe el pedido? Devuelve un texto para la oficina (nunca se le dice al cliente si existe o no).
+function _arrVincular(numero, email) {
+  numero = String(numero || '').trim();
+  if (!numero) return '';
+  var w = _buscarPedidoWeb(numero, email);
+  if (w) return 'Pedido web ' + String(w.d[w.ix.orderNumber]) + ' (mismo email)';
+  var libro = ss(), shW = libro.getSheetByName('Pedidos externos') || libro.getSheetByName('Pedidos Externos');
+  if (shW && shW.getLastRow() >= 2) {
+    var d = shW.getDataRange().getValues(), ix = _mapaPedidos(d[0]);
+    for (var r = 1; ix.orderNumber !== undefined && r < d.length; r++)
+      if (String(d[r][ix.orderNumber]).trim().toLowerCase() === numero.toLowerCase())
+        return 'Pedido web ' + String(d[r][ix.orderNumber]) + ' (⚠ con otro email)';
+  }
+  var shM = libro.getSheetByName('Pedidos');
+  if (shM && shM.getLastRow() >= 2) {
+    var cols = TABS['Pedidos'].map(function(c) { return c.k; }), dm = shM.getDataRange().getValues();
+    for (var m = dm.length - 1; m >= 1; m--) {
+      var notas = String(dm[m][cols.indexOf('notas')] || '');
+      if (!_notaTieneRef(notas, numero) && !_notaTieneRef(notas, numero.toLowerCase())) continue;
+      var mismo = ((notas.match(/email: ([^\s·]+)/) || [])[1] || '').toLowerCase() === email;
+      return 'Pedido MP ' + numero + ' · ID ' + dm[m][0] + (mismo ? ' (mismo email)' : ' (⚠ con otro email)');
+    }
+  }
+  return 'No se encontró ese número de pedido';
+}
+function arrepentimientoCrear(p) {
+  if (String(p.website || '').trim()) return { ok:false, error:'No se pudo enviar el pedido.' };   // campo trampa
+  var email  = String(p.email || '').trim().toLowerCase().slice(0, 120);
+  var nombre = _sinFormula(String(p.nombre || '').trim()).slice(0, 120);
+  var tel    = limpiarTel(String(p.telefono || '').slice(0, 40)).slice(0, 40);
+  var pedido = String(p.pedido || '').trim().replace(/[^\w\-]/g, '').slice(0, 60);
+  var motivo = _sinFormula(String(p.motivo || '').trim()).slice(0, 500);
+  if (!nombre) return { ok:false, error:'Escribí tu nombre.' };
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return { ok:false, error:'Revisá el email: no tiene un formato válido.' };
+  if (!_limite('arrep_mail_' + email, 3, 3600)) return { ok:false, error:'Ya recibimos tu pedido. Si necesitás algo más, escribinos por WhatsApp.' };
+  if (!_limite('arrep_global_' + Math.floor(Date.now() / 60000), 30, 120)) return { ok:false, error:'Estamos recibiendo muchos pedidos. Probá de nuevo en un minuto.' };
+  var tse = _turnstileError(p);
+  if (tse) return { ok:false, error: tse };
+
+  var codigo;
+  _conLock(function() {
+    _olvidarHojas(['Arrepentimientos']);
+    var sh = hoja('Arrepentimientos'), cols = TABS['Arrepentimientos'].map(function(c) { return c.k; });
+    var usados = {};
+    sh.getDataRange().getValues().slice(1).forEach(function(f) { usados[String(f[cols.indexOf('codigo')])] = 1; });
+    codigo = _arrCodigo(usados);
+    var vinculo = '';
+    try { vinculo = _arrVincular(pedido, email); } catch (e) { _registrarError('arrepentimiento', e); }
+    agregar('Arrepentimientos', { codigo: codigo, nombre: nombre, email: email, telefono: tel, pedido: pedido,
+      motivo: motivo, estado: 'Nuevo', vinculo: vinculo });
+  });
+
+  avisarTelegram('↩️ Pedido de arrepentimiento ' + codigo + '\n👤 ' + nombre + '\n✉️ ' + email + (tel ? ' · ' + tel : '') +
+    (pedido ? '\n🧾 Pedido ' + pedido : '') + (motivo ? '\n💬 ' + motivo.slice(0, 300) : '') + '\nResolvelo desde el CRM (Para hacer hoy).');
+  avisarPush('↩️ Pedido de arrepentimiento', nombre + (pedido ? ' · Pedido ' + pedido : '') + ' · ' + codigo, 'pedidos');
+  try {
+    MailApp.sendEmail({ to: email, name: 'Virtual Shop Baires',
+      subject: 'Recibimos tu pedido de arrepentimiento · ' + codigo,
+      htmlBody: '<div style="font-family:Arial,sans-serif;max-width:440px;color:#222">' +
+        '<p>Hola ' + _escHtmlGs(nombre) + ',</p>' +
+        '<p>Recibimos tu pedido de arrepentimiento' + (pedido ? ' de la compra <b>' + _escHtmlGs(pedido) + '</b>' : '') + '. Tu código de identificación es:</p>' +
+        '<p style="font-size:24px;font-weight:bold;letter-spacing:2px;margin:18px 0">' + codigo + '</p>' +
+        '<p>Guardalo: te vamos a contactar para coordinar la devolución. Si tenés dudas, respondé este email o escribinos por WhatsApp.</p>' +
+        '<p>Virtual Shop Baires</p></div>' });
+  } catch (e) { _registrarError('arrepentimiento_email', e); }
+  return { ok:true, codigo: codigo };
+}
+
 // Cambio de estado desde el CRM en la pestaña Pedidos (Mercado Pago o cargados a mano)
 function _actualizarEstadoPedido(p) {
   var estado = String(p.estado || '').trim();
@@ -3128,6 +3532,12 @@ function _actualizarEstadoPedido(p) {
   var updated = actualizar('Pedidos', p);
   var ref = (String(fila[cNotas] || '').match(/ref: ([\w\-]+)/) || [])[1];
   if (updated && ref && estado !== actual) _stockPorEstado(ref, estado, actual);
+  // Venta cargada a mano (WhatsApp, sin ref de la web) que pasa a pagada: también va a Meta, como venta por chat
+  if (updated && !ref && ESTADOS_COBRADOS.indexOf(estado) >= 0 && ESTADOS_COBRADOS.indexOf(actual) < 0) {
+    var partes = String(fila[cols.indexOf('cliente')] || '').trim().split(/\s+/);
+    _capiCompra('crm-' + fila[0], { datos: { ref: 'crm-' + fila[0], canal: 'chat', valor: _numPrecio(fila[cols.indexOf('monto')]) || 0,
+      telefono: fila[cols.indexOf('telefono')], nombre: partes[0] || '', apellido: partes.slice(1).join(' ') } });
+  }
   return { ok:true, updated: updated };
 }
 
@@ -3190,6 +3600,7 @@ function _confirmarPagoMP(pago) {
       var aviso = (monto && pagado + 1 < monto) ? ' ⚠ PAGÓ $' + pagado + ' DE $' + monto : '';
       if (!aviso) { sh.getRange(i + 1, cEstado + 1).setValue('Confirmado'); _stockMover(ref, 'descontar'); }
       sh.getRange(i + 1, cNotas + 1).setValue(notas + ' · pago MP ' + pago.id + ' aprobado' + aviso);
+      if (!aviso) _capiCompra(ref);   // compra aprobada → Meta, con el mismo event_id que gracias.html
       cache.put(kPago, '1', 21600);
       avisarTelegram((aviso ? '⚠️ Pago MP con monto distinto' : '✅ Pago MP aprobado') +
         '\n👤 ' + (datos[i][cols.indexOf('cliente')] || '—') + '\n💰 $' + pagado + '\nRef: ' + ref);
@@ -3263,7 +3674,8 @@ function _reembolsoMP(pago) {
       sh.getRange(i + 1, cNotas + 1).setValue(notas + ' · 💸 ' + texto + ' (' + marca + ')' +
         (revisar ? ' · ⚠ ya estaba enviado: ¿volvió el producto? Reponer el stock a mano' : ''));
       var cliente = datos[i][cols.indexOf('cliente')] || 'Cliente';
-      avisarTelegram('💸 ' + texto + '\n👤 ' + cliente + '\n💰 $' + (total ? (Number(pago.transaction_amount) || 0) : devuelto) + '\nRef: ' + ref);
+      avisarTelegram('💸 ' + texto + '\n👤 ' + cliente + '\n💰 $' + (total ? (Number(pago.transaction_amount) || 0) : devuelto) +
+        (parcial ? ' de $' + (Number(pago.transaction_amount) || 0) + '\nEl pedido sigue en su estado y el stock NO se repone solo: si volvió algún producto, cargalo a mano.' : '') + '\nRef: ' + ref);
       avisarPush('💸 ' + texto, cliente + ' · Ref ' + ref, 'pedidos');
       return { ok:true, estado: total ? 'reembolsado' : 'reembolso_parcial' };
     }
@@ -3284,29 +3696,67 @@ function conciliarDesdeCRM(p) {
   return { ok:true, revisados: r.revisados, confirmados: r.confirmados, reembolsos: r.reembolsos };
 }
 
+// Búsqueda de pagos de MP de a 100 (lo máximo por pedido) hasta cubrir todo el período (v38: antes solo los 100
+// más nuevos). Tope de páginas para no pasar el tiempo de Apps Script: si se corta, queda anotado en «Errores».
+var MP_PAGINA = 100, MP_MAX_PAGINAS = 20;
+function _mpBuscarTodos(filtro) {
+  var todos = [], cortado = false;
+  for (var pag = 0; ; pag++) {
+    if (pag >= MP_MAX_PAGINAS) { cortado = true; break; }
+    var r = _mpGet('/v1/payments/search?' + filtro + '&limit=' + MP_PAGINA + '&offset=' + (pag * MP_PAGINA));
+    if (r.code !== 200 || !r.json) return { ok:false, code: r.code, results: todos };
+    var res = r.json.results || [];
+    todos = todos.concat(res);
+    var total = r.json.paging && Number(r.json.paging.total);
+    if (res.length < MP_PAGINA || (total && todos.length >= total)) break;
+  }
+  if (cortado) _registrarError('conciliarPagosMP', 'Más de ' + (MP_PAGINA * MP_MAX_PAGINAS) + ' pagos en el período: se revisaron los más nuevos');
+  return { ok:true, results: todos, cortado: cortado };
+}
+
 function conciliarPagosMP(e, horas) {
   if (!MP_ACCESS_TOKEN) return { ok:false, error:'MP_ACCESS_TOKEN no configurado' };
   var desde = new Date(Date.now() - (Number(horas) || 48) * 3600 * 1000).toISOString();
   var hasta = new Date().toISOString();
-  var r = _mpGet('/v1/payments/search?sort=date_created&criteria=desc&status=approved&limit=100' +
-                 '&range=date_created&begin_date=' + encodeURIComponent(desde) + '&end_date=' + encodeURIComponent(hasta));
-  if (r.code !== 200 || !r.json) { _registrarError('conciliarPagosMP', 'Búsqueda de pagos falló (' + r.code + ')'); return { ok:false }; }
+  var rango = function(campo, d) { return '&range=' + campo + '&begin_date=' + encodeURIComponent(d) + '&end_date=' + encodeURIComponent(hasta); };
+  var r = _mpBuscarTodos('sort=date_created&criteria=desc&status=approved' + rango('date_created', desde));
+  if (!r.ok) { _registrarError('conciliarPagosMP', 'Búsqueda de pagos falló (' + r.code + ')'); return { ok:false }; }
   var res = { revisados:0, confirmados:0, reembolsos:0 };
   var deMP = function(pago) { return String(pago.external_reference || '').indexOf('vsb-') === 0; };
-  (r.json.results || []).forEach(function(pago) {
+  // Pagos ya anotados en algún pedido: no hace falta volver a abrir la pestaña Pedidos por cada uno
+  var anotados = {};
+  try {
+    var shP = hoja('Pedidos'), cN = TABS['Pedidos'].map(function(c) { return c.k; }).indexOf('notas');
+    shP.getDataRange().getValues().slice(1).forEach(function(f) {
+      String(f[cN] || '').replace(/pago MP (\d+)/g, function(_, id) { anotados[id] = 1; return _; });
+    });
+  } catch (ex) { _registrarError('conciliarPagosMP', ex); }
+  var vistos = {};
+  r.results.forEach(function(pago) {
     if (!deMP(pago)) return;
+    vistos[pago.id] = 1;
     res.revisados++;
-    var x = _confirmarPagoMP(pago);
-    if (x.estado === 'confirmado' || x.estado === 'monto_distinto') res.confirmados++;
+    if (!anotados[String(pago.id)]) {
+      var x = _confirmarPagoMP(pago);
+      if (x.estado === 'confirmado' || x.estado === 'monto_distinto') res.confirmados++;
+    }
+    if (Number(pago.transaction_amount_refunded) > 0) {
+      var y = _reembolsoMP(pago);
+      if (y && y.estado === 'reembolso_parcial') res.reembolsos++;
+    }
+  });
+  var desde15 = new Date(Date.now() - 15 * 86400 * 1000).toISOString();
+  // Reembolsos parciales de pagos más viejos que el período: el pago sigue «approved» pero cambió hace poco
+  var rp = _mpBuscarTodos('sort=date_last_updated&criteria=desc&status=approved' + rango('date_last_updated', desde15));
+  (rp.results || []).forEach(function(pago) {
+    if (!deMP(pago) || vistos[pago.id] || !(Number(pago.transaction_amount_refunded) > 0)) return;
     var y = _reembolsoMP(pago);
     if (y && y.estado === 'reembolso_parcial') res.reembolsos++;
   });
-  var desde15 = new Date(Date.now() - 15 * 86400 * 1000).toISOString();
   ['refunded', 'charged_back'].forEach(function(st) {
-    var r2 = _mpGet('/v1/payments/search?sort=date_last_updated&criteria=desc&status=' + st + '&limit=100' +
-                    '&range=date_last_updated&begin_date=' + encodeURIComponent(desde15) + '&end_date=' + encodeURIComponent(hasta));
-    if (r2.code !== 200 || !r2.json) return;
-    (r2.json.results || []).forEach(function(pago) {
+    var r2 = _mpBuscarTodos('sort=date_last_updated&criteria=desc&status=' + st + rango('date_last_updated', desde15));
+    if (!r2.ok) { _registrarError('conciliarPagosMP', 'Búsqueda de ' + st + ' falló (' + r2.code + ')'); return; }
+    r2.results.forEach(function(pago) {
       if (!deMP(pago) || String(pago.status) !== st) return;
       var y = _reembolsoMP(pago);
       if (y && y.estado === 'reembolsado') res.reembolsos++;
@@ -3580,14 +4030,14 @@ function tiendaPedido(p) {
       numero: numero, fecha: (f instanceof Date) ? Utilities.formatDate(f, 'GMT-3', 'yyyy-MM-dd HH:mm') : f,
       nombre: c('nombre'), apellido: c('apellido'), email: email, metodoEntrega: c('metodoEntrega'),
       total: c('total'), estadoPago: _estadoPagoWeb(est, c('metodoPago')), estadoPedido: est,
-      productos: [], urlComprobante: '', numeroSeguimiento: ''
+      productos: [], urlComprobante: '', numeroSeguimiento: _limpiarSeguimiento(c('seguimiento'))
     } };
   }
   var m = misPedidos({ email: email });   // pedidos de Mercado Pago (por referencia)
   var o = (m.orders || []).filter(function(x) { return String(x.numero).toLowerCase() === numero.toLowerCase(); })[0];
   if (!o) return { ok:false, error:'Pedido no encontrado' };
   return { ok:true, order: { numero: o.numero, fecha: o.fecha, email: email, metodoEntrega: o.metodoEntrega, total: o.total,
-    estadoPago: o.estadoPago, estadoPedido: o.estadoPedido, productos: [], urlComprobante: '', numeroSeguimiento: '' } };
+    estadoPago: o.estadoPago, estadoPedido: o.estadoPedido, productos: [], urlComprobante: '', numeroSeguimiento: o.seguimiento || '' } };
 }
 
 // ¿La fila del pedido ya tiene comprobante? («Comprobante: <link>» al principio de Observaciones, o una columna de comprobante con link)
@@ -3631,7 +4081,7 @@ function extPedidoComprobante(p) {
 // Ya NO hace copias de la planilla (pedido del dueño, 14/12/2026: «no la hagas más, quiero una sola»).
 // Los datos del CRM viven en Supabase. Solo vacía la papelera vieja de productos.
 function backupDiario() {
-  try { if (_productosEnSupabase()) purgarProductosPapelera(); } catch (e) {}
+  try { if (_productosEnSupabase()) purgarProductosPapelera(); } catch (e) { _registrarError('tarea_diaria', e); }
   return 'Sin copias: solo se limpió la papelera de productos';
 }
 
@@ -3692,7 +4142,8 @@ function misPedidos(p) {
         metodoPago:    col(r, 'metodoPago'),
         metodoEntrega: col(r, 'metodoEntrega'),
         estadoPedido:  estado,
-        estadoPago:    _estadoPagoWeb(estado, col(r, 'metodoPago'))
+        estadoPago:    _estadoPagoWeb(estado, col(r, 'metodoPago')),
+        seguimiento:   _limpiarSeguimiento(col(r, 'seguimiento'))
       });
     }
   }
@@ -3716,7 +4167,8 @@ function misPedidos(p) {
         metodoPago:    'mercadopago',
         metodoEntrega: '',
         estadoPedido:  est,
-        estadoPago:    /Reembolsado por Mercado Pago|Contracargo de Mercado Pago/.test(notas) ? 'PAGO REEMBOLSADO' : _estadoPagoWeb(est, 'mercadopago', notas)
+        estadoPago:    /Reembolsado por Mercado Pago|Contracargo de Mercado Pago/.test(notas) ? 'PAGO REEMBOLSADO' : _estadoPagoWeb(est, 'mercadopago', notas),
+        seguimiento:   _limpiarSeguimiento(dm[m][cols.indexOf('seguimiento')])
       });
     }
   }
@@ -3726,18 +4178,32 @@ function misPedidos(p) {
   return { ok:true, orders: orders.slice(0, 50) };
 }
 
+// Número de seguimiento del envío (v38): un código (letras, números, espacios, guiones) o el link https del correo.
+// Se guarda como texto corto; nunca nada que se pueda tomar como fórmula ni como HTML.
+function _limpiarSeguimiento(v) {
+  var s = String(v == null ? '' : v).replace(/[\u0000-\u001f<>"'`]/g, '').replace(/\s+/g, ' ').trim().slice(0, 200);
+  if (/^https?:\/\//i.test(s)) return /^https:\/\/[^\s]+$/i.test(s) ? s : '';
+  return s.replace(/[^\wÁÉÍÓÚÑáéíóúñ .:#\/\-]/g, '').replace(/^[=+\-@]+/, '').slice(0, 60).trim();
+}
+
 function extPedidoActualizar(p) {
   var row   = parseInt(p.row, 10);
   var campo = String(p.campo||'').trim().toLowerCase();
   var valor = p.valor;
 
   if (!row || !campo) return { ok:false, error:'Faltan parámetros (row, campo)' };
+  if (campo === 'seguimiento') valor = _limpiarSeguimiento(valor);
 
   var sh = ss().getSheetByName('Pedidos externos') || ss().getSheetByName('Pedidos Externos');
   if (!sh) return { ok:false, error:'Hoja no encontrada' };
 
   var headers = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0];
   var mapa    = _mapaPedidos(headers);
+  if (campo === 'seguimiento' && mapa.seguimiento === undefined) {   // la pestaña todavía no tiene la columna: va al final
+    sh.getRange(1, headers.length + 1).setValue('seguimiento');
+    headers = headers.concat(['seguimiento']);
+    mapa = _mapaPedidos(headers);
+  }
   var canon   = Object.keys(PED_ALIAS).filter(function(k) { return k.toLowerCase() === campo; })[0];
   var colIdx  = (canon && mapa[canon] !== undefined) ? mapa[canon] + 1 : -1;
   if (colIdx < 0) {
@@ -3795,60 +4261,14 @@ function comprobanteSubir(p) {
     mime,
     'comprobante_' + Utilities.formatDate(new Date(),'GMT-3','yyyyMMdd_HHmmss') + '.' + ext
   );
+  // Privado (v38): antes quedaba «cualquiera con el enlace». El CRM lo abre con la cuenta dueña del Drive,
+  // igual que los comprobantes que sube el cliente desde la tienda (carpeta VSB-Comprobantes, también privados).
   var file = DriveApp.getFolderById(COMPROB_FOLDER_ID).createFile(blob);
-  file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
   var url = 'https://drive.google.com/file/d/' + file.getId() + '/view';
   if (p.pedidoId) actualizar('Pedidos', { id:p.pedidoId, comprobante:url });
   avisarTelegram('📎 Comprobante subido' + (p.pedidoId ? ' (pedido '+p.pedidoId+')' : ''));
   avisarPush('📎 Comprobante de pago recibido', p.pedidoId ? 'Pedido ' + p.pedidoId : 'Revisalo en Comprobantes', 'comprobantes');
   return url;
-}
-
-// ─── MIGRACIÓN: correr UNA SOLA VEZ desde Apps Script ────────
-// Copia las pestañas de productos y pedidos externos a esta planilla.
-// Pasos: Abrir Apps Script → seleccionar "migrarPlanillas" → ▶ Ejecutar
-
-function migrarPlanillas() {
-  var ID_PRODUCTOS = '1joofIvXtRnU0LcCs320MVIhy44HpaJZ1DqwQ7d2pBTw';
-  var ID_PEDIDOS   = '1TrrCEZvlQUcNTvPkBv9Ot57I5vebbySwWG2kagq42E0';
-  var dest = ss();
-  var log  = [];
-
-  // 1. Copiar pestañas de productos por categoría
-  try {
-    var ssP = SpreadsheetApp.openById(ID_PRODUCTOS);
-    CAT_TABS.forEach(function(tabName) {
-      var origen = ssP.getSheetByName(tabName);
-      if (!origen) { log.push('SKIP productos: ' + tabName + ' (no existe)'); return; }
-
-      var existente = dest.getSheetByName(tabName);
-      if (existente) dest.deleteSheet(existente);
-
-      origen.copyTo(dest).setName(tabName);
-      log.push('OK productos: ' + tabName);
-    });
-  } catch(e) {
-    log.push('ERROR productos: ' + e);
-  }
-
-  // 2. Copiar pedidos externos → pestaña "Pedidos externos"
-  try {
-    var ssO      = SpreadsheetApp.openById(ID_PEDIDOS);
-    var shOrigen = ssO.getSheetByName('Pedidos') || ssO.getSheetByName('pedidos') || ssO.getSheets()[0];
-    if (shOrigen) {
-      var existePed = dest.getSheetByName('Pedidos externos');
-      if (existePed) dest.deleteSheet(existePed);
-      shOrigen.copyTo(dest).setName('Pedidos externos');
-      log.push('OK pedidos externos');
-    } else {
-      log.push('SKIP pedidos: hoja no encontrada');
-    }
-  } catch(e) {
-    log.push('ERROR pedidos: ' + e);
-  }
-
-  Logger.log(log.join('\n'));
-  SpreadsheetApp.getUi().alert('Migración completa:\n\n' + log.join('\n'));
 }
 
 // ─── LOGIN DEL PANEL CRM ─────────────────────────────────────

@@ -36,17 +36,31 @@
       const sub = document.getElementById('login-sub');
       if (sub) sub.textContent = 'Dispositivo de confianza: entrando…';
       if (glass) glass.cargando(true);
-      try {
-        const r = await crm({ action: 'loginDispositivo', dispositivo: llave });
-        if (r && r.ok && r.token) {
-          guardarSesion(r.token);
-          if (glass) glass.exito(entrar); else entrar();
-          return true;
+      // Un corte de red al abrir no obliga a escribir la clave: se reintenta una vez en silencio (v38)
+      for (let intento = 0; intento < 2; intento++) {
+        try {
+          const r = await crm({ action: 'loginDispositivo', dispositivo: llave });
+          if (r && r.ok && r.token) {
+            guardarSesion(r.token);
+            if (glass) glass.exito(entrar); else entrar();
+            return true;
+          }
+          if (r && r.error === 'dispositivo') window.confianza.revocado();   // lo dieron de baja, venció o cambió la clave
+          break;
+        } catch (e) {
+          if (intento === 0) await new Promise(ok => setTimeout(ok, 1500));   // sin conexión: queda el ingreso normal
         }
-        if (r && r.error === 'dispositivo') borrar(LLAVE);   // venció o cambió la clave
-      } catch (e) { /* sin conexión: queda el ingreso normal */ }
+      }
       if (glass) glass.reiniciar();
       return false;
+    },
+    // El servidor ya no acepta la llave: se olvida y se borran los datos del CRM guardados en este navegador
+    revocado() {
+      borrar(LLAVE);
+      borrar(CUENTA);
+      if (typeof lsBorrarTodo === 'function') lsBorrarTodo();
+      const err = document.getElementById('login-err');
+      if (err) err.textContent = 'Este dispositivo ya no está autorizado. Entrá con la contraseña.';
     },
     // "Salir": este navegador deja de ser de confianza
     async olvidar() {

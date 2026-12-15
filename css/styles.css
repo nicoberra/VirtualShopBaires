@@ -2432,32 +2432,26 @@ footer {
 }
 .social-links-vertical a:hover { background: var(--red) !important; color: #fff !important; }
 
-/* Cart panel */
-.cart-panel {
-  background: #141414 !important;
-  color: #fff !important;
-}
-.cart-header {
-  background: #1E1E1E !important;
-  border-bottom: 1px solid rgba(255,255,255,0.06) !important;
-}
-.cart-header h2 { color: #fff !important; }
-.cart-close { color: #BBBBBB !important; }
-.cart-footer {
-  background: #1E1E1E !important;
-  border-top: 1px solid rgba(255,255,255,0.06) !important;
-}
+/* Cart panel — blanco, como el resto de la tienda (antes negro: parecía de otra web) */
+.cart-panel { background: #fff !important; color: #131B28 !important; box-shadow: -18px 0 40px -20px rgba(14, 30, 70, .35); }
+.cart-header { background: #fff !important; border-bottom: 1px solid #E6EAF0 !important; }
+.cart-header h2 { color: #0E1E46 !important; }
+.cart-close { color: #4B5568 !important; }
+.cart-close:hover { color: #0E1E46 !important; }
+.cart-footer { background: #F7F8FA !important; border-top: 1px solid #E6EAF0 !important; }
 .cart-total,
-.cart-total span { color: #fff !important; }
-.mp-logo { color: #888 !important; }
-.cart-item { border-bottom: 1px solid rgba(255,255,255,0.06) !important; }
+.cart-total span { color: #0E1E46 !important; }
+.mp-logo { color: #4B5568 !important; }
+.cart-item { border-bottom: 1px solid #EEF1F5 !important; }
 .cart-item-name,
-.cart-item-qty,
-.cart-item-remove { color: #fff !important; }
-.cart-item-price { color: #CC1212 !important; }
-.cart-item-img { background: #2a2a2a !important; }
-.qty-btn { background: #2a2a2a !important; border-color: #3a3a3a !important; color: #fff !important; }
-.qty-btn:hover { background: #CC1212 !important; border-color: #CC1212 !important; }
+.cart-item-qty { color: #131B28 !important; }
+.cart-item-remove { color: #6B7280 !important; }
+.cart-item-remove:hover { color: #D10D15 !important; }
+.cart-item-price { color: #D10D15 !important; }
+.cart-item-img { background: #F1F3F7 !important; }
+.qty-btn { background: #fff !important; border-color: #D5DBE5 !important; color: #0E1E46 !important; }
+.qty-btn:hover { background: #0E1E46 !important; border-color: #0E1E46 !important; color: #fff !important; }
+.cart-empty { color: #374151; }
 
 /* ML reputación — tarjeta oscura intencional */
 .ml-rep-section {
@@ -3759,6 +3753,8 @@ body { background: #f4f5f7; }
 /* ═══ Tipografía de la página principal: Kanit (la letra del logo y de la página de inflables) ═══ */
 .pg-inicio, .pg-inicio button, .pg-inicio input, .pg-inicio select, .pg-inicio textarea { font-family: 'Kanit', 'Segoe UI', sans-serif; }
 .pg-inicio h1, .pg-inicio h2, .pg-inicio h3, .pg-inicio .hero-slogan { font-family: 'Kanit', 'Segoe UI', sans-serif; font-style: italic; font-weight: 800; letter-spacing: -.01em; }
+/* Cursiva solo en el título principal (como el logo); los títulos de sección derechos se leen mejor */
+.pg-inicio h2, .pg-inicio h3 { font-style: normal; font-weight: 700; }
 .pg-inicio .hero-slogan .kw-line { font-style: normal; }
 
 /* ═══ Beneficios como destacadas de Instagram (5 círculos con la portada de cada una) ═══ */
@@ -3995,3 +3991,28 @@ body { background: #f4f5f7; }
 
 /* Carrito vacío: el pie (Total $0 / Finalizar compra) no se muestra */
 .cart-footer[hidden] { display: none !important; }
+
+/* 2026-12-15 (auditoría): tarjeta más compacta. El 10% OFF ya se ve en el precio con transferencia
+   (y en la portada), así que en la tarjeta no se repite la etiqueta. */
+.product-card .precio-transfer-off { display: none; }
+.product-card .precio-transfer { line-height: 1.3; }
+
+/* Enlaces legales del pie (los agrega js/mejoras-ui.js en todas las páginas) */
+.pie-legal { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 18px; margin-top: 10px; font-size: .86rem; }
+.pie-legal a { color: #C9CED8; text-decoration: underline; text-underline-offset: 3px; }
+.pie-legal a:hover, .pie-legal a:focus-visible { color: #fff; }
+.pie-legal .pie-arrepentimiento { color: #fff; font-weight: 700; }
+
+/* Puntitos de la galería: ahora son botones (teclado y lector de pantalla) con zona táctil más grande */
+.modal-dot { border: 0; padding: 0; appearance: none; position: relative; flex: 0 0 auto; }
+.modal-dot::after { content: ""; position: absolute; inset: -9px; }
+.modal-dot:focus-visible { outline: 2px solid #0E1E46; outline-offset: 3px; }
+
+/* Carrito: producto que se agotó mientras estaba guardado */
+.cart-item-sinstock .cart-item-img img { filter: grayscale(1); opacity: .6; }
+.cart-item-aviso { margin: 4px 0; color: #B91C1C; font-weight: 700; font-size: .82rem; }
+
+/* Contraste (auditoría 2026-12): el gris claro #9CA3AF sobre blanco no llegaba a 4,5:1 (WCAG AA).
+   Sobre fondo claro pasa a #5F6673; en el pie (fondo oscuro) queda un gris claro legible. */
+:root { --gray-light: #5F6673; }
+footer, .ml-rep-section { --gray-light: #A9B0BC; }

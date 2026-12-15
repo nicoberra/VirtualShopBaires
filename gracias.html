@@ -12,28 +12,39 @@
   <meta name="apple-mobile-web-app-title" content="VSB Tienda" />
   <meta name="robots" content="noindex" />
   <link rel="icon" href="/icon-vsb.webp?v=3" type="image/webp" />
-  <link rel="stylesheet" href="css/styles.css?v=33" />
+  <link rel="stylesheet" href="css/styles.css?v=34" />
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" />
   <style>
-    .gracias-page { min-height: 80vh; display: flex; align-items: center; justify-content: center; padding: 60px 20px; }
-    .gracias-card { background: var(--black-3); border-radius: 16px; padding: 48px 36px; max-width: 500px; width: 100%; text-align: center; box-shadow: var(--shadow); }
-    .gracias-icon { font-size: 3.5rem; margin-bottom: 20px; }
-    .gracias-icon.ok     { color: #1B2B4B; }
-    .gracias-icon.pend   { color: #f59e0b; }
-    .gracias-title { font-size: 1.6rem; font-weight: 800; color: var(--white); margin-bottom: 12px; }
-    .gracias-sub   { font-size: 0.95rem; color: var(--gray); line-height: 1.6; margin-bottom: 28px; }
-    .ref-box { background: var(--black-2); border-radius: 10px; padding: 14px 20px; margin-bottom: 28px; }
-    .ref-label { font-size: 0.75rem; color: var(--gray); text-transform: uppercase; letter-spacing: 0.05em; }
-    .ref-val   { font-size: 1.1rem; font-weight: 700; color: var(--white); margin-top: 4px; word-break: break-all; }
-    .gracias-btns { display: flex; flex-direction: column; gap: 12px; }
-    .btn-gracias-primary { display: flex; align-items: center; justify-content: center; gap: 8px; background: var(--red); color: #fff; padding: 14px 24px; border-radius: 50px; font-weight: 700; font-size: 0.95rem; text-decoration: none; transition: background 0.2s; }
-    .btn-gracias-primary:hover { background: var(--red-dark); }
-    .btn-gracias-sec { display: flex; align-items: center; justify-content: center; gap: 8px; background: var(--black-2); color: var(--white); padding: 13px 24px; border-radius: 50px; font-weight: 600; font-size: 0.9rem; text-decoration: none; transition: background 0.2s; }
-    .btn-gracias-sec:hover { background: var(--black-4); }
-    .wa-btn { background: #25D366; color: #fff; font-weight: 700; }
-    .wa-btn:hover { background: #1EBE5A; color: #fff; }
+    .gracias-page { min-height: 70vh; display: flex; align-items: flex-start; justify-content: center; padding: 40px 16px 64px; background: #F0F2F5; }
+    .gracias-card { background: #fff; border: 1px solid #E1E5EB; border-radius: 12px; padding: 32px 28px; max-width: 520px; width: 100%; text-align: center; box-sizing: border-box; }
+    @media (max-width: 520px) { .gracias-page { padding: 20px 14px 48px; } .gracias-card { padding: 24px 18px; } }
+    .gracias-icon { font-size: 3rem; margin-bottom: 14px; line-height: 1; }
+    .gracias-icon.ok   { color: #16A34A; }
+    .gracias-icon.pend { color: #D97706; }
+    .gracias-icon.err  { color: #CC0000; }
+    .gracias-title { font-size: 1.5rem; font-weight: 800; color: #1A1A2E; margin: 0 0 10px; }
+    .gracias-sub   { font-size: 0.95rem; color: #4B5563; line-height: 1.55; margin: 0 0 20px; }
+    .ref-box { background: #0E1E46; color: #fff; border-radius: 10px; padding: 12px 16px; margin-bottom: 20px; }
+    .ref-label { font-size: 0.75rem; opacity: .85; text-transform: uppercase; letter-spacing: 0.05em; }
+    .ref-val   { font-size: 1.05rem; font-weight: 700; margin-top: 4px; word-break: break-all; }
+    .gracias-pasos { text-align: left; margin: 0 0 22px; padding: 16px; border-radius: 10px; background: #F4F6FB; border: 1px solid #C7CFDF; }
+    .gracias-pasos h2 { font-size: 0.95rem; color: #0E1E46; margin: 0 0 10px; }
+    .gracias-pasos ol { margin: 0; padding: 0; list-style: none; counter-reset: paso; display: flex; flex-direction: column; gap: 10px; }
+    .gracias-pasos li { counter-increment: paso; display: flex; gap: 10px; align-items: flex-start; font-size: 0.9rem; color: #1C2C4D; line-height: 1.45; }
+    .gracias-pasos li::before { content: counter(paso); flex: 0 0 24px; height: 24px; border-radius: 50%; background: #0E1E46; color: #fff; font-size: 0.78rem; font-weight: 800; display: inline-flex; align-items: center; justify-content: center; }
+    .gracias-btns { display: flex; flex-direction: column; gap: 10px; }
+    .gracias-btns a { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 50px; padding: 0 20px; border-radius: 10px; font-weight: 700; font-size: 0.95rem; text-decoration: none; box-sizing: border-box; transition: background 0.15s; }
+    .btn-gracias-primary { background: #CC0000; color: #fff; }
+    .btn-gracias-primary:hover { background: #A30000; color: #fff; }
+    .btn-gracias-sec { background: #fff; color: #0E1E46; border: 1.5px solid #C7CFDF; }
+    .btn-gracias-sec:hover { background: #F4F6FB; }
+    .wa-btn { background: #fff; color: #15803D; border: 1.5px solid #86EFAC; }
+    .wa-btn:hover { background: #F0FDF4; color: #15803D; }
+    .gracias-btns a:focus-visible, .gracias-legal a:focus-visible { outline: 3px solid #0E1E46; outline-offset: 2px; }
+    .gracias-legal { margin: 18px 0 0; font-size: 0.8rem; color: #6B7280; line-height: 1.5; }
+    .gracias-legal a { color: #0E1E46; font-weight: 700; }
   </style>
-  <script src="js/meta-pixel.js?v=3"></script>
+  <script src="js/meta-pixel.js?v=4"></script>
 </head>
 <body>
 
@@ -49,22 +60,19 @@
   <div class="container">
     <div class="header-inner">
       <div class="header-left"></div>
-      <a href="index.html" class="logo"><img src="logo.png?v=3" alt="Virtual Shop Baires" /></a>
+      <a href="index.html" class="logo"><img src="logo.png?v=4" alt="Virtual Shop Baires" /></a>
       <div class="header-actions"></div>
     </div>
   </div>
 </header>
 
-<div class="gracias-page">
+<main class="gracias-page">
   <div class="gracias-card">
 
-    <!-- Ícono y título dinámico -->
-    <div class="gracias-icon ok" id="gracias-icon"><i class="fa-solid fa-circle-check"></i></div>
+    <!-- Ícono, título y texto según cómo volvió de Mercado Pago (todo con textContent) -->
+    <div class="gracias-icon ok" id="gracias-icon" aria-hidden="true"><i class="fa-solid fa-circle-check"></i></div>
     <h1 class="gracias-title" id="gracias-title">¡Gracias por tu compra!</h1>
-    <p class="gracias-sub" id="gracias-sub">
-      Tu pago fue procesado correctamente.<br>
-      En breve nos ponemos en contacto para coordinar el envío.
-    </p>
+    <p class="gracias-sub" id="gracias-sub">Recibimos tu pedido.</p>
 
     <!-- Referencia del pedido -->
     <div class="ref-box" id="ref-box" style="display:none">
@@ -72,21 +80,28 @@
       <div class="ref-val" id="ref-val">—</div>
     </div>
 
+    <!-- Qué sigue -->
+    <div class="gracias-pasos" id="gracias-pasos">
+      <h2>¿Qué sigue?</h2>
+      <ol id="gracias-pasos-lista"></ol>
+    </div>
+
     <div class="gracias-btns">
-      <a href="productos.html" class="btn-gracias-primary">
-        <i class="fa-solid fa-bag-shopping"></i> Seguir comprando
+      <a href="productos.html" class="btn-gracias-primary" id="btn-principal">
+        <i class="fa-solid fa-bag-shopping" aria-hidden="true"></i> <span>Seguir comprando</span>
       </a>
-      <a href="https://wa.me/5491149457266?text=Hola%21+Acabo+de+pagar+por+MercadoPago.+Mi+referencia+es+%23" id="wa-link"
-         target="_blank" class="btn-gracias-sec wa-btn">
-        <i class="fa-brands fa-whatsapp"></i> Consultá por WhatsApp
+      <a href="order-status.html" class="btn-gracias-sec" id="link-seguimiento">
+        <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i> Seguir el estado de mi pedido
       </a>
-      <a href="index.html" class="btn-gracias-sec">
-        <i class="fa-solid fa-house"></i> Volver al inicio
+      <a href="https://wa.me/5491149457266" id="wa-link" target="_blank" rel="noopener" class="wa-btn">
+        <i class="fa-brands fa-whatsapp" aria-hidden="true"></i> Consultá por WhatsApp
       </a>
     </div>
 
+    <p class="gracias-legal">¿Te arrepentiste? Tenés 10 días corridos desde que lo recibís: <a href="/arrepentimiento.html">Botón de arrepentimiento</a></p>
+
   </div>
-</div>
+</main>
 
 <footer>
   <div class="container">
@@ -100,39 +115,70 @@
 document.querySelectorAll(".copyright-year").forEach(el => el.textContent = new Date().getFullYear());
 
 const params = new URLSearchParams(window.location.search);
-const ref    = params.get('ref') || '';
+// La referencia viene de la URL: se limpia y se muestra solo como texto (nunca como HTML)
+const ref    = (params.get('ref') || '').replace(/[^\w\-]/g, '').slice(0, 60);
+const refTxt = (params.get('ref') || '').slice(0, 80);
 const estado = params.get('estado') || 'aprobado';
 
 // Volvió de Mercado Pago con el pago hecho o en proceso: ahora sí se vacía el carrito
 const statusMP = (params.get('collection_status') || params.get('status') || '').toLowerCase();
-if (ref && statusMP !== 'rejected' && statusMP !== 'null') { try { localStorage.removeItem('vsb_cart'); } catch (e) {} }   // pago rechazado: el carrito se conserva para reintentar
+const rechazado = statusMP === 'rejected' || statusMP === 'null' || statusMP === 'cancelled';
+if (ref && !rechazado) { try { localStorage.removeItem('vsb_cart'); } catch (e) {} }   // pago rechazado: el carrito se conserva para reintentar
 
-// Mostrar referencia
-if (ref) {
+// Mostrar referencia (textContent: lo que venga en la URL no se interpreta)
+if (refTxt) {
   document.getElementById('ref-box').style.display = 'block';
-  document.getElementById('ref-val').textContent = ref;
-  const waLink = document.getElementById('wa-link');
-  waLink.href = 'https://wa.me/5491149457266?text=' +
-    encodeURIComponent('Hola! Acabo de pagar por MercadoPago. Mi referencia es ' + ref);
+  document.getElementById('ref-val').textContent = refTxt;
 }
+if (ref) document.getElementById('link-seguimiento').href = 'order-status.html?order=' + encodeURIComponent(ref);
 
 // Píxel de Meta: compra aprobada por Mercado Pago (una sola vez, con lo guardado en el checkout)
 try {
   const c = JSON.parse(localStorage.getItem('vsb_px_compra') || 'null');
-  if (c && estado === 'aprobado' && Date.now() - c.t < 6 * 3600 * 1000 && typeof vsbPixel === 'function') {
-    vsbPixel('Purchase', { content_ids: c.ids, content_type: 'product', num_items: c.n, value: c.value }, 'pedido-' + c.id);
+  if (c && estado === 'aprobado' && !rechazado && Date.now() - c.t < 6 * 3600 * 1000 && typeof vsbPixel === 'function') {
+    vsbPixel('Purchase', { content_ids: c.ids, contents: c.contents || undefined, content_type: 'product', num_items: c.n, value: c.value }, 'pedido-' + (/^[\w-]{4,60}$/.test(ref || '') ? ref : c.id));   // misma ref que el CRM → la API de Conversiones no la cuenta dos veces
     localStorage.removeItem('vsb_px_compra');
   }
 } catch (e) {}
 
-// Estado pendiente (MP lo usa para transferencias bancarias dentro de MP)
-if (estado === 'pendiente') {
-  document.getElementById('gracias-icon').innerHTML = '<i class="fa-solid fa-clock"></i>';
-  document.getElementById('gracias-icon').className = 'gracias-icon pend';
-  document.getElementById('gracias-title').textContent = 'Pago en proceso';
-  document.getElementById('gracias-sub').innerHTML =
-    'Tu pago está siendo procesado por MercadoPago.<br>' +
-    'Cuando se acredite te avisamos y preparamos tu pedido.';
+// Texto, ícono y pasos según el resultado
+function mostrar(icono, clase, titulo, sub, pasos, wa) {
+  const ic = document.getElementById('gracias-icon');
+  ic.className = 'gracias-icon ' + clase;
+  ic.firstElementChild.className = 'fa-solid ' + icono;
+  document.getElementById('gracias-title').textContent = titulo;
+  document.getElementById('gracias-sub').textContent = sub;
+  const ol = document.getElementById('gracias-pasos-lista');
+  ol.replaceChildren(...pasos.map(p => { const li = document.createElement('li'); li.textContent = p; return li; }));
+  document.getElementById('wa-link').href = 'https://wa.me/5491149457266?text=' + encodeURIComponent(wa + (ref ? ' Mi referencia es ' + ref + '.' : ''));
+  document.title = titulo + ' | Virtual Shop Baires';
+}
+
+if (rechazado) {
+  mostrar('fa-circle-xmark', 'err', 'El pago no se completó',
+    'No se te cobró nada. Tu carrito sigue guardado para que lo intentes de nuevo.',
+    ['Volvé al checkout: tus productos siguen ahí.', 'Probá con otra tarjeta o elegí transferencia (10% OFF).', 'Si tenés dudas, escribinos por WhatsApp y te ayudamos.'],
+    'Hola! Intenté pagar con Mercado Pago y no se completó.');
+  const b = document.getElementById('btn-principal');
+  b.href = 'checkout.html';
+  b.lastElementChild.textContent = 'Volver a intentar el pago';
+  b.firstElementChild.className = 'fa-solid fa-rotate-right';
+  document.getElementById('link-seguimiento').style.display = 'none';
+} else if (estado === 'pendiente') {
+  mostrar('fa-clock', 'pend', 'Pago en proceso',
+    'Mercado Pago todavía está acreditando tu pago. No hace falta que pagues de nuevo.',
+    ['Mercado Pago confirma el pago (si fue en efectivo o transferencia dentro de Mercado Pago, puede tardar un poco).', 'Cuando se acredite, te avisamos y preparamos tu pedido.', 'Mientras tanto podés ver el estado en «Seguir el estado de mi pedido».'],
+    'Hola! Hice un pago con Mercado Pago que quedó en proceso.');
+} else if (ref) {
+  mostrar('fa-circle-check', 'ok', '¡Pago recibido!',
+    'Tu pago con Mercado Pago se acreditó. ¡Gracias por tu compra!',
+    ['Mercado Pago te manda el comprobante del pago por email.', 'Preparamos tu pedido y te avisamos por WhatsApp o email cuando sale (o cuando lo podés retirar).', 'Podés ver en qué etapa está desde «Seguir el estado de mi pedido».'],
+    'Hola! Acabo de pagar por Mercado Pago.');
+} else {
+  mostrar('fa-circle-check', 'ok', '¡Gracias por tu compra!',
+    'Recibimos tu pedido. Te mandamos el resumen por email.',
+    ['Si pagaste por transferencia y todavía no subiste el comprobante, subilo desde «Seguir el estado de mi pedido» con tu número de pedido y email.', 'Cuando confirmemos el pago, preparamos tu pedido.', 'Te avisamos por WhatsApp o email cuando sale.'],
+    'Hola! Tengo una consulta sobre mi pedido.');
 }
 </script>
 <script>
@@ -143,6 +189,6 @@ if ('serviceWorker' in navigator) {
   });
 }
 </script>
-<script src="js/mejoras-ui.js?v=4"></script>
+<script src="js/mejoras-ui.js?v=5"></script>
 </body>
 </html>

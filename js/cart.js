@@ -56,6 +56,18 @@ const Cart = (() => {
     });
   }
 
+  // ¿Sigue a la venta? Solo se decide con el catálogo ya cargado y sin error (si no, se da por disponible).
+  // Los productos sin stock no aparecen en el catálogo de la web (MOSTRAR_AGOTADOS = false).
+  function disponibleAhora(item) {
+    if (typeof PRODUCTOS === "undefined" || !Array.isArray(PRODUCTOS) || PRODUCTOS.length < 10) return true;
+    if (typeof CATALOGO_ERROR !== "undefined" && CATALOGO_ERROR) return true;
+    const p = PRODUCTOS.find(x => x.nombre === item.nombre && (!item.categoria || x.categoria === item.categoria));
+    if (!p || p.agotado) return false;
+    if (!p.tieneVariantes || (!item.color && !item.talle)) return true;
+    const v = (p.variantes || []).find(v => (v.color || null) === (item.color || null) && (v.talle || null) === (item.talle || null));
+    return !v || v.stock !== false;
+  }
+
   function renderCart() {
     const container = document.getElementById("cart-items");
     const totalEl   = document.getElementById("cart-total");
@@ -70,26 +82,31 @@ const Cart = (() => {
       return;
     }
 
+    // Los datos del carrito vienen del navegador (localStorage): se escapan antes de insertarlos
+    const esc = t => String(t == null ? "" : t).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
     container.innerHTML = items.map(item => {
       const varInfo = [item.color, item.talle].filter(Boolean).join(" / ");
-      const varHTML = varInfo ? `<div class="cart-item-variant">${varInfo}</div>` : "";
+      const varHTML = varInfo ? `<div class="cart-item-variant">${esc(varInfo)}</div>` : "";
+      const key = esc(String(item.cartKey).replace(/\\/g, "\\\\").replace(/'/g, "\\'"));
       const imgHTML = item.imagen
-        ? `<img src="${typeof fotoSrc === 'function' ? fotoSrc(item.imagen) : item.imagen}" style="${typeof fotoEstilo === 'function' ? fotoEstilo(item.imagen) : ''}" alt="${item.nombre}" onerror="typeof fotoRespaldo === 'function' && fotoRespaldo(this)" />`
+        ? `<img src="${esc(typeof fotoSrc === 'function' ? fotoSrc(item.imagen) : item.imagen)}" style="${esc(typeof fotoEstilo === 'function' ? fotoEstilo(item.imagen) : '')}" alt="${esc(item.nombre)}" onerror="typeof fotoRespaldo === 'function' && fotoRespaldo(this)" />`
         : `<i class="fa-solid fa-box-open"></i>`;
+      const sinStock = !disponibleAhora(item);
       return `
-        <div class="cart-item">
+        <div class="cart-item${sinStock ? ' cart-item-sinstock' : ''}">
           <div class="cart-item-img">${imgHTML}</div>
           <div class="cart-item-info">
-            <h4>${item.nombre}</h4>
+            <h4>${esc(item.nombre)}</h4>
             ${varHTML}
+            ${sinStock ? '<div class="cart-item-aviso" role="status">Se agotó: quitalo para seguir con la compra</div>' : ''}
             <div class="item-price">${formatPrecio(item.precio)}</div>
             <div class="cart-item-qty">
-              <button type="button" class="qty-btn" aria-label="Restar una unidad" onclick="Cart.decQty('${item.cartKey}')">−</button>
-              <span aria-label="Cantidad">${item.qty}</span>
-              <button type="button" class="qty-btn" aria-label="Sumar una unidad" onclick="Cart.incQty('${item.cartKey}')">+</button>
+              <button type="button" class="qty-btn" aria-label="Restar una unidad" onclick="Cart.decQty('${key}')">−</button>
+              <span aria-label="Cantidad">${Number(item.qty) || 1}</span>
+              <button type="button" class="qty-btn" aria-label="Sumar una unidad" onclick="Cart.incQty('${key}')">+</button>
             </div>
           </div>
-          <button type="button" class="remove-item" aria-label="Quitar del carrito" onclick="Cart.remove('${item.cartKey}')">✕</button>
+          <button type="button" class="remove-item" aria-label="Quitar del carrito" onclick="Cart.remove('${key}')">✕</button>
         </div>`;
     }).join("");
 
@@ -136,7 +153,7 @@ const Cart = (() => {
       });
     }
     save();
-    if (typeof vsbPixel === "function") vsbPixel("AddToCart", { content_ids: [String(p.id)], content_name: p.nombre, content_type: "product", value: finalPrecio });
+    if (typeof vsbPixel === "function") vsbPixel("AddToCart", { content_ids: [vsbIdProducto(p.nombre)], contents: [{ id: vsbIdProducto(p.nombre), quantity: 1, item_price: finalPrecio }], content_name: p.nombre, content_type: "product", value: finalPrecio });
     showToast(`✓ ${p.nombre} agregado al carrito`);
   }
 
@@ -192,11 +209,12 @@ const Cart = (() => {
   updateBadge();
   renderCart();
 
-  return { add, remove, incQty, decQty, getItems, getTotal, clear, actualizarPrecios };
+  return { add, remove, incQty, decQty, getItems, getTotal, clear, actualizarPrecios, refrescar: renderCart };
 })();
 
 // Panel del carrito
 function openCart() {
+  if (Cart.refrescar) Cart.refrescar();
   document.getElementById("cart-overlay").classList.add("open");
   document.getElementById("cart-panel").classList.add("open");
   document.body.style.overflow = "hidden";

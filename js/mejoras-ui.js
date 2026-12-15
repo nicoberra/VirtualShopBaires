@@ -141,7 +141,24 @@
     }
   }
 
+  /* ----------------------------------------------------------------
+   * Enlaces legales en el pie de todas las páginas (Ley 24.240 y Res. 424/2020):
+   * botón de arrepentimiento bien visible + defensa del consumidor
+   * ---------------------------------------------------------------- */
+  function enlacesLegales() {
+    document.querySelectorAll('.footer-bottom').forEach(function (fb) {
+      if (fb.querySelector('.pie-legal')) return;
+      var d = document.createElement('div');
+      d.className = 'pie-legal';
+      d.innerHTML = '<a href="/arrepentimiento.html" class="pie-arrepentimiento">Botón de arrepentimiento</a>' +
+        '<a href="/faq.html#garantia">Garantía y devoluciones</a>' +
+        '<a href="https://www.argentina.gob.ar/produccion/defensadelconsumidor/formulario" target="_blank" rel="noopener">Defensa de las y los consumidores</a>';
+      fb.appendChild(d);
+    });
+  }
+
   function init() {
+    enlacesLegales();
     swapLogoWebP();
     handleReducedMotion();
     setupCartFeedback();

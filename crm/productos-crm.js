@@ -12,12 +12,21 @@ function crmToken() {
 }
 
 // POST con respuesta legible (sirve para descripciones largas)
-async function crmEnviar(params) {
-  const body = new URLSearchParams({ token: crmToken(), ...params });
+// Sesión vencida: igual que crm() en panel.js / panel-ops.js (v38). Se vuelve a entrar en silencio con el
+// dispositivo de confianza y se repite el envío UNA vez; si no se puede, queda el aviso «Sesión vencida» arriba.
+// Nunca se recarga la página. Si el dispositivo fue dado de baja, _reloguearSilencioso ya limpia la pantalla.
+async function crmEnviar(params, reintento) {
+  const token = crmToken();
+  const body = new URLSearchParams({ token, ...params });
   const r = await fetch(CRM_URL, { method: 'POST', body });
   const data = await r.json();
   if (data && data.ok === false && data.error === 'auth') {
-    toast('La sesión venció, volvé a entrar', 'err');
+    if (!reintento && typeof _reloguearSilencioso === 'function') {
+      ['crm_token', 'ops_crm_token'].forEach(k => { if (sessionStorage.getItem(k) === token) sessionStorage.removeItem(k); });
+      if (await _reloguearSilencioso(token)) return crmEnviar(params, true);
+    }
+    if (typeof _avisoSesionVencida === 'function') _avisoSesionVencida();
+    else toast('La sesión venció, volvé a entrar', 'err');
     throw new Error('auth');
   }
   return data;

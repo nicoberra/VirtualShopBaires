@@ -12,7 +12,7 @@
   <meta name="apple-mobile-web-app-title" content="VSB Tienda" />
   <meta name="robots" content="noindex" />
   <link rel="icon" href="/icon-vsb.webp?v=3" type="image/webp" />
-  <link rel="stylesheet" href="css/styles.css?v=33" />
+  <link rel="stylesheet" href="css/styles.css?v=34" />
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" />
   <style>
     html, body { overflow-x: hidden; }
@@ -38,6 +38,11 @@
     .badge-confirmado { background: rgba(0,180,80,0.12); color: #00B450; }
     .badge-rechazado { background: rgba(204,18,18,0.12); color: var(--red); }
     .badge-efectivo { background: rgba(27,43,75,0.15); color: var(--accent); }
+    /* Link de Mercado Pago vencido sin pago (48 h): gris y tachado suave, no se confunde con «pendiente» */
+    .badge-vencido { background: rgba(120,120,130,0.14); color: var(--gray); border: 1px dashed rgba(120,120,130,0.45); }
+    .mc-vencido-nota { font-size: 0.78rem; color: var(--gray); margin: -4px 0 10px; }
+    .mc-seguimiento { font-size: 0.82rem; color: var(--white); margin-bottom: 10px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+    .mc-seguimiento code { font-family: inherit; font-weight: 700; letter-spacing: .02em; background: var(--black-2); padding: 2px 8px; border-radius: 6px; user-select: all; }
     .mc-order-products { font-size: 0.82rem; color: var(--gray); margin-bottom: 10px; border-top: 1px solid var(--black-2); padding-top: 10px; }
     .mc-order-footer { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; }
     .mc-total { font-size: 1rem; font-weight: 800; color: var(--white); }
@@ -72,7 +77,7 @@
           <button type="submit" aria-label="Buscar"><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i></button>
         </form>
       </div>
-      <a href="index.html" class="logo"><img src="logo.png?v=3" alt="Virtual Shop Baires" /></a>
+      <a href="index.html" class="logo"><img src="logo.png?v=4" alt="Virtual Shop Baires" /></a>
       <div class="header-actions">
         <a href="mi-cuenta.html" class="user-action-btn" id="header-user-btn" style="display:none" aria-label="Mi cuenta"><i class="fa-solid fa-circle-user" aria-hidden="true"></i></a>
         <button class="cart-action-btn" onclick="openCart()" aria-label="Carrito de compras"><i class="fa-solid fa-cart-shopping" aria-hidden="true"></i><span id="cart-label" aria-live="polite">0</span></button>
@@ -129,9 +134,9 @@
   </div>
 </div>
 
-<script src="js/cart.js?v=9"></script>
+<script src="js/cart.js?v=10"></script>
 <script src="js/main.js?v=11"></script>
-<script src="js/mejoras-ui.js?v=4"></script>
+<script src="js/mejoras-ui.js?v=5"></script>
 <script src="js/cuenta.js?v=2"></script>
 <script>
 const APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbwovdDoOyb7WN-Hw-WpThWqpTCOWVHxuzaaTt1PH3lwiJ8ju_PigCFVgsEiRrbgE3dN/exec";
@@ -178,9 +183,20 @@ function badgeHtml(estadoPago, metodoPago) {
     "PAGO CONFIRMADO":         ["badge-confirmado", "fa-circle-check", "Pago confirmado"],
     "PAGO RECHAZADO":          ["badge-rechazado",  "fa-circle-xmark", "Pago rechazado"],
     "PAGO REEMBOLSADO":        ["badge-rechazado",  "fa-rotate-left", "Pago reembolsado"],
+    "Link de pago vencido":    ["badge-vencido",    "fa-hourglass-end", "Link de pago vencido"],
   };
   const [cls, icon, label] = map[estadoPago] || ["badge-pendiente", "fa-clock", estadoPago || "—"];
   return `<span class="mc-badge ${cls}"><i class="fa-solid ${icon}" style="margin-right:4px;"></i>${escMC(label)}</span>`;
+}
+
+// Número de seguimiento del envío: link solo si la oficina cargó el link del correo (https); con el formato
+// internacional terminado en AR se aclara que es del Correo Argentino. Nada inventado.
+function segHtml(seg) {
+  const s = String(seg ?? "").trim();
+  if (!s) return "";
+  if (/^https:\/\/[^\s"'<>]+$/i.test(s)) return `<div class="mc-seguimiento"><i class="fa-solid fa-truck-fast" style="color:var(--red)"></i> Tu envío: <a class="mc-link" href="${escMC(s)}" target="_blank" rel="noopener noreferrer">Ver dónde está</a></div>`;
+  const correo = /^[A-Z]{2}\d{9}AR$/i.test(s.replace(/\s/g, "")) ? " (Correo Argentino)" : "";
+  return `<div class="mc-seguimiento"><i class="fa-solid fa-truck-fast" style="color:var(--red)"></i> Nº de seguimiento: <code>${escMC(s)}</code>${correo}</div>`;
 }
 
 function escMC(s) {
@@ -245,6 +261,8 @@ async function cargarCompras(u) {
             </div>
             ${badgeHtml(o.estadoPago, o.metodoPago)}
           </div>
+          ${o.estadoPago === "Link de pago vencido" ? `<div class="mc-vencido-nota">Pasaron 48 h sin pago y el pedido se canceló. Si todavía lo querés, hacé la compra de nuevo.</div>` : ""}
+          ${segHtml(o.seguimiento)}
           <div class="mc-order-products">${productosText}</div>
           <div class="mc-order-footer">
             <div class="mc-total">${fmt(o.total)}</div>

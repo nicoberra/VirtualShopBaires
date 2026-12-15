@@ -2215,3 +2215,63 @@ html.arrastrando-foto, html.arrastrando-foto * { cursor: grabbing !important; us
   html.ventana-abierta, html.ventana-abierta body { overflow: hidden; }
   .modal-backdrop, .modal-body, .mprod-body { overscroll-behavior: contain; }
 }
+
+/* ─── AVISO CON «DESHACER» (v38) ─────────────────────────── */
+.aviso-deshacer {
+  /* Arriba, debajo del aviso común (.toast): mismo criterio que el toast, solo con top (ERR 2026-12-07) */
+  position: fixed; left: 50%; top: calc(72px + env(safe-area-inset-top, 0px)); z-index: 1099;
+  display: flex; align-items: center; gap: 12px; overflow: hidden;
+  max-width: calc(100vw - 24px); padding: 10px 12px 12px 16px;
+  background: var(--text); color: #fff; border-radius: 12px;
+  box-shadow: 0 10px 30px rgba(15, 23, 42, .28);
+  font-size: .9rem; font-weight: 600;
+  transform: translate(-50%, -12px); opacity: 0; pointer-events: none;
+  transition: transform .22s cubic-bezier(.2, .8, .2, 1), opacity .18s ease;
+}
+.aviso-deshacer.show { transform: translate(-50%, 0); opacity: 1; pointer-events: auto; }
+.aviso-deshacer-btn {
+  flex-shrink: 0; min-height: 36px; padding: 6px 12px; border: 0; border-radius: 8px;
+  background: rgba(255,255,255,.14); color: #fff; font: inherit; font-weight: 700; cursor: pointer;
+  transition: background-color .15s ease, transform .1s ease;
+}
+.aviso-deshacer-btn:hover { background: rgba(255,255,255,.24); }
+.aviso-deshacer-btn:active { transform: scale(.97); }
+.aviso-deshacer-btn:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.aviso-deshacer-btn:disabled { opacity: .6; cursor: default; }
+.aviso-deshacer-barra {
+  position: absolute; left: 0; bottom: 0; height: 3px; width: 100%; background: var(--green);
+  transform-origin: left; animation: aviso-deshacer-tiempo linear forwards;
+}
+@keyframes aviso-deshacer-tiempo { from { transform: scaleX(1); } to { transform: scaleX(0); } }
+@media (prefers-reduced-motion: reduce) {
+  .aviso-deshacer { transition: opacity .15s ease; transform: translate(-50%, 0); }
+  .aviso-deshacer-barra { animation: none; }
+}
+
+/* ─── BANDEJA «PARA HACER HOY» (v38) ─────────────────────── */
+.bandeja-hoy { margin-bottom: 16px; border-left: 4px solid var(--red); }
+.bandeja-hoy[hidden] { display: none; }
+.bandeja-tit { display: flex; align-items: baseline; gap: 8px; font-size: 1.05rem; font-weight: 800; margin-bottom: 10px; }
+.bandeja-tit small { font-weight: 600; color: var(--text2); font-size: .8rem; }
+.bandeja-grupos { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
+.bandeja-grupo { background: var(--bg3); border: 1px solid var(--border); border-radius: var(--radius); padding: 10px 12px; }
+.bandeja-grupo h3 { display: flex; align-items: center; gap: 8px; font-size: .88rem; margin-bottom: 6px; }
+.bandeja-grupo h3 .bandeja-n { margin-left: auto; min-width: 24px; padding: 1px 8px; border-radius: 999px; background: var(--red); color: #fff; font-size: .75rem; text-align: center; }
+.bandeja-item { display: flex; align-items: center; gap: 8px; width: 100%; padding: 7px 4px; border: 0; border-top: 1px solid var(--border); background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; border-radius: 6px; transition: background-color .15s ease; }
+.bandeja-item:first-of-type { border-top: 0; }
+.bandeja-item:hover { background: var(--bg4); }
+.bandeja-item:focus-visible { outline: 2px solid var(--blue); outline-offset: 1px; }
+.bandeja-item-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.bandeja-item-txt b { font-size: .86rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bandeja-item-txt small { font-size: .76rem; color: var(--text2); }
+.bandeja-item .btn-sm { flex-shrink: 0; }
+.bandeja-mas { margin-top: 6px; }
+.bandeja-vacia { color: var(--text2); font-size: .88rem; }
+
+/* ─── SEGUIMIENTO, REEMBOLSO PARCIAL, RECURRENTES, CARGAR MÁS (v38) ─── */
+.ped-seguimiento { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; flex-basis: 100%; }
+.ped-seg-input { flex: 1 1 200px; max-width: 340px; min-height: 36px; font-size: 16px; }
+.ped-seg-link { font-weight: 700; color: var(--blue); }
+.ped-reembolso { flex-basis: 100%; color: var(--yellow); font-weight: 600; }
+.cli-recurrente { display: inline-block; margin-left: 6px; padding: 1px 8px; border-radius: 999px; background: rgba(22,163,74,.12); color: var(--green); font-size: .72rem; font-weight: 700; vertical-align: middle; }
+.ped-mas { display: flex; justify-content: center; padding: 14px; }

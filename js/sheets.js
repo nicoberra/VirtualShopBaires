@@ -67,14 +67,45 @@ function _writeCache(key, data) {
 //  IMÁGENES LOCALES (manifest estático en el repo)
 // ---------------------------------------------------------------------------
 
-async function cargarImagenes() {
+// images-manifest.json pesa ~230 KB y desde 2026-10 las fotos salen de Supabase. Solo hace falta para los
+// pocos productos que todavía no tienen galería en Supabase: tools/generar_seo.py arma
+// images-manifest-min.json (unos KB) con esos. El completo se baja únicamente si igual falta alguna foto
+// o si Supabase no respondió. Las fotos de Supabase siempre tienen prioridad.
+let _manifestCargado = false, _manifestMinCargado = false;
+async function _sumarManifest(url) {
   // Sin copia guardada en el navegador: una lista vieja de fotos mostraba imágenes que ya no existen
   try {
-    const res = await _fetchWithTimeout("images-manifest.json", 8000);
-    IMAGE_MAP = await res.json();
+    const res = await _fetchWithTimeout(url, 8000);
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    const man = await res.json();
+    Object.entries(man || {}).forEach(([cat, m]) => { IMAGE_MAP[cat] = Object.assign({}, m, IMAGE_MAP[cat] || {}); });
   } catch (e) {
-    console.warn("No se pudo cargar el manifest de imágenes:", e.message);
+    console.warn("No se pudo cargar " + url + ":", e.message);
   }
+}
+async function cargarImagenes(completo = true) {
+  if (_manifestCargado) return;
+  if (completo) { _manifestCargado = true; return _sumarManifest("images-manifest.json"); }
+  if (_manifestMinCargado) return;
+  _manifestMinCargado = true;
+  return _sumarManifest("images-manifest-min.json");
+}
+
+// ---------------------------------------------------------------------------
+//  MINIATURAS (tarjetas y grillas)
+//  tools/miniaturas.py crea img/min/productos/<carpeta>/<nombre>.webp (600 px, ~50 KB) de cada foto
+//  img/productos/<carpeta>/<nombre>.jpg (~200 KB). Si la miniatura todavía no existe en el servidor,
+//  vercel.json reescribe esa dirección a la foto original: nunca queda rota.
+//  Uso en tarjetas:  fotoSrc(urlMiniatura(url))   (el encuadre "#vsb=..." se conserva)
+//  Fotos recién subidas (menos de 30 min, la hora va en el nombre) se devuelven sin cambio para que
+//  fotoSrc las siga mostrando desde GitHub mientras se publican.
+// ---------------------------------------------------------------------------
+function urlMiniatura(url) {
+  const s = String(url || "");
+  const i = s.indexOf("#"), base = i < 0 ? s : s.slice(0, i), enc = i < 0 ? "" : s.slice(i);
+  const m = /^(https:\/\/virtualshopbaires\.com\.ar\/|\/)?img\/productos\/(.+-(\d{13}))\.jpg$/i.exec(base);
+  if (!m || Date.now() - Number(m[3]) < 30 * 60 * 1000) return s;
+  return (m[1] || "") + "img/min/productos/" + m[2] + ".webp" + enc;
 }
 
 // Normaliza un string: minúsculas, sin tildes, sin caracteres especiales
@@ -389,17 +420,21 @@ async function cargarProductos() {
   try { localStorage.removeItem(_CACHE_DATA); localStorage.removeItem(_CACHE_IMAGES); } catch {}
   mostrarCargando();
   try {
-    // 1. Cargar imágenes desde Drive (en paralelo con categorías)
-    const [hojas] = await Promise.all([
-      obtenerCategorias(),
-      cargarImagenes(),
-    ]);
-    // Fotos guardadas en Supabase (si la tienda lee de ahí) tienen prioridad sobre el manifest
+    // 1. Categorías y fotos. Con Supabase las fotos ya vienen en el catálogo: el manifest viejo solo si hace falta
+    const hojas = await obtenerCategorias();
     if (_sbImagenes) Object.entries(_sbImagenes).forEach(([cat, m]) => { IMAGE_MAP[cat] = Object.assign(IMAGE_MAP[cat] || {}, m); });
+    else await cargarImagenes();
 
     // 2. Cargar hojas de productos (omitir categorías externas)
     const hojasCargables = hojas.filter(h => !Object.keys(CATS_EXTERNAS).includes(h.toLowerCase().trim()));
-    const resultados = await Promise.all(hojasCargables.map(h => fetchHoja(h)));
+    let resultados = await Promise.all(hojasCargables.map(h => fetchHoja(h)));
+    // Algún producto sin fotos en Supabase: primero el manifest mínimo y, si igual falta alguna, el completo
+    const faltanFotos = () => resultados.some(l => l.some(p => !p.imagenes || !p.imagenes.length));
+    for (const completo of [false, true]) {
+      if (_manifestCargado || !faltanFotos()) break;
+      await cargarImagenes(completo);
+      resultados = await Promise.all(hojasCargables.map(h => fetchHoja(h)));
+    }
 
     // 3. Combinar y asignar IDs (descartar productos con precio 0 sin descripción — fallback de gviz)
     let id = 1;
@@ -408,6 +443,7 @@ async function cargarProductos() {
       .map(p => ({ ...p, orden: _sbOrden[p.categoria + "|" + String(p.nombre).trim()], categoria: CATEGORY_ALIASES[p.categoria] || p.categoria, id: id++ }));
     // Sin stock: desde 2026-11-16 NO se muestran en la web (pedido del dueño). Con true vuelven al final con "Avisame cuándo entra"
     const yaEsta = new Set(PRODUCTOS.map(p => p.categoria + "|" + p.nombre));
+    if (MOSTRAR_AGOTADOS && !_manifestCargado && _sbAgotados.some(a => !getImagenesDrive(a.categoria, a.nombre).length)) await cargarImagenes();
     if (MOSTRAR_AGOTADOS) _sbAgotados.forEach(a => {
       const cat = CATEGORY_ALIASES[a.categoria] || a.categoria;
       if (yaEsta.has(cat + "|" + a.nombre) || !hojasCargables.includes(a.categoria)) return;

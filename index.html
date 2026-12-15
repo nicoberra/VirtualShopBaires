@@ -8,7 +8,7 @@
   <meta name="description" content="Tienda de productos importados en Buenos Aires: autos a escala, inflables, fitness, camping y hogar. Precio de importador directo. ¡Comprá online!" />
   <meta property="og:title" content="Tienda de productos importados | Virtual Shop Baires" />
   <meta property="og:description" content="Tienda de productos importados en Buenos Aires: autos a escala, inflables, fitness, camping y hogar. Precio de importador directo. ¡Comprá online!" />
-  <meta property="og:image" content="https://virtualshopbaires.com.ar/logo.png?v=3" />
+  <meta property="og:image" content="https://virtualshopbaires.com.ar/logo.png?v=4" />
   <meta property="og:url" content="https://virtualshopbaires.com.ar/" />
   <meta property="og:type" content="website" />
   <link rel="canonical" href="https://virtualshopbaires.com.ar/" />
@@ -110,25 +110,75 @@
     ]
   }
   </script>
-  <link rel="stylesheet" href="css/styles.css?v=33" />
+  <link rel="stylesheet" href="css/styles.css?v=34" />
   <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin />
   <link rel="preconnect" href="https://docs.google.com" />
   <link rel="dns-prefetch" href="https://script.google.com" />
   <!-- Font Awesome: carga asíncrona para no bloquear el render -->
+  <link rel="preload" as="image" href="img/destacadas/verano-playa.webp" type="image/webp" />
   <link rel="preload" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" as="style" crossorigin onload="this.onload=null;this.rel='stylesheet'" />
   <noscript><link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" /></noscript>
-  <script src="js/meta-pixel.js?v=3"></script>
+  <script src="js/meta-pixel.js?v=4"></script>
 <style>
+  /* ── Portada de temporada (hv) ── */
+  .hv { background: linear-gradient(180deg, #F4F6FA 0%, #FFFFFF 100%); padding: 44px 0 40px; overflow: hidden; }
+  .hv-inner { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); gap: 40px; align-items: center; }
+  .hv-eyebrow { display: inline-flex; align-items: center; gap: 8px; margin: 0 0 14px; padding: 6px 12px; border-radius: 999px; background: #FFF1F1; color: #B30A10; font-weight: 700; font-size: .82rem; letter-spacing: .06em; text-transform: uppercase; }
+  .hv-punto { width: 8px; height: 8px; border-radius: 50%; background: #D10D15; }
+  .hv-titulo { margin: 0; color: #0E1E46; font-family: 'Kanit', 'Segoe UI', sans-serif; font-weight: 800; font-style: normal; font-size: clamp(2rem, 4.2vw, 3.4rem); line-height: 1.04; letter-spacing: -.02em; text-wrap: balance; }
+  .hv-titulo .kw-line { display: block; font-size: .36em; font-weight: 600; letter-spacing: .02em; color: #4B5568; margin-bottom: 10px; }
+  .hv-rojo { color: #D10D15; }
+  .hv-sub { margin: 16px 0 0; max-width: 34ch; color: #374151; font-size: 1.08rem; line-height: 1.5; }
+  .hv-botones { display: flex; gap: 10px; margin-top: 24px; flex-wrap: wrap; }
+  .hv-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 50px; padding: 0 26px; border-radius: 10px; font-weight: 700; font-size: 1rem; text-decoration: none; transition: transform .15s ease, background-color .2s ease, border-color .2s ease; }
+  .hv-btn:active { transform: scale(.97); }
+  .hv-btn-rojo { background: #D10D15; color: #fff; }
+  .hv-btn-rojo:hover { background: #A80A10; }
+  .hv-btn-borde { border: 1.5px solid #CBD2DE; color: #0E1E46; background: #fff; }
+  .hv-btn-borde:hover { border-color: #0E1E46; }
+  .hv-btn-borde i { color: #1EA952; font-size: 1.15rem; }
+  .hv-btn:focus-visible { outline: 3px solid #0E1E46; outline-offset: 3px; }
+  .hv-confianza { list-style: none; margin: 22px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px 18px; color: #4B5568; font-size: .9rem; }
+  .hv-confianza li { display: flex; align-items: center; gap: 6px; }
+  .hv-confianza li::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: #0E1E46; opacity: .35; }
+  .hv-confianza b { color: #0E1E46; }
+  .hv-fotos { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; align-items: start; }
+  .hv-foto { position: relative; display: block; border-radius: 14px; overflow: hidden; aspect-ratio: 9 / 16; background: #E8ECF3; box-shadow: 0 14px 30px -18px rgba(14, 30, 70, .45); text-decoration: none; }
+  .hv-foto:nth-child(2) { margin-top: 28px; }
+  .hv-foto img { width: 100%; height: 100%; object-fit: cover; display: block; transition: transform .5s cubic-bezier(.2, .7, .2, 1); }
+  .hv-foto span { position: absolute; left: 10px; bottom: 10px; padding: 6px 12px; border-radius: 999px; background: rgba(255,255,255,.94); color: #0E1E46; font-weight: 700; font-size: .85rem; }
+  .hv-foto:hover img { transform: scale(1.04); }
+  .hv-foto:focus-visible { outline: 3px solid #D10D15; outline-offset: 3px; }
+  @media (max-width: 860px) {
+    .hv { padding: 22px 0 26px; }
+    .hv-inner { grid-template-columns: 1fr; gap: 22px; }
+    .hv-titulo { font-size: clamp(1.9rem, 8.4vw, 2.5rem); }
+    .hv-sub { font-size: 1rem; margin-top: 12px; }
+    .hv-botones { margin-top: 18px; }
+    .hv-botones .hv-btn { flex: 1; padding: 0 14px; }
+    .hv-confianza { margin-top: 16px; font-size: .84rem; }
+    .hv-fotos { gap: 8px; }
+    .hv-foto { border-radius: 12px; }
+    .hv-foto:nth-child(2) { margin-top: 0; }
+    .hv-foto span { left: 6px; bottom: 6px; padding: 4px 9px; font-size: .74rem; }
+    /* Celular: las fotos van entre el texto y los botones, a la vista sin bajar */
+    .hv-inner { display: flex; flex-direction: column; gap: 0; }
+    .hv-texto { display: contents; }
+    .hv-eyebrow { order: 1; align-self: flex-start; margin-bottom: 10px; }
+    .hv-titulo { order: 2; }
+    .hv-sub { order: 3; }
+    .hv-fotos { order: 4; margin-top: 16px; }
+    .hv-botones { order: 5; align-self: stretch; flex-wrap: nowrap; }
+    .hv-btn { white-space: nowrap; }
+    .hv-confianza { order: 6; }
+  }
+  .hv-titulo .kw-line { font-style: normal; }
+  @media (prefers-reduced-motion: reduce) { .hv-foto img, .hv-btn { transition: none; } .hv-foto:hover img { transform: none; } }
   /* Confianza real, bien a la vista debajo de los botones */
   .hero-confianza { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px 6px; margin: 16px 0 0; font-size: .86rem; color: rgba(255,255,255,.9); text-shadow: 0 1px 8px rgba(0,0,0,.35); }
   .hero-confianza b { font-weight: 800; }
   .hc-estrellas { color: #ffc107; letter-spacing: 1px; font-size: .95rem; }
   @media (max-width: 480px) {
-    /* Celular: el video se saca para que los productos con precio aparezcan enseguida */
-    .hero-video-bg .hero-video-grid { display: none !important; }
-    .hero-video-bg > .container { padding-top: 20px; padding-bottom: 22px; }
-    .hero-video-bg { padding-bottom: 0 !important; }
-    .hero-video-bg .hero-split-inner { padding: 0 !important; }
     .hero-confianza { color: #333; text-shadow: none; font-size: .82rem; margin-top: 14px; }
     .products-section { padding-top: 22px; }
     .products-section .section-header { margin-bottom: 14px; }
@@ -136,12 +186,6 @@
     .products-section .section-header p { display: none; }
     .hero-confianza { flex-direction: column; gap: 2px; }
     .hero-confianza > span { white-space: nowrap; }
-    /* Los dos botones en una fila: ocupan la mitad de alto y los productos suben */
-    .hero-video-bg .hero-buttons { flex-direction: row; gap: 8px; }
-    .hero-video-bg .hero-buttons .btn-primary { flex: 1.35; padding-left: 10px; padding-right: 10px; }
-    .hero-video-bg .hero-buttons .btn-wa { flex: 1; padding-left: 10px; padding-right: 10px; font-size: 0; }
-    .hero-video-bg .hero-buttons .btn-wa i { font-size: 1.1rem; }
-    .hero-video-bg .hero-buttons .btn-wa::after { content: 'WhatsApp'; font-size: .9rem; margin-left: 6px; }
   }
   /* Videos en uso: solo en el celular (en la compu los videos están en la portada) */
   .videos-uso { display: none; }
@@ -211,7 +255,7 @@
           <button type="submit" aria-label="Buscar"><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i></button>
         </form>
       </div>
-      <a href="index.html" class="logo"><img src="logo.png?v=3" alt="Virtual Shop Baires" /></a>
+      <a href="index.html" class="logo"><img src="logo.png?v=4" alt="Virtual Shop Baires" /></a>
       <div class="header-actions">
         <a href="https://wa.me/5491149457266" target="_blank" rel="noopener" class="social-icon-btn si-wa" aria-label="WhatsApp"><i class="fa-brands fa-whatsapp" aria-hidden="true"></i></a>
         <a href="https://www.instagram.com/virtualshopbaires" target="_blank" rel="noopener" class="social-icon-btn si-ig" aria-label="Instagram"><i class="fa-brands fa-instagram" aria-hidden="true"></i></a>
@@ -249,11 +293,6 @@
 </header>
 
 <!-- CAROUSEL CATEGORÍAS INFINITO -->
-<!-- Badges móvil: arriba de las categorías (solo visible en celular) -->
-<div class="hero-badges hero-badges-top" aria-hidden="true">
-  <span class="hero-badge-off">💳 10% OFF por transferencia</span>
-  <span class="hero-badge-direct">📦 Importador directo</span>
-</div>
 <div class="cat-carousel-outer">
   <button class="cat-arrow cat-arrow-prev" id="cat-prev" aria-label="Anterior"><i class="fa-solid fa-chevron-left"></i></button>
   <div class="cat-carousel-wrap" id="cat-carousel-wrap">
@@ -271,54 +310,30 @@
   <button class="cat-arrow cat-arrow-next" id="cat-next" aria-label="Siguiente"><i class="fa-solid fa-chevron-right"></i></button>
 </div><!-- /cat-carousel-outer -->
 
-<!-- HERO -->
-<section class="hero hero-split hero-video-bg">
-
-
-  <!-- GRILLA DE 4 VIDEOS DE FONDO -->
-  <!-- Subí tus 4 videos a Supabase Storage → bucket "videos" y reemplazá los src -->
-  <div class="hero-video-grid" id="hero-video-grid" aria-hidden="true">
-    <div class="hero-phone-frame"><i class="hp-botones" aria-hidden="true"></i>
-      <video class="hero-vid" muted loop playsinline preload="none" poster="videos/hero1.jpg">
-        <source src="videos/hero1.mp4" type="video/mp4" />
-      </video>
-    </div>
-    <div class="hero-phone-frame"><i class="hp-botones" aria-hidden="true"></i>
-      <video class="hero-vid" muted loop playsinline preload="none" poster="videos/hero2.jpg">
-        <source src="videos/hero2.mp4" type="video/mp4" />
-      </video>
-    </div>
-    <div class="hero-phone-frame"><i class="hp-botones" aria-hidden="true"></i>
-      <video class="hero-vid" muted loop playsinline preload="none" poster="videos/hero3.jpg">
-        <source src="videos/hero3.mp4" type="video/mp4" />
-      </video>
-    </div>
-    <div class="hero-phone-frame"><i class="hp-botones" aria-hidden="true"></i>
-      <video class="hero-vid" muted loop playsinline preload="none" poster="videos/hero4.jpg">
-        <source src="videos/hero4.mp4" type="video/mp4" />
-      </video>
-    </div>
-  </div>
-  <div class="hero-video-overlay"></div>
-
-  <div class="container">
-    <div class="hero-split-inner">
-      <div class="hero-text-col">
-        <div class="hero-badges hero-badges-inline">
-          <span class="hero-badge-off">💳 10% OFF por transferencia</span>
-          <span class="hero-badge-direct">📦 Importador directo</span>
-        </div>
-        <h1 class="hero-slogan">
-          <span class="kw-line">Tienda de productos importados</span>
-          Comprá directo <span class="highlight">al importador.</span>
-        </h1>
-        <p class="hero-subtitle">Playa, pileta, fitness, camping y hogar a precio de importador. Envíos a todo el país.</p>
-        <div class="hero-buttons">
-          <a href="productos.html" class="btn-primary">Ver productos →</a>
-          <a href="https://wa.me/5491149457266" target="_blank" rel="noopener" class="btn-wa"><i class="fa-brands fa-whatsapp" aria-hidden="true"></i> Consultar por WhatsApp</a>
-        </div>
-        <p class="hero-confianza"><span><span class="hc-estrellas" aria-hidden="true">★★★★★</span> <b>MercadoLíder Platinum</b></span><span>+27.000 ventas en Mercado Libre</span></p>
+<!-- HERO: campaña de temporada con fotos reales de la tienda (cada foto lleva a su categoría) -->
+<section class="hv" aria-labelledby="hv-titulo">
+  <div class="container hv-inner">
+    <div class="hv-texto">
+      <p class="hv-eyebrow"><span class="hv-punto" aria-hidden="true"></span>Temporada de verano</p>
+      <h1 class="hv-titulo" id="hv-titulo">
+        <span class="kw-line">Tienda de productos importados</span>
+        Comprá directo <span class="hv-rojo">al importador.</span>
+      </h1>
+      <p class="hv-sub">Playa, pileta, camping y hogar a precio de importador. Envíos a todo el país.</p>
+      <div class="hv-botones">
+        <a href="productos.html" class="hv-btn hv-btn-rojo">Ver productos</a>
+        <a href="https://wa.me/5491149457266" target="_blank" rel="noopener" class="hv-btn hv-btn-borde"><i class="fa-brands fa-whatsapp" aria-hidden="true"></i> WhatsApp</a>
       </div>
+      <ul class="hv-confianza" aria-label="Por qué comprarnos">
+        <li><b>10% OFF</b> por transferencia</li>
+        <li><b>+27.000</b> ventas · MercadoLíder Platinum</li>
+        <li><b>Envíos</b> a todo el país</li>
+      </ul>
+    </div>
+    <div class="hv-fotos">
+      <a href="playa/" class="hv-foto"><img src="img/destacadas/verano-playa.webp" alt="Reposeras reclinables en la playa" width="480" height="853" fetchpriority="high" decoding="async"><span>Playa</span></a>
+      <a href="inflables/" class="hv-foto"><img src="img/destacadas/verano-inflables.webp" alt="Isla flotante inflable en el agua" width="480" height="853" decoding="async"><span>Inflables</span></a>
+      <a href="camping/" class="hv-foto"><img src="img/destacadas/verano-camping.webp" alt="Carpa automática de camping" width="480" height="853" decoding="async"><span>Camping</span></a>
     </div>
   </div>
 </section>
@@ -441,7 +456,7 @@
       <div class="why-card">
         <div class="wi"><i class="fa-solid fa-shield-halved"></i></div>
         <h3>Garantía clara en cada producto</h3>
-        <p>La garantía es la que indica la descripción de cada producto; si no la indica, es de 1 mes. En marcas reconocidas, como los inflables Bestway e Intex, rige la del fabricante. Siempre con soporte post-venta.</p>
+        <p>Todos los productos nuevos tienen 6 meses de garantía legal, o la del fabricante si es mayor (como los inflables Bestway e Intex). Y tenés 10 días corridos para arrepentirte de tu compra online.</p>
       </div>
       <div class="why-card">
         <div class="wi"><i class="fa-solid fa-tag"></i></div>
@@ -566,7 +581,7 @@
 
 <!-- WELCOME TOAST -->
 <div id="welcome-toast" class="welcome-toast">
-  <img src="logo.png?v=3" alt="VSB" class="wt-logo" />
+  <img src="logo.png?v=4" alt="VSB" class="wt-logo" />
   <div class="wt-body">
     <p class="wt-title" id="wt-title"></p>
     <p class="wt-sub" id="wt-sub"></p>
@@ -579,7 +594,7 @@
 <div id="reg-overlay" class="reg-overlay" onclick="closeRegModal()"></div>
 <div id="reg-modal" class="reg-modal">
   <button class="reg-modal-close" onclick="closeRegModal()" aria-label="Cerrar">&times;</button>
-  <img src="logo.png?v=3" alt="VSB" class="reg-logo" />
+  <img src="logo.png?v=4" alt="VSB" class="reg-logo" />
   <h2 class="reg-title">Creá tu cuenta</h2>
   <p class="reg-desc">Con tu cuenta podés ver tus pedidos, guardar favoritos y más.</p>
   <form id="reg-form" onsubmit="registrarUsuario(event)">
@@ -635,11 +650,11 @@
 
 <script>
 </script>
-<script src="js/sheets.js?v=24"></script>
-<script src="js/productos.js?v=26"></script>
-<script src="js/cart.js?v=9"></script>
+<script src="js/sheets.js?v=25"></script>
+<script src="js/productos.js?v=27"></script>
+<script src="js/cart.js?v=10"></script>
 <script src="js/main.js?v=11"></script>
-<script src="js/mejoras-ui.js?v=4"></script>
+<script src="js/mejoras-ui.js?v=5"></script>
 <script>
   // Mapa de categoría → ícono FA (para las más comunes)
   const CAT_ICONS = {

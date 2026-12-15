@@ -13,13 +13,13 @@
   <meta name="description" content="Contacto Virtual Shop Baires: escribinos por WhatsApp o email, o visitanos en Versalles, Buenos Aires. Atención de lunes a viernes de 9 a 17 h." />
   <meta property="og:title" content="Contacto | Virtual Shop Baires" />
   <meta property="og:description" content="Contactanos por WhatsApp, email o formulario. Atención de lunes a viernes, envíos a todo Argentina." />
-  <meta property="og:image" content="https://virtualshopbaires.com.ar/logo.png?v=3" />
+  <meta property="og:image" content="https://virtualshopbaires.com.ar/logo.png?v=4" />
   <meta property="og:url" content="https://virtualshopbaires.com.ar/contacto.html" />
   <meta property="og:type" content="website" />
   <link rel="canonical" href="https://virtualshopbaires.com.ar/contacto.html" />
   <link rel="icon" href="/icon-vsb.webp?v=3" type="image/webp" />
   <meta name="theme-color" content="#CC1212" />
-  <link rel="stylesheet" href="css/styles.css?v=33" />
+  <link rel="stylesheet" href="css/styles.css?v=34" />
   <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin />
   <link rel="preconnect" href="https://docs.google.com" />
   <link rel="preload" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" as="style" crossorigin onload="this.onload=null;this.rel='stylesheet'" />
@@ -30,7 +30,7 @@
     {"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Inicio","item":"https://virtualshopbaires.com.ar/"},{"@type":"ListItem","position":2,"name":"Contacto","item":"https://virtualshopbaires.com.ar/contacto.html"}]}
   ]}
   </script>
-  <script src="js/meta-pixel.js?v=3"></script>
+  <script src="js/meta-pixel.js?v=4"></script>
 </head>
 <body>
 
@@ -56,7 +56,7 @@
           <button type="submit" aria-label="Buscar"><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i></button>
         </form>
       </div>
-      <a href="index.html" class="logo"><img src="logo.png?v=3" alt="Virtual Shop Baires" /></a>
+      <a href="index.html" class="logo"><img src="logo.png?v=4" alt="Virtual Shop Baires" /></a>
       <div class="header-actions">
         <a href="https://wa.me/5491149457266" target="_blank" rel="noopener" class="social-icon-btn si-wa" aria-label="WhatsApp"><i class="fa-brands fa-whatsapp" aria-hidden="true"></i></a>
         <a href="https://www.instagram.com/virtualshopbaires" target="_blank" rel="noopener" class="social-icon-btn si-ig" aria-label="Instagram"><i class="fa-brands fa-instagram" aria-hidden="true"></i></a>
@@ -179,7 +179,8 @@
           <label for="mensaje">Mensaje *</label>
           <textarea id="mensaje" required placeholder="Escribí tu consulta acá..."></textarea>
         </div>
-        <button type="submit" class="btn-submit">Enviar mensaje →</button>
+        <button type="submit" class="btn-submit"><i class="fa-brands fa-whatsapp" aria-hidden="true"></i> Enviar por WhatsApp</button>
+        <p class="form-nota" style="margin:10px 0 0;font-size:.85rem;color:#4B5568;">Se abre WhatsApp con tu mensaje listo para enviar. Respondemos de lunes a viernes de 9 a 17 h.</p>
       </form>
     </div>
 
@@ -191,7 +192,7 @@
   <div class="container">
     <div class="footer-grid">
       <div class="footer-col">
-        <img src="logo.png?v=3" alt="Virtual Shop Baires" class="logo-footer" />
+        <img src="logo.png?v=4" alt="Virtual Shop Baires" class="logo-footer" />
         <p>Importadores de productos para el hogar, mascotas, fitness, jardín y tiempo libre. Envíos a todo el país.</p>
         <div class="social-links">
           <a href="https://www.instagram.com/virtualshopbaires" target="_blank" rel="noopener" aria-label="Instagram"><i class="fa-brands fa-instagram" aria-hidden="true"></i></a>
@@ -267,15 +268,28 @@
   </div>
 </div>
 
-<script src="js/productos.js?v=26"></script>
-<script src="js/cart.js?v=9"></script>
+<script src="js/productos.js?v=27"></script>
+<script src="js/cart.js?v=10"></script>
 <script src="js/main.js?v=11"></script>
-<script src="js/mejoras-ui.js?v=4"></script>
+<script src="js/mejoras-ui.js?v=5"></script>
 <script>
+  // El formulario no tiene servidor propio: arma el mensaje y lo abre en WhatsApp para enviarlo
+  // (antes mostraba «Mensaje enviado» sin mandar nada y la consulta se perdía).
   function submitForm(e) {
     e.preventDefault();
-    showToast("✅ Mensaje enviado. Te contactaremos pronto.");
-    e.target.reset();
+    const v = id => (document.getElementById(id).value || "").trim();
+    const sel = document.getElementById("asunto");
+    const asunto = sel.options[sel.selectedIndex] ? sel.options[sel.selectedIndex].text : "";
+    const texto = "Hola! Les escribo desde la web.\n" +
+      "Nombre: " + v("nombre") + " " + v("apellido") + "\n" +
+      "Email: " + v("email") + (v("telefono") ? "\nTeléfono: " + v("telefono") : "") + "\n" +
+      "Asunto: " + asunto + "\n\n" + v("mensaje");
+    const url = "https://wa.me/5491149457266?text=" + encodeURIComponent(texto);
+    if (typeof window.vsbContacto === "function") window.vsbContacto("formulario");   // Contact en Meta y GA4
+    // Sin "noopener" en las opciones: con él window.open devuelve siempre null y la página saltaba igual a WhatsApp
+    const w = window.open(url, "_blank");
+    if (w) { try { w.opener = null; } catch (e) {} } else location.href = url;   // bloqueador de ventanas: misma pestaña
+    showToast("Abrimos WhatsApp con tu mensaje listo: tocá «Enviar» para mandarlo.");
   }
 </script>
 <script>

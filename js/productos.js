@@ -180,7 +180,7 @@ function _galeriaModalHTML(p, imgs) {
          <button type="button" class="modal-img-prev" aria-label="Foto anterior" onclick="modalGaleria(${p.id},-1)"><i class="fa-solid fa-chevron-left" aria-hidden="true"></i></button>
          <button type="button" class="modal-img-next" aria-label="Foto siguiente" onclick="modalGaleria(${p.id},1)"><i class="fa-solid fa-chevron-right" aria-hidden="true"></i></button>
          <div class="modal-img-dots" id="modal-img-dots">
-           ${imgs.map((_,i) => `<span class="modal-dot${i===0?' active':''}" onclick="modalGaleriaGo(${p.id},${i})"></span>`).join('')}
+           ${imgs.map((_,i) => `<button type="button" class="modal-dot${i===0?' active':''}" aria-label="Ver foto ${i+1} de ${imgs.length}" onclick="modalGaleriaGo(${p.id},${i})"></button>`).join('')}
          </div>` : ''}
        `
     : `<i class="fa-solid fa-box-open" style="font-size:5rem; color:var(--red);" id="modal-img-main"></i>`;
@@ -221,6 +221,14 @@ function isVariantComplete(pid) {
 // ─── ESTADO DE COMPRA (uno solo para tarjeta, detalle y "Comprar ahora") ────
 // listo: se puede comprar · elegir: falta color/talle · sinstock: no hay disponibilidad real
 const _COLORES = /^(azul|rojo|roja|verde|negro|negra|blanco|blanca|gris|amarillo|amarilla|naranja|rosa|rosado|violeta|lila|celeste|marr[oó]n|beige|dorado|plateado|bord[oó]|turquesa|fucsia|multicolor(es)?|transparente|crema|natural|nude|coral|menta|[uú]nico|surtido|varios)\b/i;
+// Texto del botón de la tarjeta cuando falta elegir: «Elegir color», «Elegir modelo», «Elegir talle»…
+function textoElegir(p) {
+  if (!p) return "Elegir opción";
+  if ((p.colores || []).length > 1) return "Elegir " + etiquetaVariante(p).toLowerCase();
+  if ((p.talles || []).length > 1) return "Elegir talle";
+  return "Elegir opción";
+}
+
 function etiquetaVariante(p) {
   if (p.categoria === "Autos a escala") return "Modelo";
   const vals = (p.colores || []).filter(Boolean);
@@ -274,7 +282,7 @@ function formatPrecioExacto(n) {
 const BENEFICIOS_HTML = `<ul class="beneficios" aria-label="Envío, pagos y cambios">
   <li><i class="fa-solid fa-truck-fast" aria-hidden="true"></i><span><b>Envío a todo el país</b>AMBA en 24 a 48 h hábiles · Interior en 3 a 7 días hábiles</span></li>
   <li><i class="fa-solid fa-credit-card" aria-hidden="true"></i><span><b>Pagá como prefieras</b>Mercado Pago con tarjeta o en cuotas · ${DESCUENTO_TRANSFERENCIA}% OFF por transferencia</span></li>
-  <li><i class="fa-solid fa-rotate-left" aria-hidden="true"></i><span><b>Cambios y devoluciones</b>Dentro de los 7 días hábiles de recibido</span></li>
+  <li><i class="fa-solid fa-rotate-left" aria-hidden="true"></i><span><b>Garantía y devoluciones</b>6 meses de garantía · 10 días para arrepentirte</span></li>
   <li><i class="fa-brands fa-whatsapp" aria-hidden="true"></i><span><b>Te asesoramos por WhatsApp</b>Antes y después de tu compra</span></li>
 </ul>`;
 function htmlTransfer(precio) {
@@ -413,7 +421,7 @@ function pintarEstadoCompra(root, pid) {
   if (add) add.innerHTML = e.estado === "sinstock"
     ? '<i class="fa-solid fa-ban" aria-hidden="true"></i> Sin stock'
     : (enTarjeta && e.estado === "elegir")
-      ? '<i class="fa-solid fa-sliders" aria-hidden="true"></i> Elegir opción'
+      ? '<i class="fa-solid fa-sliders" aria-hidden="true"></i> ' + textoElegir(p)
       : '<i class="fa-solid fa-cart-plus" aria-hidden="true"></i> Agregar al carrito';
   const msg = root.querySelector(".compra-estado");
   const mostrar = !ok && !(enTarjeta && e.estado === "elegir");
@@ -641,7 +649,7 @@ function renderProductCard(p) {
             ${p.colores.map(c => `
               <button class="variant-btn${sel.color === c ? ' selected' : ''}"
                       onclick="event.stopPropagation(); selectVariant(${p.id},'color','${c.replace(/'/g,"\\'")}',this)">
-                ${c}
+                ${_escHTML(c)}
               </button>`).join("")}
           </div>
         </div>`;
@@ -654,7 +662,7 @@ function renderProductCard(p) {
             ${p.talles.map(t => `
               <button class="variant-btn${sel.talle === t ? ' selected' : ''}"
                       onclick="event.stopPropagation(); selectVariant(${p.id},'talle','${t.replace(/'/g,"\\'")}',this)">
-                ${t}
+                ${_escHTML(t)}
               </button>`).join("")}
           </div>
         </div>`;
@@ -670,14 +678,11 @@ function renderProductCard(p) {
     <button type="button" class="btn-add${(puede || elegir) ? '' : ' btn-variant-disabled'}"
             onclick="accionTarjeta(${p.id})" data-ready="${puede}" ${(puede || elegir) ? '' : 'disabled'}>
       ${ec.estado === "sinstock" ? '<i class="fa-solid fa-ban" aria-hidden="true"></i> Sin stock'
-        : elegir ? '<i class="fa-solid fa-sliders" aria-hidden="true"></i> Elegir opción'
+        : elegir ? '<i class="fa-solid fa-sliders" aria-hidden="true"></i> ' + textoElegir(p)
         : '<i class="fa-solid fa-cart-plus" aria-hidden="true"></i> Agregar al carrito'}
     </button>`;
 
-  const waBtnHTML = agotado ? "" : `<button type="button" class="btn-wa-product" onclick="return buyWithWA(${p.id})"
-               data-ready="${puede}"${puede ? '' : ' hidden disabled'}>
-         <i class="fa-solid fa-bolt" aria-hidden="true"></i> Comprar ahora
-       </button>`;
+  const waBtnHTML = "";   // tarjeta con un solo botón; «Comprar ahora» está en el detalle del producto
 
   const isFav = isFavorito(p.id);
   const favBtn = `<button type="button" class="fav-btn${isFav ? ' fav-active' : ''}" onclick="event.stopPropagation();toggleFavorito(${p.id},this)" title="${isFav ? 'Quitar de favoritos' : 'Guardar en favoritos'}" aria-label="${isFav ? 'Quitar de favoritos' : 'Guardar en favoritos'}" aria-pressed="${isFav}"><i class="fa-${isFav ? 'solid' : 'regular'} fa-heart" aria-hidden="true"></i></button>`;
@@ -691,8 +696,8 @@ function renderProductCard(p) {
       <div class="product-img">${imgHTML}${carouselHTML}${badgeHTML}${favBtn}</div>
       <div class="product-info">
         <div class="product-info-top">
-          <div class="category">${p.categoria}${opciones}</div>
-          <h3 title="${_escAttr(nom)}">${nom}</h3>
+          <div class="category">${_escHTML(p.categoria || "")}${opciones}</div>
+          <h3 title="${_escAttr(nom)}">${_escHTML(nom)}</h3>
         </div>
         <div class="product-info-bottom" onclick="event.stopPropagation()">
           <div class="product-price">
@@ -716,7 +721,7 @@ function openProductModal(pid) {
   const p = PRODUCTOS.find(x => x.id === pid);
   if (!p) { if (typeof showToast === "function") showToast("Ese producto ya no está disponible", "error"); return; }
   registrarInteraccion(p, "vista");
-  if (typeof vsbPixel === "function") vsbPixel("ViewContent", { content_ids: [String(p.id)], content_name: p.nombre, content_category: p.categoria || "", content_type: "product", value: p.precio });
+  if (typeof vsbPixel === "function") vsbPixel("ViewContent", { content_ids: [vsbIdProducto(p.nombre)], contents: [{ id: vsbIdProducto(p.nombre), quantity: 1, item_price: p.precio }], content_name: p.nombre, content_category: p.categoria || "", content_type: "product", value: p.precio });
 
   // Sincronizar estado de variantes con la tarjeta
   if (p.tieneVariantes && !selectedVariants[pid]) selectedVariants[pid] = {};
@@ -759,7 +764,7 @@ function openProductModal(pid) {
             ${p.colores.map(c => `
               <button type="button" class="variant-btn${sel.color === c ? ' selected' : ''}" aria-pressed="${sel.color === c}"
                       onclick="selectVariantModal(${pid},'color','${c.replace(/'/g,"\\'")}',this)">
-                ${c}
+                ${_escHTML(c)}
               </button>`).join("")}
           </div>
         </div>`;
@@ -772,7 +777,7 @@ function openProductModal(pid) {
             ${p.talles.map(t => `
               <button class="variant-btn${sel.talle === t ? ' selected' : ''}"
                       onclick="selectVariantModal(${pid},'talle','${t.replace(/'/g,"\\'")}',this)">
-                ${t}
+                ${_escHTML(t)}
               </button>`).join("")}
           </div>
         </div>`;

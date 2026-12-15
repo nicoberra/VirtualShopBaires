@@ -31,12 +31,15 @@ const pedidos = [
   { productos: "5x Sombrilla 2m", estado: "Cancelado", timestamp: hoy.toISOString(), nombre: "Pepe" },
   { productos: "9x Reposera Playa", estado: "Pendiente", timestamp: hoy.toISOString(), nombre: "BORRAR prueba" },
   { productos: "3x Silla · Negro", estado: "Entregado", timestamp: "2020-01-01 10:00", nombre: "Viejo" },
+  { productos: "4x Carpa Iglu 4 Personas", estado: "Eliminado", timestamp: hoy.toISOString(), nombre: "Duplicado" },
+  { productos: "6x Carpa Iglu 4 Personas", estado: "", timestamp: hoy.toISOString(), nombre: "Sin estado" },
 ];
 
 {
   const v = gs._rankVentas(pedidos, nombres, new Date(Date.now() - 180 * 86400000));
-  assert.equal(v[gs._normKey("Silla Plegable X4")], 3);
+  assert.equal(v[gs._normKey("Silla Plegable X4")], 2);
   assert.equal(v[gs._normKey("Carpa Iglu 4 Personas")], 1);
+  ok("v38: no cuenta pedidos Pendientes sin pagar (ni sin estado) ni Eliminados: solo ventas cobradas");
   assert.equal(v[gs._normKey("Silla")] || 0, 0);
   ok("cuenta unidades vendidas por producto ('2x Silla Plegable X4' no suma a 'Silla')");
   assert.equal(v[gs._normKey("Sombrilla 2m")] || 0, 0);
@@ -52,7 +55,7 @@ const pedidos = [
     { categoria: "X", nombre: "No existe", tipo: "vista" },
   ];
   const pts = gs._rankPuntajes(prods, v, inter);
-  assert.equal(pts[2], 30); assert.equal(pts[3], 10); assert.equal(pts[5], 4); assert.equal(pts[4], 1); assert.equal(pts[1], 0);
+  assert.equal(pts[2], 20); assert.equal(pts[3], 10); assert.equal(pts[5], 4); assert.equal(pts[4], 1); assert.equal(pts[1], 0);
   ok("puntaje: venta 10, carrito 3, favorito 2, vista 1 (las de productos inexistentes se ignoran)");
 
   const orden = gs._rankOrden(prods, pts).map(p => p.id);

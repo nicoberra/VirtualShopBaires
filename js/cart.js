@@ -60,6 +60,9 @@ const Cart = (() => {
     const container = document.getElementById("cart-items");
     const totalEl   = document.getElementById("cart-total");
     if (!container) return;
+    // Carrito vacío: sin pie de «Total $0 / Finalizar compra»
+    const footer = container.closest(".cart-panel")?.querySelector(".cart-footer");
+    if (footer) footer.hidden = items.length === 0;
 
     if (items.length === 0) {
       container.innerHTML = `<div class="cart-empty"><i class="fa-solid fa-cart-shopping" style="font-size:2rem;color:var(--gray-light);"></i><p style="margin-top:10px;font-weight:600;">Tu carrito está vacío</p><p style="font-size:0.82rem;color:var(--gray-light);margin-top:4px;">Agregá productos para empezar.</p><a href="productos.html" style="display:inline-block;margin-top:14px;background:var(--red);color:#fff;padding:10px 20px;border-radius:50px;font-weight:700;font-size:0.85rem;text-decoration:none;">Ver productos →</a></div>`;

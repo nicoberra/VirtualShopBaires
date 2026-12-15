@@ -204,7 +204,7 @@ function manejar(e) {
     else if (accion === 'ext_pedido_comprobante') out = extPedidoComprobante(p);
     else if (accion === 'leads_list')           out = leadsListar();
     else if (accion === 'createOrder')          out = crearPedido(p);
-    else if (accion === 'version')              out = { ok:true, version: 'v32-encuadre-categorias' };
+    else if (accion === 'version')              out = { ok:true, version: 'v37-auditoria-crm' };
     else if (accion === 'aviso_stock')          out = avisoStockGuardar(p);
     else if (accion === 'loginPanel')           out = loginPanel(p);
     else if (accion === 'verifyPanel')          out = verifyPanel(p);
@@ -411,9 +411,18 @@ function pushPendientes(p) {
 function avisarPush(titulo, cuerpo, seccion) {
   try {
     var cache = CacheService.getScriptCache(), ev = [];
-    try { ev = JSON.parse(cache.get('push_eventos') || '[]'); } catch (e) {}
-    ev.push({ id: Utilities.getUuid().slice(0, 8), ts: Date.now(), t: String(titulo).slice(0, 80), b: String(cuerpo || '').slice(0, 240), s: seccion || 'pedidos' });
-    cache.put('push_eventos', JSON.stringify(ev.slice(-20)), PUSH_TTL_EVENTOS);
+    // Lock corto para leer y escribir la lista: dos avisos simultáneos no se pisan (auditoría v37).
+    // Si esta ejecución ya tiene el lock (pago de MP, stock) se usa ese; si no se consigue en 3 s, se guarda igual.
+    var lk = null, propio = false;
+    try {
+      lk = LockService.getScriptLock();
+      if (!(typeof lk.hasLock === 'function' && lk.hasLock())) propio = !!lk.tryLock(3000);
+    } catch (e) {}
+    try {
+      try { ev = JSON.parse(cache.get('push_eventos') || '[]'); } catch (e) {}
+      ev.push({ id: Utilities.getUuid().slice(0, 8), ts: Date.now(), t: String(titulo).slice(0, 80), b: String(cuerpo || '').slice(0, 240), s: seccion || 'pedidos' });
+      cache.put('push_eventos', JSON.stringify(ev.slice(-20)), PUSH_TTL_EVENTOS);
+    } finally { if (propio) { try { lk.releaseLock(); } catch (e) {} } }
 
     var sh = _pushHoja(), datos = sh.getDataRange().getValues(), subs = [];
     var muertos = {};
@@ -494,7 +503,9 @@ function _libroSB() {
     // Solo las pestañas que siguen en la planilla (las de datos están en Supabase)
     getSheets: function() { return R().getSheets().filter(function(s) { return !DATOS_HOJAS[String(s.getName()).trim().toLowerCase()]; }); },
     deleteSheet: function(s) { return R().deleteSheet(s); },
-    getId: function() { return SHEET_ID; }
+    getId: function() { return SHEET_ID; },
+    // Descarta la copia en memoria de una pestaña: la próxima lectura vuelve a Supabase (datos frescos)
+    olvidar: function(n) { var h = hojas[String(n).trim().toLowerCase()]; if (h) h._f = null; }
   };
 }
 
@@ -2817,11 +2828,22 @@ function extPedidosListar(p) {
   }
 }
 
+// Largo máximo de cada dato de texto que manda el cliente (mismos topes que el pedido de Mercado Pago)
+var LARGOS_PEDIDO = { nombre:120, apellido:120, email:120, telefono:40, dni:20, metodoEntrega:120, metodoPago:40,
+                      provincia:40, localidad:60, calle:80, numeroCalle:12, piso:20, cp:12, observaciones:300 };
+function _recortarPedido(p) {
+  Object.keys(LARGOS_PEDIDO).forEach(function(k) {
+    if (p[k] !== undefined && p[k] !== null) p[k] = String(p[k]).slice(0, LARGOS_PEDIDO[k]);
+  });
+  return p;
+}
+
 function crearPedido(p) {
   try {
     var COLS = ['timestamp','orderNumber','nombre','apellido','email','telefono','dni',
                 'metodoEntrega','metodoPago','provincia','localidad','calle','numeroCalle',
                 'piso','cp','productos','subtotal','descuento','total','observaciones','estado','utm'];
+    _recortarPedido(p);   // nadie llena la planilla con textos gigantes (auditoría v37)
 
     var prodsIdem = [];
     try { prodsIdem = (typeof p.productos === 'string') ? JSON.parse(p.productos) : (p.productos || []); } catch(ex) {}
@@ -2979,18 +3001,34 @@ function _stockAnotar(ref, items) {
   } catch(ex) { _registrarError('stock_anotar', ex); }
 }
 
-// Un estado nuevo de un pedido: pagado → descontar; cancelado o eliminado → reponer (si se había descontado)
-function _stockPorEstado(ref, estado) {
+// Un estado nuevo de un pedido: pagado → descontar; cancelado o eliminado → reponer (si se había descontado).
+// Si el pedido ya había salido (En camino / Entregado) NO se repone solo: el producto puede no haber vuelto.
+// Se avisa por Telegram y la fila de «Stock vendido» queda en «Revisar» (auditoría v37).
+var ESTADOS_ENVIADOS = ['En camino', 'Entregado'];
+function _stockPorEstado(ref, estado, anterior) {
   estado = String(estado || '').trim();
   if (ESTADOS_COBRADOS.indexOf(estado) >= 0) return _stockMover(ref, 'descontar');
-  if (estado === 'Cancelado' || estado === 'Eliminado') return _stockMover(ref, 'reponer');
+  if (estado === 'Cancelado' || estado === 'Eliminado') {
+    var ant = String(anterior || '').trim();
+    return _stockMover(ref, ESTADOS_ENVIADOS.indexOf(ant) >= 0 ? 'revisar' : 'reponer', ant);
+  }
   return null;
 }
 
-function _stockMover(ref, accion) {
+// Olvida la copia en memoria de esas pestañas (Supabase): la próxima lectura trae los datos frescos.
+// Se usa después de tomar el LockService, porque otra ejecución pudo cambiarlas mientras se esperaba.
+function _olvidarHojas(nombres) {
+  if (_LIBRO && typeof _LIBRO.olvidar === 'function') (nombres || []).forEach(function(n) { _LIBRO.olvidar(n); });
+}
+
+// Estados de la fila de «Stock vendido»: Pendiente → Descontado → Repuesto (o Revisar si se canceló ya enviado).
+// Cada producto guarda su avance en el JSON (p = procesado al descontar, d = se descontó de verdad,
+// r = repuesto): si Supabase falla a mitad de un pedido, un reintento solo procesa lo que falta.
+function _stockMover(ref, accion, anterior) {
   if (!ref || !_stockActivo()) return null;
   try {
     return _conLock(function() {
+      _olvidarHojas(['Stock vendido']);   // otra ejecución pudo descontar o reponer mientras se esperaba el lock
       var sh = ss().getSheetByName('Stock vendido');
       if (!sh) return null;
       var cols = TABS['Stock vendido'].map(function(c) { return c.k; });
@@ -2999,22 +3037,43 @@ function _stockMover(ref, accion) {
       for (var i = datos.length - 1; i >= 1; i--) {
         if (String(datos[i][cRef]) !== String(ref)) continue;
         var est = String(datos[i][cEst] || '');
-        if (accion === 'descontar' && est === 'Descontado') return null;   // ya se descontó: nunca dos veces
-        if (accion === 'reponer' && est !== 'Descontado') return null;     // cancelado antes de pagar: no hay nada que reponer
         var items = [];
         try { items = JSON.parse(datos[i][cItems] || '[]'); } catch(ex) {}
+        // Descontados de verdad que todavía no se repusieron (incluye un descuento que quedó a medias)
+        var pendientes = items.filter(function(it) { return it.d && !it.r; });
+        if (est === 'Revisar') return null;                                    // la oficina lo resuelve a mano
+        if (accion === 'descontar') {
+          if (est === 'Descontado') return null;                               // ya se descontó: nunca dos veces
+          if (est === 'Repuesto') items.forEach(function(it) { delete it.p; delete it.d; delete it.r; });   // se vuelve a cobrar: ciclo nuevo
+        } else {
+          if (est === 'Repuesto') return null;                                 // ya se repuso
+          if (est !== 'Descontado' && !pendientes.length) return null;         // cancelado antes de pagar: no hay nada que reponer
+        }
+        var nombreIt = function(it) { return it.q + 'x ' + it.n + (it.co ? ' · ' + it.co : '') + (it.t ? ' / ' + it.t : ''); };
+        var celdaDet = function(txt) { return String(datos[i][cDet] || '') + (datos[i][cDet] ? ' | ' : '') + txt; };
+
+        if (accion === 'revisar') {
+          if (!pendientes.length) return null;                                 // no se había descontado nada
+          var lista = pendientes.map(nombreIt);
+          sh.getRange(i + 1, cEst + 1, 1, 2).setValues([['Revisar',
+            celdaDet('⚠ Cancelado estando «' + (anterior || 'enviado') + '»: no se repuso solo (' + lista.join(', ') + ')')]]);
+          avisarTelegram('📦 Pedido ' + ref + ' cancelado estando «' + (anterior || 'enviado') + '».\n' +
+            '¿Volvió el producto? Reponé a mano si corresponde:\n' + lista.join('\n'));
+          return { ok:true, accion:'revisar', items: lista };
+        }
+
         var avisos = [], resumen = [];
         items.forEach(function(it) {
-          if (accion === 'reponer' && !it.d) return;                          // solo lo que de verdad se descontó
+          if (accion === 'descontar' ? it.p : (!it.d || it.r)) return;        // ya procesado / no hay nada que reponer
           var r = _stockVariante(it, accion === 'descontar' ? -it.q : it.q);
-          if (accion === 'descontar') it.d = r.cambiado ? 1 : 0;
-          resumen.push(it.q + 'x ' + it.n + (it.co ? ' · ' + it.co : '') + (it.t ? ' / ' + it.t : '') + ': ' + r.texto);
+          if (accion === 'descontar') { it.d = r.cambiado ? 1 : 0; it.p = 1; } else it.r = 1;
+          sh.getRange(i + 1, cItems + 1).setValue(JSON.stringify(items));      // avance guardado producto por producto
+          resumen.push(nombreIt(it) + ': ' + r.texto);
           if (r.aviso) avisos.push(r.aviso);
         });
         sh.getRange(i + 1, cItems + 1).setValue(JSON.stringify(items));
-        sh.getRange(i + 1, cEst + 1).setValue(accion === 'descontar' ? 'Descontado' : 'Repuesto');
-        sh.getRange(i + 1, cDet + 1).setValue(String(datos[i][cDet] || '') + (datos[i][cDet] ? ' | ' : '') +
-          (accion === 'descontar' ? 'Descontado: ' : 'Repuesto: ') + resumen.join(', '));
+        sh.getRange(i + 1, cEst + 1, 1, 2).setValues([[accion === 'descontar' ? 'Descontado' : 'Repuesto',
+          celdaDet((accion === 'descontar' ? 'Descontado: ' : 'Repuesto: ') + resumen.join(', '))]]);
         if (avisos.length) {
           avisarTelegram('📦 Stock (pedido ' + ref + ')\n' + avisos.join('\n'));
           avisarPush('📦 Stock', avisos.join(' · ').slice(0, 180), 'productos');
@@ -3025,7 +3084,8 @@ function _stockMover(ref, accion) {
     });
   } catch(ex) {
     _registrarError('stock_' + accion, ref + ': ' + ex);
-    avisarTelegram('⚠️ No se pudo ' + (accion === 'descontar' ? 'descontar' : 'reponer') + ' el stock del pedido ' + ref + '. Revisalo a mano en el CRM.');
+    avisarTelegram('⚠️ No se pudo ' + (accion === 'descontar' ? 'descontar' : accion === 'revisar' ? 'revisar' : 'reponer') + ' el stock del pedido ' + ref +
+      '. Lo que ya se movió quedó anotado: si se reintenta, solo se procesa lo que falta. Revisalo en el CRM.');
     return null;
   }
 }
@@ -3067,8 +3127,20 @@ function _actualizarEstadoPedido(p) {
     return { ok:false, error:'Este pedido todavía no está pago. Primero marcalo como pagado (Confirmado).' };
   var updated = actualizar('Pedidos', p);
   var ref = (String(fila[cNotas] || '').match(/ref: ([\w\-]+)/) || [])[1];
-  if (updated && ref && estado !== actual) _stockPorEstado(ref, estado);
+  if (updated && ref && estado !== actual) _stockPorEstado(ref, estado, actual);
   return { ok:true, updated: updated };
+}
+
+// ¿La nota es de ESTE pedido? «ref: vsb-1» no tiene que coincidir con «ref: vsb-12» (auditoría v37).
+// Mismo criterio que indexOf, pero exige que después de la ref no siga otra letra, número, _ o -.
+function _notaTieneRef(notas, ref) {
+  var s = String(notas || ''), k = 'ref: ' + String(ref || ''), i = s.indexOf(k);
+  if (!ref) return false;
+  while (i >= 0) {
+    if (!/[\w\-]/.test(s.charAt(i + k.length))) return true;
+    i = s.indexOf(k, i + 1);
+  }
+  return false;
 }
 
 function _confirmarPagoMP(pago) {
@@ -3084,13 +3156,14 @@ function _confirmarPagoMP(pago) {
   lock.waitLock(20000);
   try {
     if (cache.get(kPago)) return { ok:true, estado:'duplicado' };   // otro aviso del mismo pago lo confirmó mientras esperaba
+    _olvidarHojas(['Pedidos', 'Stock vendido']);   // releer: otra ejecución pudo cambiarlas mientras se esperaba el lock
     var sh = hoja('Pedidos');
     var cols = TABS['Pedidos'].map(function(c) { return c.k; });
     var cEstado = cols.indexOf('estado'), cNotas = cols.indexOf('notas'), cMonto = cols.indexOf('monto');
     var datos = sh.getDataRange().getValues();
     for (var i = datos.length - 1; i >= 1; i--) {
       var notas = String(datos[i][cNotas] || '');
-      if (notas.indexOf('ref: ' + ref) < 0) continue;
+      if (!_notaTieneRef(notas, ref)) continue;
       var estAct = String(datos[i][cEstado] || '').trim();
       if (notas.indexOf('pago MP ' + pago.id) >= 0) {
         cache.put(kPago, '1', 21600);
@@ -3169,17 +3242,26 @@ function _reembolsoMP(pago) {
   var lock = LockService.getScriptLock();
   lock.waitLock(20000);
   try {
+    _olvidarHojas(['Pedidos', 'Stock vendido']);   // releer: otra ejecución pudo cambiarlas mientras se esperaba el lock
     var sh = hoja('Pedidos');
     var cols = TABS['Pedidos'].map(function(c) { return c.k; });
     var cEstado = cols.indexOf('estado'), cNotas = cols.indexOf('notas');
     var datos = sh.getDataRange().getValues();
     for (var i = datos.length - 1; i >= 1; i--) {
       var notas = String(datos[i][cNotas] || '');
-      if (notas.indexOf('ref: ' + ref) < 0) continue;
+      if (!_notaTieneRef(notas, ref)) continue;
       if (notas.indexOf(marca) >= 0) return { ok:true, estado:'ya_anotado' };
       var texto = st === 'charged_back' ? 'Contracargo de Mercado Pago' : total ? 'Reembolsado por Mercado Pago' : 'Reembolso parcial de $' + devuelto + ' por Mercado Pago';
-      if (total) { sh.getRange(i + 1, cEstado + 1).setValue('Cancelado'); _stockMover(ref, 'reponer'); }
-      sh.getRange(i + 1, cNotas + 1).setValue(notas + ' · 💸 ' + texto + ' (' + marca + ')');
+      var revisar = false;
+      if (total) {
+        // Si ya estaba En camino o Entregado, el stock no se repone solo: se avisa para revisar a mano
+        var estAnt = String(datos[i][cEstado] || '').trim();
+        sh.getRange(i + 1, cEstado + 1).setValue('Cancelado');
+        var mov = _stockPorEstado(ref, 'Cancelado', estAnt);
+        revisar = !!(mov && mov.accion === 'revisar');
+      }
+      sh.getRange(i + 1, cNotas + 1).setValue(notas + ' · 💸 ' + texto + ' (' + marca + ')' +
+        (revisar ? ' · ⚠ ya estaba enviado: ¿volvió el producto? Reponer el stock a mano' : ''));
       var cliente = datos[i][cols.indexOf('cliente')] || 'Cliente';
       avisarTelegram('💸 ' + texto + '\n👤 ' + cliente + '\n💰 $' + (total ? (Number(pago.transaction_amount) || 0) : devuelto) + '\nRef: ' + ref);
       avisarPush('💸 ' + texto, cliente + ' · Ref ' + ref, 'pedidos');
@@ -3241,6 +3323,7 @@ function _cancelarPendientesVencidos() {
   var lock = LockService.getScriptLock();
   if (!lock.tryLock(20000)) return 0;
   try {
+    _olvidarHojas(['Pedidos']);   // releer: otra ejecución pudo confirmar un pago mientras se esperaba el lock
     var sh = hoja('Pedidos');
     var cols = TABS['Pedidos'].map(function(c) { return c.k; });
     var cEstado = cols.indexOf('estado'), cNotas = cols.indexOf('notas'), cFecha = cols.indexOf('fecha');
@@ -3273,8 +3356,10 @@ function instalarConciliacion() {
 
 // ─── MIS COMPRAS (página pública por email) ──────────────────
 // Devuelve solo lo necesario para listar: nunca dirección, DNI ni teléfono.
-function _estadoPagoWeb(estado, metodo) {
+function _estadoPagoWeb(estado, metodo, notas) {
   var e = String(estado || '').toLowerCase();
+  // Pedido de MP que se canceló solo porque venció el link: no es un pago rechazado (auditoría v37)
+  if (e === 'cancelado' && /venció el link de pago/.test(String(notas || ''))) return 'Link de pago vencido';
   if (e === 'cancelado') return 'PAGO RECHAZADO';
   if (e === 'confirmado' || e === 'en camino' || e === 'entregado') return 'PAGO CONFIRMADO';
   return 'PENDIENTE DE PAGO';
@@ -3631,7 +3716,7 @@ function misPedidos(p) {
         metodoPago:    'mercadopago',
         metodoEntrega: '',
         estadoPedido:  est,
-        estadoPago:    /Reembolsado por Mercado Pago|Contracargo de Mercado Pago/.test(notas) ? 'PAGO REEMBOLSADO' : _estadoPagoWeb(est, 'mercadopago')
+        estadoPago:    /Reembolsado por Mercado Pago|Contracargo de Mercado Pago/.test(notas) ? 'PAGO REEMBOLSADO' : _estadoPagoWeb(est, 'mercadopago', notas)
       });
     }
   }
@@ -3684,8 +3769,9 @@ function extPedidoActualizar(p) {
     if (p.orderNumber && mapa.orderNumber !== undefined &&
         String(sh.getRange(row, mapa.orderNumber + 1).getValue()) !== String(p.orderNumber))
       return { ok:false, error:'El pedido cambió de lugar en la planilla. Tocá actualizar y volvé a intentar.' };
+    var anterior = canon === 'estado' ? String(sh.getRange(row, colIdx).getValue() || '').trim() : '';
     sh.getRange(row, colIdx).setValue(valor);
-    if (canon === 'estado' && mapa.orderNumber !== undefined) _stockPorEstado(sh.getRange(row, mapa.orderNumber + 1).getValue(), valor);
+    if (canon === 'estado' && mapa.orderNumber !== undefined) _stockPorEstado(sh.getRange(row, mapa.orderNumber + 1).getValue(), valor, anterior);
   } finally { lock.releaseLock(); }
   return { ok:true };
 }

@@ -19,7 +19,7 @@ function crm(params) {
   _enVuelo.set(k, pr);
   return pr;
 }
-function _crmLlamar(params) {
+function _crmLlamar(params, reintento) {
   return new Promise((resolve, reject) => {
     // Inyectar token en todas las llamadas excepto las públicas
     const PUBLIC = { loginPanel:1, verifyPanel:1, version:1, loginDispositivo:1, olvidarDispositivo:1 };
@@ -35,11 +35,16 @@ function _crmLlamar(params) {
     const to = setTimeout(() => { ok(); reject(new Error('timeout')); }, espera);
     window[cb] = (data) => {
       clearTimeout(to); ok();
-      // Token expirado o inválido: volver al login
-      if (data && data.ok === false && data.error === 'auth') {
-        sessionStorage.removeItem('crm_token');
-        lsBorrarTodo();
-        location.reload();
+      // Sesión vencida: nunca se recarga la página (regla del dueño: nada se cierra ni se recarga solo).
+      // Se vuelve a entrar en silencio con el dispositivo de confianza y se repite la llamada una vez;
+      // si no se puede, aparece un aviso arriba que no tapa nada: «Sesión vencida: tocá para volver a entrar».
+      if (data && data.ok === false && data.error === 'auth' && !PUBLIC[params.action]) {
+        if (sessionStorage.getItem(_TOKEN_KEY) === token) sessionStorage.removeItem(_TOKEN_KEY);
+        if (reintento) { _avisoSesionVencida(); resolve({ ..._RESP_SESION }); return; }
+        _reloguearSilencioso(token).then(nuevo => {
+          if (nuevo) _crmLlamar(params, true).then(resolve, reject);
+          else { _avisoSesionVencida(); resolve({ ..._RESP_SESION }); }
+        });
         return;
       }
       resolve(data);
@@ -51,6 +56,65 @@ function _crmLlamar(params) {
     s.src = CRM_URL + '?' + qs.toString();
     document.body.appendChild(s);
   });
+}
+
+// ─── SESIÓN VENCIDA (sin recargar ni perder lo que está en pantalla) ─────
+const _TOKEN_KEY = 'crm_token';
+const _RESP_SESION = { ok: false, error: 'Sesión vencida: tocá el aviso de arriba para volver a entrar.', sesion: 'vencida' };
+let _relogin = null, _reingreso = false;
+// Mismo ingreso que confianza.js (entrarDirecto): solo si este navegador ya es de confianza
+function _reloguearSilencioso(tokenViejo) {
+  const actual = sessionStorage.getItem(_TOKEN_KEY);
+  if (actual && actual !== tokenViejo) return Promise.resolve(true);   // otra llamada ya renovó la sesión
+  if (_relogin) return _relogin;
+  _relogin = (async () => {
+    let llave = null, ingresos = 0;
+    try { llave = localStorage.getItem('vsb_crm_dispositivo'); ingresos = Number(localStorage.getItem('vsb_crm_ingresos')) || 0; } catch (e) {}
+    if (!llave || ingresos < 3) return false;
+    try {
+      const r = await _crmLlamar({ action: 'loginDispositivo', dispositivo: llave });
+      if (r && r.ok && r.token) { sessionStorage.setItem(_TOKEN_KEY, r.token); _quitarAvisoSesion(); return true; }
+    } catch (e) { /* sin conexión: queda el aviso para reintentar */ }
+    return false;
+  })().finally(() => { _relogin = null; });
+  return _relogin;
+}
+function _avisoSesionVencida() {
+  if (document.getElementById('aviso-sesion')) return;
+  const b = document.createElement('button');
+  b.id = 'aviso-sesion'; b.type = 'button'; b.setAttribute('role', 'status');
+  b.textContent = 'Sesión vencida: tocá para volver a entrar';
+  Object.assign(b.style, { position: 'fixed', top: '12px', left: '50%', transform: 'translateX(-50%)', zIndex: '3000',
+    padding: '10px 16px', borderRadius: '10px', border: '1px solid var(--border)', background: 'var(--bg2)', color: 'var(--text)',
+    font: 'inherit', fontWeight: '600', boxShadow: '0 8px 30px rgba(0,0,0,.35)', cursor: 'pointer', maxWidth: 'calc(100% - 24px)' });
+  b.onclick = _volverAEntrar;
+  document.body.appendChild(b);
+}
+function _quitarAvisoSesion() { const b = document.getElementById('aviso-sesion'); if (b) b.remove(); }
+async function _volverAEntrar() {
+  const b = document.getElementById('aviso-sesion');
+  if (b) { b.disabled = true; b.textContent = 'Entrando…'; }
+  if (await _reloguearSilencioso(null)) { toast('Listo, volviste a entrar'); return; }
+  if (b) { b.disabled = false; b.textContent = 'Sesión vencida: tocá para volver a entrar'; }
+  // Sin dispositivo de confianza: el ingreso aparece ARRIBA de la pantalla actual (no se recarga ni se borra nada).
+  // Tocar afuera del cuadro lo cierra y deja todo como estaba.
+  const w = $('login-wrap');
+  if (!w) return;
+  _reingreso = true;
+  Object.assign(w.style, { position: 'fixed', inset: '0', zIndex: '2500', overflow: 'auto' });
+  w.onclick = e => { if (e.target === w) _terminarReingreso(); };
+  if (window.loginGlass && loginGlass.reiniciar) loginGlass.reiniciar();
+  if ($('login-err')) $('login-err').textContent = '';
+  show('login-wrap', 'flex');
+  const inp = $('login-pass'); if (inp) { inp.value = ''; inp.focus(); }
+}
+function _terminarReingreso() {
+  _reingreso = false;
+  const w = $('login-wrap');
+  if (!w) return;
+  hide('login-wrap');
+  w.onclick = null;
+  ['position', 'inset', 'zIndex', 'overflow'].forEach(k => { w.style[k] = ''; });
 }
 
 async function crmPost(params) {
@@ -140,6 +204,8 @@ async function doLogin() {
       if (window.confianza) confianza.ingresoOk(data);
       sessionStorage.setItem('crm_token', data.token);
       const entrar = () => {
+        // Volvió a entrar después de una sesión vencida: se queda donde estaba, sin recargar nada
+        if (_reingreso) { _terminarReingreso(); _quitarAvisoSesion(); toast('Listo, volviste a entrar'); return; }
         hide('login-wrap');
         show('app', 'flex');
         goTo('panel');
@@ -1275,7 +1341,10 @@ function renderPedidos(list) {
       <div style="margin-top:4px;flex-basis:100%">
         <span class="ped-label">Estado:</span>
         <select class="sel sel-sm" onchange="cambiarEstadoPedido(this,'${hx(p.fuente === 'mp' ? 'mp:' + p._mpId : 'row:' + (p._row || 0))}')">
-          ${['Pendiente','Confirmado','En camino','Entregado','Cancelado'].map(e =>
+          ${['Pendiente','Confirmado','En camino','Entregado','Cancelado']
+            // Sin pagar: no se ofrece «En camino» ni «Entregado» (primero se marca pagado; el servidor también lo exige)
+            .filter(e => ['Confirmado','En camino','Entregado'].includes(estado) || !['En camino','Entregado'].includes(e))
+            .map(e =>
             `<option${e===estado?' selected':''}>${e}</option>`).join('')}
         </select>
       </div>
@@ -1452,13 +1521,21 @@ async function loadComprobantes(force=false) {
     }
     let viejos = [];
     try { viejos = (await getData('list','Pedidos',force)).filter(p => p.comprobante).reverse(); } catch(_) {}
+    // Cada comprobante una sola vez: los pedidos de Mercado Pago llegan en la lista de pedidos (_mpId)
+    // y también en la pestaña «Pedidos» (id); se identifica cada uno por su id y se quitan los repetidos
+    const vistos = new Set();
     const conComp = [
       ..._pedidos.filter(p => _comprobante(p)).map(p => ({
+        _k: p.fuente === 'mp' && p._mpId ? 'mp:' + p._mpId : 'web:' + (p.orderNumber || p._row || ''),
         fecha: p.timestamp || p.fecha, cliente: [p.nombre, p.apellido].filter(Boolean).join(' ') || p.cliente,
         numero: p.orderNumber || '', monto: p.total !== undefined && p.total !== '' ? p.total : p.monto,
         estado: p.estado || 'Pendiente', comprobante: _comprobante(p) })),
-      ...viejos.map(p => ({ fecha: p.fecha, cliente: p.cliente, numero: p.id || '', monto: p.monto, estado: p.estado || 'Pendiente', comprobante: p.comprobante })),
-    ];
+      ...viejos.map(p => ({ _k: 'mp:' + (p.id || ''), fecha: p.fecha, cliente: p.cliente, numero: p.id || '', monto: p.monto, estado: p.estado || 'Pendiente', comprobante: p.comprobante })),
+    ].filter(c => {
+      const k = /:$/.test(c._k) ? 'link:' + c.comprobante : c._k;   // sin id: por el link del comprobante
+      if (vistos.has(k)) return false;
+      vistos.add(k); return true;
+    });
     if (!conComp.length) {
       $('comp-table').innerHTML = uiVacio('fa-file-image', 'Sin comprobantes subidos', 'Cuando un cliente suba el comprobante de su transferencia va a aparecer acá.', { texto: 'Ir a Pedidos', onclick: "goTo('pedidos')" });
       return;

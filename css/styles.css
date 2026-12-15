@@ -3992,3 +3992,6 @@ body { background: #f4f5f7; }
 /* Carrusel de categorías: lugares vacíos mientras llega la lista actual (nunca fotos de antes) */
 .cat-slide-espera { pointer-events: none; }
 .cat-slide-espera .cat-slide-img { background: #eceef1; border-color: transparent; }
+
+/* Carrito vacío: el pie (Total $0 / Finalizar compra) no se muestra */
+.cart-footer[hidden] { display: none !important; }

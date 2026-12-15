@@ -248,6 +248,14 @@
   ],
   "rewrites": [
     {
+      "source": "/api/feed/virtualshopbaires.csv",
+      "destination": "/api/feed?formato=meta"
+    },
+    {
+      "source": "/api/feed/google.xml",
+      "destination": "/api/feed?formato=google"
+    },
+    {
       "source": "/img/min/productos/(.*)\\.webp",
       "destination": "/img/productos/$1.jpg"
     },

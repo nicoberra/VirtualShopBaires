@@ -768,7 +768,7 @@ function openProductModal(pid) {
       variantesHTML += `
         <div class="variant-group">
           <span class="variant-label">Talle:</span>
-          <div class="variant-options">
+          <div class="variant-options" data-type="talle">
             ${p.talles.map(t => `
               <button class="variant-btn${sel.talle === t ? ' selected' : ''}"
                       onclick="selectVariantModal(${pid},'talle','${t.replace(/'/g,"\\'")}',this)">

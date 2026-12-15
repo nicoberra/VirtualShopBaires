@@ -172,13 +172,15 @@ function _sbOrdenDeGaleria(p) {
 
 async function _catalogoSupabase() {
   const h = { apikey: SUPABASE_PUB };
+  // Límite de 10 s por consulta: si Supabase se cuelga, se pasa a la copia del CRM en vez de quedar cargando
+  const sig = () => { const c = new AbortController(); setTimeout(() => c.abort(), 10000); return c.signal; };
   const sel = "categoria,nombre,descripcion,subcategoria,destacado,imagenes,orden,variantes(color,talle,precio,precio_descuento,stock,imagen_url,imagenes,orden)";
   const json = r => r.ok ? r.json() : Promise.reject(new Error("Supabase " + r.status));
   const [cats, prods, ultimos] = await Promise.all([
-    fetch(`${SUPABASE_URL}/rest/v1/categorias?select=nombre&visible=eq.true&order=orden`, { headers: h }).then(json),
-    fetch(`${SUPABASE_URL}/rest/v1/productos?select=${sel}&order=orden`, { headers: h }).then(json),
+    fetch(`${SUPABASE_URL}/rest/v1/categorias?select=nombre&visible=eq.true&order=orden`, { headers: h, signal: sig() }).then(json),
+    fetch(`${SUPABASE_URL}/rest/v1/productos?select=${sel}&order=orden`, { headers: h, signal: sig() }).then(json),
     // Opcional: si la vista todavía no existe, los agotados se muestran sin precio
-    fetch(`${SUPABASE_URL}/rest/v1/precios_sin_stock?select=categoria,nombre,precio`, { headers: h }).then(json).catch(() => []),
+    fetch(`${SUPABASE_URL}/rest/v1/precios_sin_stock?select=categoria,nombre,precio`, { headers: h, signal: sig() }).then(json).catch(() => []),
   ]);
   _sbUltimoPrecio = {};
   (Array.isArray(ultimos) ? ultimos : []).forEach(u => { if (Number(u.precio) > 0) _sbUltimoPrecio[u.categoria + "|" + String(u.nombre).trim()] = Number(u.precio); });

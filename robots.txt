@@ -1,4 +1,6 @@
 User-agent: *
 Allow: /
+Disallow: /crm/
+Disallow: /admin/
 
 Sitemap: https://virtualshopbaires.com.ar/sitemap.xml

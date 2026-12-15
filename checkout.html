@@ -12,7 +12,7 @@
   <meta name="apple-mobile-web-app-title" content="VSB Tienda" />
   <meta name="robots" content="noindex" />
   <link rel="icon" href="/icon-vsb.webp?v=3" type="image/webp" />
-  <link rel="stylesheet" href="css/styles.css?v=31" />
+  <link rel="stylesheet" href="css/styles.css?v=32" />
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" />
   <style>
     html, body { overflow-x: hidden; }
@@ -39,6 +39,13 @@
     @media (max-width: 800px) {
       .co-layout { grid-template-columns: 1fr; }
       .co-sidebar-col { order: -1; }
+      .co-layout .co-input { font-size: 16px; } /* 16 px: iPhone no hace zoom al tocar el campo */
+    }
+    .co-final-movil { display: none; }
+    @media (max-width: 800px) {
+      .co-final-movil { display: block; background: #fff; border-radius: 14px; padding: 16px; box-shadow: 0 1px 4px rgba(0,0,0,.06); }
+      .co-final-total { display: flex; justify-content: space-between; align-items: baseline; font-weight: 700; margin-bottom: 12px; color: #1A1A2E; }
+      .co-final-total b { font-size: 1.35rem; font-weight: 800; }
     }
     .co-form-col { display: flex; flex-direction: column; gap: 14px; }
 
@@ -555,6 +562,14 @@
           </div>
         </div>
 
+        <!-- Celular: el resumen queda arriba, así que el botón se repite al terminar el formulario -->
+        <div class="co-final-movil" id="co-final-movil">
+          <div class="co-final-total"><span>Total</span><b id="co-final-total"></b></div>
+          <button class="co-btn-submit" id="btn-submit-2" type="button" onclick="submitOrder()">
+            <i class="fa-solid fa-lock" style="margin-right:6px;"></i>Pago seguro
+          </button>
+        </div>
+
       </div>
       <!-- FIN columna izquierda -->
 
@@ -609,10 +624,10 @@
   </div>
 </div>
 
-<script src="js/sheets.js?v=23"></script>
+<script src="js/sheets.js?v=24"></script>
 <script src="js/cart.js?v=8"></script>
 <script src="js/main.js?v=11"></script>
-<script src="js/mejoras-ui.js?v=3"></script>
+<script src="js/mejoras-ui.js?v=4"></script>
 <script>
 const CO_API_URL = "https://script.google.com/macros/s/AKfycbwovdDoOyb7WN-Hw-WpThWqpTCOWVHxuzaaTt1PH3lwiJ8ju_PigCFVgsEiRrbgE3dN/exec";
 const CRM_URL = "https://script.google.com/macros/s/AKfycbwovdDoOyb7WN-Hw-WpThWqpTCOWVHxuzaaTt1PH3lwiJ8ju_PigCFVgsEiRrbgE3dN/exec";
@@ -1084,8 +1099,9 @@ async function submitOrder() {
   if (!payload.cp)        return errorCampo("f-cp", "Ingresá el código postal.");
   }
 
-  const crearCuenta = !document.getElementById("co-cuenta").hidden && document.getElementById("f-crear-cuenta").checked;
   const passCuenta = document.getElementById("f-pass").value;
+  // Sin contraseña no se crea la cuenta y la compra sigue igual (la casilla tildada no puede frenar una venta)
+  const crearCuenta = !document.getElementById("co-cuenta").hidden && document.getElementById("f-crear-cuenta").checked && passCuenta.length > 0;
   if (crearCuenta && passCuenta.length < 6) return errorCampo("f-pass", "Elegí una contraseña de al menos 6 caracteres (o destildá «Crear mi cuenta»).");
 
   const btn = document.getElementById("btn-submit");
@@ -1371,6 +1387,23 @@ if ('serviceWorker' in navigator) {
       .catch(() => {});
   });
 }
+</script>
+<script>
+/* Botón y total repetidos al final del formulario (celular): copian al de arriba */
+(function () {
+  var b1 = document.getElementById("btn-submit"), b2 = document.getElementById("btn-submit-2");
+  var res = document.getElementById("co-price-summary"), tot = document.getElementById("co-final-total");
+  if (!b1 || !b2) return;
+  function copiar() {
+    b2.innerHTML = b1.innerHTML; b2.disabled = b1.disabled;
+    var t = res && res.querySelector(".co-price-total span:last-child");
+    if (tot) tot.textContent = t ? t.textContent : "";
+  }
+  copiar();
+  var mo = new MutationObserver(copiar);
+  mo.observe(b1, { childList: true, subtree: true, attributes: true, attributeFilter: ["disabled"] });
+  if (res) mo.observe(res, { childList: true, subtree: true, characterData: true });
+})();
 </script>
 </body>
 </html>

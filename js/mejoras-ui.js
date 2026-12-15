@@ -33,8 +33,8 @@
         if (reduced) {
           vid.pause();
           vid.removeAttribute('autoplay');
-        } else {
-          vid.setAttribute('autoplay', '');
+        } else if (vid.offsetParent !== null) {
+          // Solo si se ve: en el celular la grilla está oculta y así no se bajan ~9 MB de video
           vid.play().catch(function () {});
         }
       });

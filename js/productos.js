@@ -805,18 +805,19 @@ function openProductModal(pid) {
       <div class="modal-info">
         <div class="category" style="font-size:0.75rem;color:var(--red);font-weight:700;text-transform:uppercase;letter-spacing:.5px;margin-bottom:6px;">${p.categoria}</div>
         <h2 class="modal-nombre" id="modal-nombre">${nombreVisible(p)}</h2>
-        ${descripcionHTML(p.descripcion)}
-        <div class="modal-variantes" id="modal-variantes">${variantesHTML}</div>
-        ${hintHTML}
+        <!-- Orden de compra: nombre → precio → opciones → botones; la descripción va después -->
         <div class="modal-price">
           ${p.agotado ? `<span class="price-main price-agotado" id="modal-price">Sin stock por el momento</span>${precioUltimoHTML(p)}` : `<span class="price-main" id="modal-price">${formatPrecio(displayPrice)}</span>
           ${oldPriceHTML}`}
         </div>
         ${p.agotado ? "" : htmlTransfer(displayPrice)}
+        <div class="modal-variantes" id="modal-variantes">${variantesHTML}</div>
+        ${hintHTML}
         <div class="modal-actions">
           ${addBtnHTML}
           ${waBtnHTML}
         </div>
+        ${descripcionHTML(p.descripcion)}
         ${BENEFICIOS_HTML}
       </div>
     </div>`;

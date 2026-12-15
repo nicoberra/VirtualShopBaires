@@ -3,8 +3,9 @@
 //   /api/feed/google.xml            → Google Merchant Center (los mismos productos)
 // Las direcciones lindas llegan acá por los rewrites de vercel.json (?formato=meta|google).
 // El id de cada producto es su slug: el mismo que mandan el píxel (content_ids) y GA4 (item_id).
+// En Google los slugs de más de 50 caracteres van acortados con idGoogle() (GA4 usa el mismo).
 "use strict";
-const { catalogoConStock } = require("./_lib/catalogo.js");
+const { catalogoConStock, idGoogle } = require("./_lib/catalogo.js");
 
 const pesos = n => `${Number(n).toFixed(2)} ARS`;
 const limpio = (s, max) => String(s || "").replace(/\s+/g, " ").trim().slice(0, max);
@@ -37,7 +38,7 @@ function feedGoogle(lista) {
     const conOferta = p.precioOriginal && p.precioOriginal > p.precio;
     return [
       "    <item>",
-      `      <g:id>${xml(p.id)}</g:id>`,
+      `      <g:id>${xml(idGoogle(p.id))}</g:id>`,
       `      <g:title>${xml(limpio(p.nombre, 150))}</g:title>`,
       `      <g:description>${xml(limpio(p.descripcion, 5000))}</g:description>`,
       `      <g:link>${xml(p.link)}</g:link>`,

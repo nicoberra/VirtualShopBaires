@@ -37,6 +37,16 @@ function slugify(s, largo = 70) {
   return t || "producto";
 }
 
+// Google Merchant acepta ids de hasta 50 caracteres. Los slugs más largos se acortan a 41 + «-» +
+// 8 hex de un hash FNV-1a del slug completo (siempre el mismo resultado). Igual en js/meta-pixel.js (GA4).
+function idGoogle(id) {
+  const s = String(id || "");
+  if (s.length <= 50) return s;
+  let h = 0x811c9dc5;
+  for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }
+  return s.slice(0, 41).replace(/-+$/, "") + "-" + h.toString(16).padStart(8, "0");
+}
+
 async function pedir(ruta) {
   const c = new AbortController(); const t = setTimeout(() => c.abort(), 15000);
   try {
@@ -86,4 +96,4 @@ async function catalogoConStock() {
   return lista;
 }
 
-module.exports = { catalogoConStock, slugify, norm, SITIO, CAT_SLUG };
+module.exports = { catalogoConStock, slugify, norm, idGoogle, SITIO, CAT_SLUG };

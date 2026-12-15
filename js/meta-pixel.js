@@ -60,11 +60,20 @@
   // Evento de Meta → evento de comercio de GA4
   var GA_NOMBRE = { ViewContent: 'view_item', AddToCart: 'add_to_cart', InitiateCheckout: 'begin_checkout',
     Purchase: 'purchase', Contact: 'generate_lead' };
+  // Mismo id que el feed de Google (api/_lib/catalogo.js idGoogle): máx. 50 caracteres.
+  function idGoogle(id) {
+    var s = String(id || '');
+    if (s.length <= 50) return s;
+    var h = 0x811c9dc5;
+    for (var i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }
+    var x = h.toString(16); while (x.length < 8) x = '0' + x;
+    return s.slice(0, 41).replace(/-+$/, '') + '-' + x;
+  }
   function gaItems(d) {
     var c = d.contents || [];
     if (!c.length && d.content_ids) c = d.content_ids.map(function (id) { return { id: id, quantity: 1 }; });
     return c.map(function (x) {
-      var it = { item_id: String(x.id), quantity: Number(x.quantity) || 1 };
+      var it = { item_id: idGoogle(x.id), quantity: Number(x.quantity) || 1 };
       if (x.item_price !== undefined) it.price = Number(x.item_price) || 0;
       if (x.name) it.item_name = x.name; else if (c.length === 1 && d.content_name) it.item_name = d.content_name;
       if (c.length === 1 && d.content_category) it.item_category = d.content_category;

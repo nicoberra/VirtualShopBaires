@@ -5,7 +5,14 @@
 // El id de cada producto es su slug: el mismo que mandan el píxel (content_ids) y GA4 (item_id).
 // En Google los slugs de más de 50 caracteres van acortados con idGoogle() (GA4 usa el mismo).
 "use strict";
-const { catalogoConStock, idGoogle } = require("./_lib/catalogo.js");
+const { catalogoConStock, idGoogle, SITIO } = require("./_lib/catalogo.js");
+// Fotos cuadradas 1080x1080 (persona usando el producto) solo para el catálogo de Meta: los anuncios
+// de catálogo muestran 1:1 y las verticales de la web quedaban chicas sobre fondo oscuro.
+// Las carga tools/fotos_cuadradas.py en img/catalogo-cuadradas/<id>.jpg.
+const CUADRADAS = new Set(require("./_lib/fotos-cuadradas.json"));
+const fotosMeta = p => CUADRADAS.has(p.id)
+  ? [`${SITIO}/img/catalogo-cuadradas/${p.id}.jpg`].concat(p.fotos)
+  : p.fotos;
 
 const pesos = n => `${Number(n).toFixed(2)} ARS`;
 const limpio = (s, max) => String(s || "").replace(/\s+/g, " ").trim().slice(0, max);
@@ -24,7 +31,7 @@ function feedMeta(lista) {
     filas.push([
       p.id, limpio(p.nombre, 150), limpio(p.descripcion, 5000), "in stock", "new",
       pesos(conOferta ? p.precioOriginal : p.precio), conOferta ? pesos(p.precio) : "",
-      p.link, p.fotos[0] || "", p.fotos.slice(1, 10).join(","), p.marca,
+      p.link, fotosMeta(p)[0] || "", fotosMeta(p).slice(1, 10).join(","), p.marca,
       p.subcategoria ? `${p.categoria} > ${p.subcategoria}` : p.categoria,
     ].map(csvCampo).join(","));
   }

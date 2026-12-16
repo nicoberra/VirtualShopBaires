@@ -157,7 +157,77 @@
     });
   }
 
+  /* ----------------------------------------------------------------
+   * Grupos de WhatsApp (comunidad «Venta de productos»): bloque «Sumate a las
+   * ofertas por WhatsApp» antes del pie. En categorías y fichas lleva al grupo
+   * de esa categoría; en el resto (inicio, gracias, catálogo) a la comunidad.
+   * ---------------------------------------------------------------- */
+  var WA_GRUPOS = {
+    inflables: ['Inflables para pileta', 'GE1tuSN6RCAAIupe4xYCpE'],
+    playa: ['Temporada de playa', 'E2qs0JlvVzF0nm8UZcLjRb'],
+    muebles: ['Deco & Home', 'C40L4umqDDe4bfFVRiqa3O'],
+    'bazar-bano-y-cocina': ['Deco & Home', 'C40L4umqDDe4bfFVRiqa3O'],
+    fitness: ['Fitness, Yoga y Musculación', 'BTSsLjcEPcj6zkE1ukMqfL'],
+    'pilates-y-yoga': ['Fitness, Yoga y Musculación', 'BTSsLjcEPcj6zkE1ukMqfL'],
+    'autos-a-escala': ['Autos a escala', 'KwznlRechbeKqgeBhanSS6'],
+    camping: ['Camping', 'C2mBFeIc9PX54KOs9bGriV'],
+    mascotas: ['Mascotas', 'H67ikWJTUv2BUBVwNFEu7h']
+  };
+  var WA_COMUNIDAD = 'DSY5T6EVsNKA3qs8RkeuzJ';
+
+  function gruposWhatsApp() {
+    var ruta = location.pathname;
+    if (/checkout|order-status|mi-cuenta|mis-compras|admin|crm/.test(ruta)) return;
+    var pie = document.querySelector('footer');
+    if (!pie || document.querySelector('.wa-grupos')) return;
+    var slug = ruta.split('/')[1] || '';
+    if (slug === 'producto') {  // ficha: categoría del producto (enlace «categoría» o migas)
+      var a = document.querySelector('.category a[href], .breadcrumb a[href$="/"]:not([href="/"])');
+      slug = a ? a.getAttribute('href').replace(/^\/|\/$/g, '') : '';
+    }
+    var cat = new URLSearchParams(location.search).get('cat');  // productos.html?cat=Playa
+    if (cat) slug = cat.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '')
+      .replace(/ y musculacion$/, '').replace(/ para el hogar$/, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+    var g = WA_GRUPOS[slug];
+    var titulo = g ? 'Sumate al grupo de ' + g[0] + ' en WhatsApp' : 'Sumate a nuestras ofertas por WhatsApp';
+    var texto = g ? 'Todos los días, productos con stock de ' + g[0].toLowerCase() + ', ofertas y nuevos ingresos.'
+                  : 'Un grupo por categoría con productos en stock, ofertas y nuevos ingresos todos los días.';
+    var link = 'https://chat.whatsapp.com/' + (g ? g[1] : WA_COMUNIDAD);
+    if (!document.getElementById('wa-grupos-css')) {
+      var st = document.createElement('style');
+      st.id = 'wa-grupos-css';
+      st.textContent =
+        '.wa-grupos{max-width:1100px;margin:32px auto;padding:22px 24px;border-radius:16px;background:#1B2B4B;color:#fff;' +
+        'display:flex;gap:16px 24px;align-items:center;justify-content:space-between;flex-wrap:wrap}' +
+        '.wa-grupos h2{margin:0 0 4px;font-size:1.15rem;line-height:1.25;color:#fff;text-wrap:balance}' +
+        '.wa-grupos p{margin:0;opacity:.85;font-size:.95rem;max-width:60ch}' +
+        '.wa-grupos a{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:10px 20px;border-radius:999px;' +
+        'background:#25D366;color:#0b2b17;font-weight:700;text-decoration:none;white-space:nowrap;transition:transform .15s ease,filter .15s ease}' +
+        '.wa-grupos a:hover{filter:brightness(1.06)}.wa-grupos a:active{transform:scale(.97)}' +
+        '.wa-grupos a:focus-visible{outline:3px solid #fff;outline-offset:3px}' +
+        '@media (max-width:600px){.wa-grupos{margin:24px 12px;padding:18px}.wa-grupos a{width:100%;justify-content:center}}' +
+        '@media (prefers-reduced-motion:reduce){.wa-grupos a{transition:none}}';
+      document.head.appendChild(st);
+    }
+    var s = document.createElement('section');
+    s.className = 'wa-grupos';
+    s.setAttribute('aria-label', 'Grupos de WhatsApp de Virtual Shop Baires');
+    var d = document.createElement('div');
+    var h = document.createElement('h2'); h.textContent = titulo;
+    var p = document.createElement('p'); p.textContent = texto;
+    d.appendChild(h); d.appendChild(p);
+    var a2 = document.createElement('a');
+    a2.href = link; a2.target = '_blank'; a2.rel = 'noopener';
+    a2.textContent = 'Unirme al grupo';
+    a2.addEventListener('click', function () {
+      try { if (window.fbq) window.fbq('trackCustom', 'UnirseGrupoWhatsApp', { grupo: g ? g[0] : 'Comunidad' }); } catch (e) {}
+    });
+    s.appendChild(d); s.appendChild(a2);
+    pie.parentNode.insertBefore(s, pie);
+  }
+
   function init() {
+    gruposWhatsApp();
     enlacesLegales();
     swapLogoWebP();
     handleReducedMotion();

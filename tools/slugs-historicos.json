@@ -1,6 +1,6 @@
 {
  "_formato": "slug de /producto/<slug>/ → datos. activo=true: la ficha existe (la sirve el archivo). activo=false: ya no está; responder 301 a 'destino' (ficha nueva si se renombró, si no su categoría o /productos.html). Lo actualiza tools/generar_seo.py en cada corrida; nunca se borran slugs.",
- "actualizado": "2026-12-16",
+ "actualizado": "2026-12-17",
  "slugs": {
   "124-motormax-lamborghini-gallardo-lp5604-color-gris-super-trofeo": {
    "nombre": "1:24 Motormax Lamborghini Gallardo Lp560-4 Color Gris Super Trofeo",
@@ -255,8 +255,8 @@
    "nombre": "Arco y pelota de fútbol inflable Bestway con inflador",
    "tab": "Inflables",
    "categoria": "inflables",
-   "destino": "/producto/arco-y-pelota-de-futbol-inflable-bestway-con-inflador/",
-   "activo": true
+   "destino": "/inflables/",
+   "activo": false
   },
   "arne-regulable-pretal-perro-gato-ajustable-talle-unico-nylon": {
    "nombre": "Arne Regulable Pretal Perro Gato Ajustable Talle Unico Nylon",
@@ -5025,7 +5025,7 @@
    "categoria": "inflables",
    "redirige_a": "arco-y-pelota-de-futbol-inflable-bestway-con-inflador",
    "renombrado_a": "Arco y pelota de fútbol inflable Bestway con inflador",
-   "destino": "/producto/arco-y-pelota-de-futbol-inflable-bestway-con-inflador/",
+   "destino": "/inflables/",
    "activo": false
   },
   "set-bistro-mesa-plegable-2-sillas-plegables-para-balcon": {
@@ -5873,8 +5873,8 @@
    "nombre": "Water polo inflable Bestway 142 x 76 cm con pelota",
    "tab": "Inflables",
    "categoria": "inflables",
-   "destino": "/producto/water-polo-inflable-bestway-142-x-76-cm-con-pelota/",
-   "activo": true
+   "destino": "/inflables/",
+   "activo": false
   },
   "water-polo-inflable-y-pelota-bestway-142x76cm-color-amarillo-52123": {
    "nombre": "Water Polo Inflable Y Pelota Bestway 142x76cm Color Amarillo 52123",
@@ -5882,7 +5882,7 @@
    "categoria": "inflables",
    "redirige_a": "water-polo-inflable-bestway-142-x-76-cm-con-pelota",
    "renombrado_a": "Water polo inflable Bestway 142 x 76 cm con pelota",
-   "destino": "/producto/water-polo-inflable-bestway-142-x-76-cm-con-pelota/",
+   "destino": "/inflables/",
    "activo": false
   },
   "x10-pack-gancho-adhesivo-silicona-transparente-bano-cocina-blanco": {

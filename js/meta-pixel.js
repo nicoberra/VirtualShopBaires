@@ -104,6 +104,14 @@
     } catch (e) {}
   };
 
+  // Pasos del checkout (dónde se corta la compra): GA4 con su nombre y Meta como evento propio
+  // (o estándar si se pasa metaEstandar, ej. AddPaymentInfo). Sin datos personales.
+  window.vsbEvento = function (nombreGA, params, nombreMeta, metaEstandar) {
+    var p = params || {};
+    try { if (nombreMeta && hayPixel && window.fbq) fbq(metaEstandar ? 'track' : 'trackCustom', nombreMeta, p); } catch (e) {}
+    try { gaEnviar(nombreGA, p); } catch (e) {}
+  };
+
   // Contact: cualquier botón o link que abra WhatsApp (una vez cada 3 s como mucho, por los dobles clics)
   var ultimoContacto = 0;
   function contacto(origen) {

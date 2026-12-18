@@ -366,7 +366,7 @@
       .co-btn-submit:active { transform: none; }
     }
   </style>
-  <script src="js/meta-pixel.js?v=5"></script>
+  <script src="js/meta-pixel.js?v=6"></script>
 </head>
 <body>
 
@@ -532,13 +532,13 @@
               <p class="co-ayuda" id="f-dni-ayuda">Solo números. Lo pide el correo para el envío.</p>
             </div>
           </div>
-          <!-- Cuenta: viene tildada pero es opcional. Sin contraseña se compra igual, sin cuenta -->
+          <!-- Cuenta: opcional y destildada (menos campos a la vista: el checkout cortaba ventas). Sin contraseña se compra igual -->
           <div class="co-cuenta" id="co-cuenta">
             <label class="co-cuenta-check">
-              <input type="checkbox" id="f-crear-cuenta" checked>
+              <input type="checkbox" id="f-crear-cuenta">
               <span><strong>Crear mi cuenta</strong> <span class="co-opcional">(opcional)</span> para ver mis compras y comprar más rápido la próxima vez</span>
             </label>
-            <div class="co-form-row" id="co-cuenta-pass">
+            <div class="co-form-row" id="co-cuenta-pass" hidden>
               <label for="f-pass">Opcional: elegí una contraseña para ver tus compras</label>
               <input class="co-input" type="password" id="f-pass" name="new-password" placeholder="Mínimo 6 caracteres" autocomplete="new-password" minlength="6" aria-describedby="f-pass-ayuda" />
               <p class="co-ayuda" id="f-pass-ayuda">Si la dejás vacía, comprás igual sin crear la cuenta.</p>
@@ -812,6 +812,11 @@ document.addEventListener("DOMContentLoaded", () => {
   document.getElementById("co-aviso-cerrar").addEventListener("click", () => {
     document.getElementById("co-aviso-carrito").hidden = true;
   });
+  ["f-nombre", "f-apellido", "f-email", "f-phone"].forEach(id => document.getElementById(id).addEventListener("blur", revisarPasoDatos));
+  // WhatsApp con el pedido ya escrito (muchos prefieren terminar la compra hablando)
+  const dudas = document.querySelector(".co-dudas");
+  if (dudas) dudas.href = "https://wa.me/5491149457266?text=" + encodeURIComponent("Hola! Quiero comprar esto de la web: " +
+    cartItems.map(i => `${i.qty} x ${i.nombre}${[i.color, i.talle].filter(Boolean).length ? " (" + [i.color, i.talle].filter(Boolean).join(" / ") + ")" : ""}`).join(", ") + ". ¿Me ayudan a terminar el pedido?");
   // Errores al salir del campo (solo si ya escribió algo): el cliente se entera antes de tocar «Pago seguro»
   ["f-email", "f-phone", "f-dni", "f-pass"].forEach(id => {
     const el = document.getElementById(id);
@@ -950,12 +955,14 @@ function actualizarEnvio() {
   const box = document.getElementById("envio-box");
   if (!box) return;
   box.style.display = entrega === "envio" ? "block" : "none";
+  if (entrega === "retiro") pasoCheckout("add_shipping_info", { shipping_tier: "Retiro" }, "CheckoutEnvio");
   if (entrega !== "envio") { renderPrices("co-price-summary"); return; }
   renderZonasEnvio();
   const prov = document.getElementById("f-provincia").value;
   document.getElementById("partido-row").style.display = prov === "Buenos Aires" ? "block" : "none";
 
   const e = calcEnvio();
+  if (e.estado !== "pendiente") pasoCheckout("add_shipping_info", { shipping_tier: e.estado === "zona" ? e.zona.nombre : "Vía Cargo" }, "CheckoutEnvio");
   document.querySelectorAll(".co-zona").forEach(b => {
     const act = e.estado === "zona" && b.dataset.zona === e.zona.id;
     b.classList.toggle("activa", act);
@@ -1177,6 +1184,10 @@ function toggleAddressFields() {
   // Si retira en persona no hace falta la dirección
   const dir = document.getElementById("co-direccion");
   if (dir) dir.hidden = (metodo === "retiro");
+  // DNI: lo pide el correo; si retira en persona no hace falta
+  const filaDni = document.getElementById("f-dni").closest(".co-form-row");
+  if (filaDni) filaDni.classList.toggle("required", metodo !== "retiro");
+  if (metodo === "retiro") limpiarError("f-dni");
   const efectivoOpt = document.getElementById("efectivo-option");
   if (efectivoOpt) efectivoOpt.style.display = (metodo === "retiro") ? "flex" : "none";
   if (metodo !== "retiro" && getPaymentMethod() === "efectivo") {
@@ -1205,7 +1216,7 @@ const REGLAS = [
   ["f-apellido", () => v("f-apellido").length < 2 ? "Ingresá tu apellido." : ""],
   ["f-email",    () => !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v("f-email")) ? "Revisá el email: tiene que ser del tipo nombre@correo.com." : ""],
   ["f-phone",    () => digitos("f-phone") < 7 ? "Ingresá tu teléfono con código de área (ej: 11 2345 6789)." : ""],
-  ["f-dni",      () => digitos("f-dni") < 7 ? "Ingresá tu DNI o CUIT (solo números)." : ""],
+  ["f-dni",      () => v("f-entrega") !== "retiro" && digitos("f-dni") < 7 ? "Ingresá tu DNI o CUIT (solo números)." : ""],
   ["f-pass",     () => { const p = document.getElementById("f-pass").value; return quiereCuenta() && p.length > 0 && p.length < 6 ? "La contraseña necesita al menos 6 caracteres (o dejala vacía y comprás sin cuenta)." : ""; }],
   ["f-entrega",  () => !v("f-entrega") ? "Elegí cómo querés recibir tu pedido." : ""],
   ["f-provincia",() => esEnvio() && !v("f-provincia") ? "Elegí la provincia." : ""],
@@ -1262,8 +1273,23 @@ function validarFormulario() {
     if (msg) { marcarError(id, msg); if (!primero) primero = id; }
     else limpiarError(id);
   });
-  if (primero) irAlCampo(primero);
+  if (primero) { irAlCampo(primero); pasoCheckout("checkout_error", { campo: primero.replace(/^f-/, "") }, "CheckoutError", false); }
   return !primero;
+}
+
+// ─── PASOS MEDIDOS (GA4 + Meta) ───
+// Para saber en qué parte se corta la compra: datos completos, envío elegido, intento de pago, errores.
+// Cada paso una sola vez por visita (salvo errores). Sin datos personales.
+const _pasosHechos = {};
+function pasoCheckout(nombreGA, params, nombreMeta, unaVez = true, metaEstandar = false) {
+  if (unaVez && _pasosHechos[nombreGA]) return;
+  _pasosHechos[nombreGA] = true;
+  const p = Object.assign({ currency: "ARS", value: Math.round(Cart.getTotal() || 0) }, params || {});
+  if (typeof vsbEvento === "function") vsbEvento(nombreGA, p, nombreMeta, metaEstandar);
+}
+function revisarPasoDatos() {
+  if (["f-nombre", "f-apellido", "f-email", "f-phone"].every(id => { const r = REGLAS.find(x => x[0] === id); return r && !r[1](); }))
+    pasoCheckout("checkout_datos", {}, "CheckoutDatos");
 }
 
 // ─── ENVÍO AL CRM ───
@@ -1343,6 +1369,7 @@ async function submitOrder() {
   if (_enviando) return;
   ocultarErrorEnvio();
   if (!validarFormulario()) return;
+  pasoCheckout("add_payment_info", { payment_type: getPaymentMethod() }, "AddPaymentInfo", true, true);
 
   const nombre   = v("f-nombre");
   const apellido = v("f-apellido");
@@ -1470,6 +1497,7 @@ async function submitOrder() {
         return;
       }
       hideLoading();
+      pasoCheckout("checkout_fallo", { motivo: "mp" }, "CheckoutFallo", false);
       mostrarErrorEnvio("servidor", data.error || "No se pudo generar el pago.", metodoPago);
       return;
     }
@@ -1478,7 +1506,7 @@ async function submitOrder() {
     showLoading("Procesando tu pedido...");
     const data = await enviarAlCRM(payload);
     hideLoading();
-    if (!data.ok) { mostrarErrorEnvio("servidor", data.error || "No se pudo crear el pedido.", metodoPago); return; }
+    if (!data.ok) { pasoCheckout("checkout_fallo", { motivo: "pedido" }, "CheckoutFallo", false); mostrarErrorEnvio("servidor", data.error || "No se pudo crear el pedido.", metodoPago); return; }
 
     createdOrder = data;
     customerEmail = email;
@@ -1490,6 +1518,7 @@ async function submitOrder() {
   } catch (err) {
     // Corte de red o más de 20 s sin respuesta: nada se pierde y «Reintentar» usa el mismo idPedido
     hideLoading();
+    pasoCheckout("checkout_fallo", { motivo: "red" }, "CheckoutFallo", false);
     mostrarErrorEnvio("red", "", metodoPago);
   } finally {
     _enviando = false;

@@ -65,7 +65,9 @@ assert.deepEqual(origenVenta("utm_source=google&utm_medium=organic"), { grupo: "
 assert.deepEqual(origenVenta("utm_source=instagram&utm_campaign=oferta"), { grupo: "redes", texto: "Instagram · campaña «oferta»" }); ok("Instagram con campaña");
 assert.deepEqual(origenVenta("utm_source=facebook&utm_medium=paid"), { grupo: "redes", texto: "Facebook · anuncio" }); ok("anuncio de Facebook");
 assert.equal(origenVenta("utm_source=directo&utm_medium=directo").grupo, "directo"); ok("directo");
-assert.deepEqual(origenVenta("utm_source=whatsapp&utm_medium=grupo"), { grupo: "whatsapp", texto: "WhatsApp · grupo" }); ok("grupo de WhatsApp");
+assert.deepEqual(origenVenta("utm_source=whatsapp&utm_medium=difusion&utm_campaign=playa"), { grupo: "whatsapp", texto: "WhatsApp · grupo «playa»" }); ok("grupo de WhatsApp");
+assert.deepEqual(origenVenta("utm_source=ig&utm_medium=paid&utm_campaign=Verano"), { grupo: "redes", texto: "Instagram · anuncio · campaña «Verano»" }); ok("anuncio de Meta en Instagram");
+assert.deepEqual(origenVenta("utm_source=fb&utm_medium=paid"), { grupo: "redes", texto: "Facebook · anuncio" }); ok("anuncio de Meta en Facebook");
 assert.deepEqual(origenVenta("utm_source=chatgpt&utm_medium=ia"), { grupo: "ia", texto: "ChatGPT" }); ok("ChatGPT");
 assert.deepEqual(origenVenta("utm_source=ofertasdelsur&utm_medium=referral"), { grupo: "otra", texto: "Otra página: ofertasdelsur" }); ok("otra página");
 assert.deepEqual(origenVenta(""), { grupo: "sin", texto: "" }); ok("pedidos viejos sin dato");

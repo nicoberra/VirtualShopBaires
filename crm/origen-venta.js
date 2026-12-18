@@ -20,8 +20,10 @@ const _ORIGEN_NOMBRE = {
   pinterest: 'Pinterest', whatsapp: 'WhatsApp', chatgpt: 'ChatGPT', gemini: 'Gemini', perplexity: 'Perplexity',
   claude: 'Claude', copilot: 'Copilot', mercadolibre: 'Mercado Libre', local: 'En persona', recomendacion: 'Recomendación',
   directo: 'Directo', otro: 'Otro',
+  // Lo que pone Meta en {{site_source_name}} en los links de los anuncios
+  fb: 'Facebook', ig: 'Instagram', msg: 'Messenger', an: 'Audience Network (Meta)', threads: 'Threads',
 };
-const _ORIGEN_REDES = /^(instagram|ig|facebook|fb|meta|tiktok|youtube|x|twitter|pinterest|threads|linkedin)$/i;
+const _ORIGEN_REDES = /^(instagram|ig|facebook|fb|meta|msg|an|tiktok|youtube|x|twitter|pinterest|threads|linkedin)$/i;
 const _ORIGEN_BUSCADORES = /^(google|bing|yahoo|duckduckgo|ecosia)$/i;
 const _ORIGEN_IA = /^(chatgpt|gemini|perplexity|claude|copilot)$/i;
 const _ORIGEN_ANUNCIO = /^(cpc|ppc|paid|paid_?social|paidsocial|ads?|anuncios?|display|cpm)$/i;
@@ -51,7 +53,11 @@ function origenVenta(utm) {
     return { grupo, texto: `${nombre} (cargado a mano)` };
   }
   if (src === 'directo') return { grupo: 'directo', texto: 'Entró directo (escribió la dirección, un favorito o un link sin datos)' };
-  if (src === 'whatsapp') return { grupo: 'whatsapp', texto: 'WhatsApp' + (med === 'grupo' ? ' · grupo' : '') + camp };
+  if (src === 'whatsapp') {
+    // Los mensajes de los grupos (whatsapp/generar.py) llevan utm_medium=difusion y el grupo en utm_campaign
+    if (med === 'difusion' || med === 'grupo') return { grupo: 'whatsapp', texto: 'WhatsApp · grupo' + (u.campaign ? ` «${u.campaign}»` : '') };
+    return { grupo: 'whatsapp', texto: 'WhatsApp' + camp };
+  }
   if (_ORIGEN_BUSCADORES.test(src)) {
     const tipo = _ORIGEN_ANUNCIO.test(med) ? 'anuncio' : med === 'shopping' ? 'Shopping' : 'búsqueda';
     return { grupo: 'buscadores', texto: `${nombre} · ${tipo}${camp}` };

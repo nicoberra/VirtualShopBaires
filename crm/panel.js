@@ -1295,6 +1295,7 @@ const _pedAbiertos = new Set();
 function filtrarPedidos() {
   const q   = val('ped-search').toLowerCase();
   const est = val('ped-estado-fil');
+  const ori = val('ped-origen-fil');
   let list = _filtrarPorPeriodo(_pedTodos());
   // El más nuevo arriba (los de Mercado Pago y los de transferencia vienen en listas separadas)
   if (typeof tiempoPedido === 'function') list = [...list].sort((a, b) => tiempoPedido(b) - tiempoPedido(a));
@@ -1308,6 +1309,13 @@ function filtrarPedidos() {
     String(p.orderNumber||'').toLowerCase().includes(q) ||
     String(p.telefono||'').includes(q) ||
     String(p.dni||'').includes(q));
+  // Resumen de dónde vinieron las ventas del período/estado/búsqueda (antes de filtrar por origen)
+  if (typeof origenResumen === 'function' && $('ped-origen-resumen')) {
+    const r = origenResumen(list);
+    $('ped-origen-resumen').innerHTML = r.length ? '<div class="ped-label" style="font-size:.8rem;margin:0 0 6px">De dónde vinieron estas ventas</div><div class="chip-row" style="padding:0">' + r.map(o =>
+      `<button type="button" class="cat-chip${ori === o.grupo ? ' cat-chip-sel' : ''}" onclick="$('ped-origen-fil').value='${o.grupo}'===$('ped-origen-fil').value?'':'${o.grupo}';filtrarPedidos()">${hx(o.texto)} <strong>${o.cantidad}</strong></button>`).join(' ') + '</div>' : '';
+  }
+  if (ori && typeof origenVenta === 'function') list = list.filter(p => origenVenta(p.utm).grupo === ori);
   renderPedidos(list);
 }
 
@@ -1318,7 +1326,7 @@ function renderPedidos(list) {
   const t = document.createElement('table');
   const thead = t.createTHead();
   const hr = thead.insertRow();
-  ['Fecha','Pedido','Cliente','Email','Total','Pago','Entrega','Estado',''].forEach(h => {
+  ['Fecha','Pedido','Cliente','Email','Total','Pago','Entrega','Origen','Estado',''].forEach(h => {
     const th = document.createElement('th'); th.textContent = h; hr.appendChild(th);
   });
   const tbody = t.createTBody();
@@ -1359,6 +1367,11 @@ function renderPedidos(list) {
     const tdEntrega = tr.insertCell(); tdEntrega.style.fontSize = '0.82rem';
     tdEntrega.textContent = entrega;
 
+    const tdOrigen = tr.insertCell(); tdOrigen.style.fontSize = '0.82rem';
+    const origen = typeof origenVenta === 'function' ? origenVenta(p.utm) : { grupo: 'sin', texto: '' };
+    tdOrigen.textContent = origen.texto ? origen.texto.replace(/ \(escribió.*\)$/, '') : '—';
+    if (origen.texto) tdOrigen.title = origen.texto;
+
     const tdEstado = tr.insertCell();
     tdEstado.innerHTML = badgeEstado(estado);
 
@@ -1368,7 +1381,7 @@ function renderPedidos(list) {
     const dr = tbody.insertRow();
     dr.style.display = 'none';
     const dc = dr.insertCell();
-    dc.colSpan = 9;
+    dc.colSpan = 10;
 
     let dir = '';
     if (p.calle) {
@@ -1386,7 +1399,7 @@ function renderPedidos(list) {
       ${typeof productosPedidoHTML === 'function' ? productosPedidoHTML(p) : (p.productos ? `<div style="flex-basis:100%"><span class="ped-label">Productos:</span> ${hx(p.productos)}</div>` : '')}
       ${_comprobante(p) ? `<div><a href="${/^https?:\/\//i.test(_comprobante(p)) ? hx(_comprobante(p)) : '#'}" target="_blank" rel="noopener" class="btn-secondary btn-sm" style="text-decoration:none"><i class="fa-solid fa-receipt"></i> Ver comprobante de pago</a></div>` : ''}
       ${_notasSinComprobante(p) ? `<div><span class="ped-label">Notas:</span> ${hx(_notasSinComprobante(p))}</div>` : ''}
-      ${p.utm ? `<div><span class="ped-label">Vino de:</span> ${hx(decodeURIComponent(String(p.utm).replace(/utm_/g, '').replace(/&/g, ' · ').replace(/=/g, ': ')))}</div>` : ''}
+      ${origen.texto ? `<div><span class="ped-label">Vino de:</span> ${hx(origen.texto)}</div>` : ''}
       ${(p.subtotal && Number(p.descuento) > 0) ? `<div><span class="ped-label">Subtotal:</span> $${Number(p.subtotal).toLocaleString('es-AR')} · <span class="ped-label">Descuento:</span> -$${Number(p.descuento).toLocaleString('es-AR')}</div>` : ''}
       ${typeof reembolsoParcialHTML === 'function' ? reembolsoParcialHTML(p) : ''}
       ${typeof seguimientoPedidoHTML === 'function' && _COBRADO.includes(estado) ? seguimientoPedidoHTML(p) : ''}

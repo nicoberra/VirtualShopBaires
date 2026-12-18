@@ -1,5 +1,5 @@
 /* Service Worker — Virtual Shop Baires (Tienda) */
-const CACHE_NAME = 'vsb-store-v54';
+const CACHE_NAME = 'vsb-store-v55';
 const CACHE_FOTOS = 'vsb-fotos-v1';     // imágenes aparte, con tope de entradas
 const MAX_FOTOS = 150;
 

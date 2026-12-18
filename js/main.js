@@ -312,21 +312,77 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 })();
 
-// Origen de la visita: guarda los utm_… con los que llegó (ej. el link del mensaje automático de
-// Instagram: ?utm_source=instagram&utm_campaign=oferta) durante 30 días, para mandarlos con el
-// pedido y con los leads. Corre antes de que se limpie la barra de direcciones (abajo).
+// Origen de la visita, para saber de dónde vino cada venta. Se guarda 30 días en el navegador y viaja
+// con el pedido y con los leads (columna UTM). Corre antes de que se limpie la barra de direcciones (abajo).
+//  1. utm_… del link (anuncios, mensajes automáticos de Instagram, grupos de WhatsApp…)
+//  2. marcas de clic de los anuncios y buscadores (gclid, fbclid, ttclid, srsltid…)
+//  3. la página de la que llegó (Google, Instagram, Facebook, TikTok, ChatGPT, otra web)
+//  4. sin nada de eso: «directo» (escribió la dirección, un favorito o un link sin datos, como WhatsApp)
+// Un origen con etiquetas (1 o 2) no lo pisa una visita sin etiquetas, y «directo» nunca pisa a otro.
 const _UTM_CLAVE = "vsb_utm";
+// Páginas de las que se vuelve sin que sea un origen nuevo: la propia tienda y el pago
+const _ORIGEN_PROPIO = /(^|\.)(virtualshopbaires\.com\.ar|vercel\.app|localhost|mercadopago\.com(\.ar)?|mpago\.la)$/i;
+const _ORIGEN_REFERER = [
+  [/gemini\.google\.|bard\.google\./i, "gemini", "ia"],
+  [/googleadservices\.|doubleclick\.net|googlesyndication\./i, "google", "cpc"],
+  [/(^|\.)google\.|googlequicksearchbox|com\.google\.android/i, "google", "organic"],
+  [/(^|\.)bing\.com/i, "bing", "organic"],
+  [/(^|\.)yahoo\./i, "yahoo", "organic"],
+  [/duckduckgo\./i, "duckduckgo", "organic"],
+  [/instagram\.com|com\.instagram/i, "instagram", "social"],
+  [/(^|\.)facebook\.com|(^|\.)fb\.com|(^|\.)fb\.me|messenger\.com|com\.facebook/i, "facebook", "social"],
+  [/tiktok\.com|com\.zhiliaoapp|musical\.ly/i, "tiktok", "social"],
+  [/youtube\.com|youtu\.be/i, "youtube", "social"],
+  [/whatsapp\.com|(^|\.)wa\.me|com\.whatsapp/i, "whatsapp", "social"],
+  [/(^|\.)t\.co$|twitter\.com|(^|\.)x\.com/i, "x", "social"],
+  [/pinterest\./i, "pinterest", "social"],
+  [/chatgpt\.com|openai\.com/i, "chatgpt", "ia"],
+  [/perplexity\.ai/i, "perplexity", "ia"],
+  [/claude\.ai/i, "claude", "ia"],
+  [/copilot\.microsoft\.com/i, "copilot", "ia"],
+];
+// Devuelve { utm_source, utm_medium, … } y si venía etiquetado. Sin datos: {} (lo resuelve quien llama).
+function vsbOrigenVisita(search, referrer) {
+  const q = new URLSearchParams(search || ""), u = {};
+  ["source", "medium", "campaign", "content", "term"].forEach(k => {
+    const v = (q.get("utm_" + k) || "").trim();
+    if (v) u["utm_" + k] = v.slice(0, 100);
+  });
+  const ref = String(referrer || "");
+  let host = "";
+  try { host = new URL(ref).hostname.replace(/^www\./i, ""); } catch (e) {}
+  if (/^android-app:/i.test(ref)) host = ref.replace(/^android-app:\/\//i, "").split("/")[0];
+  const deAfuera = host && !_ORIGEN_PROPIO.test(host);
+  let etiquetado = Object.keys(u).length > 0;
+  if (!u.utm_source) {
+    const clic = [
+      [/^(gclid|gbraid|wbraid|gad_source|gad_campaignid)$/i, "google", "cpc"],
+      [/^srsltid$/i, "google", "organic"],            // fichas gratis de Google (Shopping / búsqueda)
+      [/^ttclid$/i, "tiktok", "cpc"],
+      [/^msclkid$/i, "bing", "cpc"],
+      [/^fbclid$/i, /instagram/i.test(ref) ? "instagram" : "facebook", "social"],
+      [/^igshid$/i, "instagram", "social"],
+    ].find(([re]) => [...q.keys()].some(k => re.test(k)));
+    if (clic) { u.utm_source = clic[1]; if (!u.utm_medium) u.utm_medium = clic[2]; etiquetado = true; }
+  }
+  if (!u.utm_source && deAfuera) {
+    const r = _ORIGEN_REFERER.find(([re]) => re.test(host));
+    u.utm_source = r ? r[1] : (host.split(".").filter(p => !/^(m|l|lm|web|mobile|com|ar|net|org|www)$/i.test(p))[0] || host);
+    if (!u.utm_medium) u.utm_medium = r ? r[2] : "referral";
+  }
+  return { u, etiquetado };
+}
 (function () {
   try {
-    const q = new URLSearchParams(window.location.search), u = {};
-    ["source", "medium", "campaign", "content", "term"].forEach(k => {
-      const v = (q.get("utm_" + k) || "").trim();
-      if (v) u["utm_" + k] = v.slice(0, 100);
-    });
-    // Sin utm pero desde Instagram (link de la biografía, por ejemplo): se anota igual
-    if (!Object.keys(u).length && /(^|\.)instagram\.com$/i.test((() => { try { return new URL(document.referrer).hostname; } catch (e) { return ""; } })())
-        && !vsbUtm()) { u.utm_source = "instagram"; u.utm_medium = "referral"; }
-    if (Object.keys(u).length) localStorage.setItem(_UTM_CLAVE, JSON.stringify({ ...u, t: Date.now() }));
+    const { u, etiquetado } = vsbOrigenVisita(window.location.search, document.referrer);
+    let prev = null;
+    try { prev = JSON.parse(localStorage.getItem(_UTM_CLAVE) || "null"); } catch (e) {}
+    const vigente = prev && Date.now() - prev.t < 30 * 864e5;
+    if (Object.keys(u).length) {
+      if (etiquetado || !vigente || !prev.e) localStorage.setItem(_UTM_CLAVE, JSON.stringify({ ...u, e: etiquetado ? 1 : 0, t: Date.now() }));
+    } else if (!vigente) {
+      localStorage.setItem(_UTM_CLAVE, JSON.stringify({ utm_source: "directo", utm_medium: "directo", e: 0, t: Date.now() }));
+    }
   } catch (e) {}
 })();
 // vsbUtm() → "utm_source=instagram&utm_campaign=oferta" · vsbUtm("obj") → { utm_source: "instagram", … }
@@ -334,7 +390,7 @@ function vsbUtm(formato) {
   try {
     const u = JSON.parse(localStorage.getItem(_UTM_CLAVE) || "null");
     if (!u || !(Date.now() - u.t < 30 * 864e5)) return formato === "obj" ? {} : "";
-    delete u.t;
+    delete u.t; delete u.e;
     return formato === "obj" ? u : new URLSearchParams(u).toString();
   } catch (e) { return formato === "obj" ? {} : ""; }
 }

@@ -185,6 +185,17 @@
           <option>Pendiente</option><option>Confirmado</option>
           <option>En camino</option><option>Entregado</option><option>Cancelado</option>
         </select>
+        <select id="ped-origen-fil" class="sel" onchange="filtrarPedidos()" aria-label="De dónde vino la venta">
+          <option value="">Todos los orígenes</option>
+          <option value="buscadores">Google y buscadores</option>
+          <option value="redes">Redes sociales</option>
+          <option value="whatsapp">WhatsApp</option>
+          <option value="ia">ChatGPT y otras IA</option>
+          <option value="directo">Entró directo</option>
+          <option value="otra">Otras páginas</option>
+          <option value="persona">En persona / recomendación</option>
+          <option value="sin">Sin dato</option>
+        </select>
       </div>
       <div class="chip-row" id="ped-periodo-chips" style="padding:0 0 10px">
         <button class="cat-chip cat-chip-sel" data-p="hoy"    onclick="setPedPeriodo('hoy')">Hoy</button>
@@ -193,6 +204,7 @@
         <button class="cat-chip"              data-p="mes"    onclick="setPedPeriodo('mes')">Este mes</button>
         <button class="cat-chip"              data-p="todos"  onclick="setPedPeriodo('todos')">Todos</button>
       </div>
+      <div id="ped-origen-resumen" style="padding:0 0 10px"></div>
       <div class="card table-wrap"><div id="ped-table"></div></div>
     </section>
 
@@ -539,7 +551,8 @@
 <script src="estados.js?v=2"></script>
 <script src="pedido-contacto.js?v=7"></script>
 <script src="bandeja-hoy.js?v=1"></script>
-<script src="panel.js?v=46"></script>
+<script src="origen-venta.js?v=1"></script>
+<script src="panel.js?v=47"></script>
 <script src="version-crm.js?v=4"></script>
 <script src="orden-fotos.js?v=1"></script>
 <script src="productos-crm.js?v=47"></script>

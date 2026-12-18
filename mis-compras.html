@@ -49,6 +49,26 @@
     .mc-link { font-size: 0.8rem; color: var(--red); text-decoration: none; font-weight: 600; }
     .mc-link:hover { opacity: 0.75; }
 
+    /* Cancelar pedido (solo mientras no salió): botón discreto + confirmación dentro de la tarjeta */
+    .mc-acciones { display: flex; justify-content: flex-end; margin-top: 10px; }
+    .mc-cancelar { background: none; border: 1px solid var(--black-2); color: var(--gray); font: inherit; font-size: 0.8rem; font-weight: 600;
+      padding: 8px 14px; min-height: 40px; border-radius: 8px; cursor: pointer; transition: color .15s, border-color .15s, transform .1s; }
+    .mc-cancelar:hover { color: var(--red); border-color: var(--red); }
+    .mc-cancelar:active { transform: scale(0.97); }
+    .mc-cancelar:focus-visible, .mc-conf button:focus-visible { outline: 2px solid var(--red); outline-offset: 2px; }
+    .mc-conf { margin-top: 12px; padding: 14px; border-radius: 10px; background: rgba(204,18,18,0.07); border: 1px solid rgba(204,18,18,0.25); }
+    .mc-conf p { margin: 0 0 12px; font-size: 0.85rem; color: var(--white); line-height: 1.45; }
+    .mc-conf-btns { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+    .mc-conf-si { background: var(--red); color: #fff; border: 0; border-radius: 8px; padding: 9px 16px; min-height: 40px; font: inherit; font-size: 0.85rem; font-weight: 700; cursor: pointer; }
+    .mc-conf-si:hover { background: var(--red-dark); }
+    .mc-conf-si[disabled] { opacity: .6; cursor: wait; }
+    .mc-conf-no { background: none; border: 1px solid var(--black-2); color: var(--white); border-radius: 8px; padding: 9px 16px; min-height: 40px; font: inherit; font-size: 0.85rem; cursor: pointer; }
+    .mc-conf-err { color: var(--red); font-size: 0.82rem; margin: 10px 0 0; }
+    .mc-aviso { margin: 0 0 16px; padding: 12px 14px; border-radius: 10px; font-size: 0.88rem; line-height: 1.45;
+      background: rgba(0,180,80,0.1); color: var(--white); border: 1px solid rgba(0,180,80,0.3); }
+    .mc-aviso i { color: #00B450; margin-right: 6px; }
+    .mc-cancel-nota { font-size: 0.78rem; color: var(--gray); margin: -4px 0 10px; }
+
     .mc-empty { text-align: center; padding: 48px 20px; color: var(--gray); }
     .mc-empty i { font-size: 2.5rem; color: var(--gray-light); }
     .mc-empty p { margin-top: 12px; }
@@ -108,6 +128,7 @@
 
       <div id="mc-sesion" style="margin-bottom:24px;"></div>
       <div id="mc-error" style="display:none;margin:0 0 16px;color:var(--red);font-size:0.85rem;text-align:center;"></div>
+      <div id="mc-aviso" class="mc-aviso" role="status" style="display:none;"></div>
 
       <div id="mc-results" style="display:none;"></div>
 
@@ -183,6 +204,9 @@ function badgeHtml(estadoPago, metodoPago) {
     "PAGO CONFIRMADO":         ["badge-confirmado", "fa-circle-check", "Pago confirmado"],
     "PAGO RECHAZADO":          ["badge-rechazado",  "fa-circle-xmark", "Pago rechazado"],
     "PAGO REEMBOLSADO":        ["badge-rechazado",  "fa-rotate-left", "Pago reembolsado"],
+    "PEDIDO CANCELADO":        ["badge-vencido",    "fa-ban", "Pedido cancelado"],
+    "PAGO DEVUELTO":           ["badge-vencido",    "fa-rotate-left", "Cancelado · pago devuelto"],
+    "DEVOLUCIÓN EN CURSO":     ["badge-informada",  "fa-rotate-left", "Cancelado · devolución en curso"],
     "Link de pago vencido":    ["badge-vencido",    "fa-hourglass-end", "Link de pago vencido"],
   };
   const [cls, icon, label] = map[estadoPago] || ["badge-pendiente", "fa-clock", estadoPago || "—"];
@@ -262,19 +286,63 @@ async function cargarCompras(u) {
             ${badgeHtml(o.estadoPago, o.metodoPago)}
           </div>
           ${o.estadoPago === "Link de pago vencido" ? `<div class="mc-vencido-nota">Pasaron 48 h sin pago y el pedido se canceló. Si todavía lo querés, hacé la compra de nuevo.</div>` : ""}
+          ${o.estadoPago === "DEVOLUCIÓN EN CURSO" ? `<div class="mc-cancel-nota">Cancelaste este pedido. Te vamos a contactar para devolverte el dinero.</div>` : ""}
+          ${o.estadoPago === "PAGO DEVUELTO" ? `<div class="mc-cancel-nota">Cancelaste este pedido y te devolvimos el pago. Según tu banco o tarjeta, puede tardar unos días en verse.</div>` : ""}
           ${segHtml(o.seguimiento)}
           <div class="mc-order-products">${productosText}</div>
           <div class="mc-order-footer">
             <div class="mc-total">${fmt(o.total)}</div>
             <a href="${trackUrl}" class="mc-link"><i class="fa-solid fa-eye" style="margin-right:4px;"></i>Ver detalle</a>
           </div>
+          ${o.cancelable ? `<div class="mc-acciones" data-cancelar="${escMC(o.numero)}"><button type="button" class="mc-cancelar">Cancelar pedido</button></div>` : ""}
         </div>`;
     }).join("");
+    activarCancelar(resEl, u);
   } catch {
     resEl.style.display = "none";
     errEl.textContent = "Error de conexión. Verificá tu internet e intentá de nuevo.";
     errEl.style.display = "block";
   }
+}
+
+// Cancelar el pedido (solo aparece si todavía no salió; el servidor lo vuelve a comprobar)
+function activarCancelar(resEl, u) {
+  resEl.querySelectorAll("[data-cancelar]").forEach(caja => {
+    const numero = caja.dataset.cancelar;
+    const boton = caja.querySelector(".mc-cancelar");
+    boton.addEventListener("click", () => {
+      caja.outerHTML = `<div class="mc-conf" data-conf="${escMC(numero)}" role="group" aria-label="Confirmar cancelación">
+        <p><strong>¿Cancelar el pedido ${escMC(numero)}?</strong><br>Si ya lo pagaste, te devolvemos el dinero. Esto no se puede deshacer.</p>
+        <div class="mc-conf-btns">
+          <button type="button" class="mc-conf-no">No, volver</button>
+          <button type="button" class="mc-conf-si">Sí, cancelar pedido</button>
+        </div>
+        <p class="mc-conf-err" role="alert" hidden></p>
+      </div>`;
+      const conf = resEl.querySelector(`[data-conf="${CSS.escape(numero)}"]`);
+      conf.querySelector(".mc-conf-si").focus();
+      conf.querySelector(".mc-conf-no").addEventListener("click", () => cargarCompras(u));
+      conf.querySelector(".mc-conf-si").addEventListener("click", async (ev) => {
+        const si = ev.currentTarget, err = conf.querySelector(".mc-conf-err");
+        si.disabled = true; si.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Cancelando…';
+        err.hidden = true;
+        try {
+          const r = await VsbCuenta.api({ action: "cancelOrder", order: numero, token: u.token });
+          if (!r.ok && r.error === "sesion") { VsbCuenta.salir(); pedirSesion("Tu sesión venció. Entrá de nuevo para cancelar el pedido."); return; }
+          if (!r.ok) throw new Error(r.error || "No pudimos cancelar el pedido.");
+          const aviso = document.getElementById("mc-aviso");
+          aviso.innerHTML = `<i class="fa-solid fa-circle-check"></i>${escMC(r.mensaje || "Cancelamos tu pedido.")} Te mandamos un email con el detalle.`;
+          aviso.style.display = "block";
+          await cargarCompras(u);
+          aviso.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "center" });
+        } catch (e) {
+          err.textContent = /fetch|network/i.test(String(e.message)) ? "Error de conexión. Probá de nuevo." : e.message;
+          err.hidden = false;
+          si.disabled = false; si.textContent = "Sí, cancelar pedido";
+        }
+      });
+    });
+  });
 }
 </script>
 <script>

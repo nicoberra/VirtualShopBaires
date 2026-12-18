@@ -225,7 +225,7 @@ function manejar(e) {
     else if (accion === 'stock_revisado')       out = stockMarcarRevisado(p);
     else if (accion === 'arrepentimiento')      out = arrepentimientoCrear(p);
     else if (accion === 'capi_probar')          out = _capiProbar(p);
-    else if (accion === 'version')              out = { ok:true, version: 'v38-crm-completo' };
+    else if (accion === 'version')              out = { ok:true, version: 'v39-cancelar-pedido' };
     else if (accion === 'aviso_stock')          out = avisoStockGuardar(p);
     else if (accion === 'loginPanel')           out = loginPanel(p);
     else if (accion === 'verifyPanel')          out = verifyPanel(p);
@@ -246,6 +246,7 @@ function manejar(e) {
     else if (accion === 'subscribe')            out = { ok:true, id: suscribir(p) };
     else if (accion === 'getMyOrders')          out = tiendaMisPedidos(p);
     else if (accion === 'getOrder')             out = tiendaPedido(p);
+    else if (accion === 'cancelOrder')          out = tiendaCancelarPedido(p);
     else if (accion === 'uploadProof')          out = tiendaComprobante(p);
     else throw 'Acción desconocida: ' + accion;
 
@@ -3589,6 +3590,17 @@ function _confirmarPagoMP(pago) {
         return { ok:true, estado: otroPago ? 'pago_duplicado' : 'ya_confirmado' };
       }
       // Cancelado o eliminado: se anota el pago y se avisa, sin cambiar el estado (lo decide la oficina)
+      // Pago que llega después de que el cliente canceló (pagó con el link viejo): se le devuelve solo
+      if (estAct === 'Cancelado' && _esCancelClienteNota(notas)) {
+        var dv = _mpEnviar('post', '/v1/payments/' + pago.id + '/refunds', {}, 'vsb-cancel-' + pago.id);
+        var dvOk = dv.code === 200 || dv.code === 201;
+        sh.getRange(i + 1, cNotas + 1).setValue(notas + ' · pago MP ' + pago.id + ' aprobado después de cancelar' +
+          (dvOk ? ' · 💸 Reembolsado por Mercado Pago (reembolso MP ' + pago.id + ')' : ' · ⚠ NO se pudo devolver solo: devolverlo a mano'));
+        cache.put(kPago, '1', 21600);
+        avisarTelegram((dvOk ? '💸 Se devolvió solo un pago' : '⚠️ HAY QUE DEVOLVER un pago') + ' que llegó después de que el cliente canceló\n👤 ' +
+          (datos[i][cols.indexOf('cliente')] || '—') + '\n💰 $' + (Number(pago.transaction_amount) || 0) + '\nRef: ' + ref + '\nPago: ' + pago.id);
+        return { ok:true, estado: dvOk ? 'devuelto_por_cancelacion' : 'devolver_a_mano' };
+      }
       if (estAct === 'Cancelado' || estAct === 'Eliminado') {
         sh.getRange(i + 1, cNotas + 1).setValue(notas + ' · pago MP ' + pago.id + ' aprobado (el pedido estaba ' + estAct + ')');
         cache.put(kPago, '1', 21600);
@@ -3810,6 +3822,13 @@ function _estadoPagoWeb(estado, metodo, notas) {
   var e = String(estado || '').toLowerCase();
   // Pedido de MP que se canceló solo porque venció el link: no es un pago rechazado (auditoría v37)
   if (e === 'cancelado' && /venció el link de pago/.test(String(notas || ''))) return 'Link de pago vencido';
+  // Cancelado por el cliente desde la web: devuelto por MP, devolución por banco pendiente o sin cobrar
+  if (e === 'cancelado' && _esCancelClienteNota(notas)) {
+    if (/Reembolsado por Mercado Pago|devoluci[oó]n hecha/i.test(String(notas))) return 'PAGO DEVUELTO';
+    if (/DEVOLVER \$/.test(String(notas))) return 'DEVOLUCIÓN EN CURSO';
+    return 'PEDIDO CANCELADO';
+  }
+  if (/Reembolsado por Mercado Pago|Contracargo de Mercado Pago/.test(String(notas || ''))) return 'PAGO REEMBOLSADO';
   if (e === 'cancelado') return 'PAGO RECHAZADO';
   if (e === 'confirmado' || e === 'en camino' || e === 'entregado') return 'PAGO CONFIRMADO';
   return 'PENDIENTE DE PAGO';
@@ -4029,15 +4048,172 @@ function tiendaPedido(p) {
     return { ok:true, order: {
       numero: numero, fecha: (f instanceof Date) ? Utilities.formatDate(f, 'GMT-3', 'yyyy-MM-dd HH:mm') : f,
       nombre: c('nombre'), apellido: c('apellido'), email: email, metodoEntrega: c('metodoEntrega'),
-      total: c('total'), estadoPago: _estadoPagoWeb(est, c('metodoPago')), estadoPedido: est,
-      productos: [], urlComprobante: '', numeroSeguimiento: _limpiarSeguimiento(c('seguimiento'))
+      total: c('total'), estadoPago: _estadoPagoWeb(est, c('metodoPago'), c('observaciones')), estadoPedido: est,
+      productos: [], urlComprobante: '', numeroSeguimiento: _limpiarSeguimiento(c('seguimiento')),
+      cancelable: _cancelablePorCliente(est, c('seguimiento'))
     } };
   }
   var m = misPedidos({ email: email });   // pedidos de Mercado Pago (por referencia)
   var o = (m.orders || []).filter(function(x) { return String(x.numero).toLowerCase() === numero.toLowerCase(); })[0];
   if (!o) return { ok:false, error:'Pedido no encontrado' };
   return { ok:true, order: { numero: o.numero, fecha: o.fecha, email: email, metodoEntrega: o.metodoEntrega, total: o.total,
-    estadoPago: o.estadoPago, estadoPedido: o.estadoPedido, productos: [], urlComprobante: '', numeroSeguimiento: o.seguimiento || '' } };
+    estadoPago: o.estadoPago, estadoPedido: o.estadoPedido, productos: [], urlComprobante: '', numeroSeguimiento: o.seguimiento || '',
+    cancelable: !!o.cancelable } };
+}
+
+// ─── CANCELACIÓN POR EL CLIENTE (Mis compras y seguimiento, pedido del dueño 18/12/2026) ─────
+// El cliente puede cancelar su pedido mientras NO salió: estado Pendiente o Confirmado y sin número de seguimiento.
+// En camino / Entregado (o con seguimiento cargado) ya no se puede: ni se muestra el botón ni lo acepta el servidor.
+// Mercado Pago: primero se devuelven los pagos aprobados y se anulan los que están en proceso; si la devolución
+// falla, el pedido NO cambia y se avisa a la tienda. Transferencia o efectivo ya cobrados: el pedido queda
+// Cancelado con la nota «DEVOLVER $…» y aviso al dueño (la devolución por banco se hace a mano).
+var ESTADOS_CANCELABLES = ['', 'Pendiente', 'Confirmado'];
+function _cancelablePorCliente(estado, seguimiento) {
+  return ESTADOS_CANCELABLES.indexOf(String(estado == null ? '' : estado).trim()) >= 0 && !String(seguimiento == null ? '' : seguimiento).trim();
+}
+function _esCancelClienteNota(notas) { return /cancelado por el cliente/i.test(String(notas || '')); }
+
+function _mpEnviar(metodo, path, cuerpo, idem) {
+  var r = UrlFetchApp.fetch('https://api.mercadopago.com' + path, {
+    method: metodo, muteHttpExceptions: true, contentType: 'application/json',
+    headers: { Authorization: 'Bearer ' + MP_ACCESS_TOKEN, 'X-Idempotency-Key': idem },
+    payload: JSON.stringify(cuerpo || {})
+  });
+  var j = null;
+  try { j = JSON.parse(r.getContentText()); } catch (e) {}
+  return { code: r.getResponseCode(), json: j };
+}
+
+// Devuelve TODOS los pagos aprobados de la referencia y anula los que siguen en proceso.
+// Busca por referencia y además mira los ids anotados en el pedido (por si la búsqueda de MP todavía no los trae).
+function _mpAnularPagosRef(ref, notas) {
+  var res = { ok:true, devueltos:[], anulados:[] };
+  if (!ref) return res;
+  if (!MP_ACCESS_TOKEN) return { ok:false, error:'MP_ACCESS_TOKEN no configurado', devueltos:[], anulados:[] };
+  var pagos = {}, b = _mpGet('/v1/payments/search?external_reference=' + encodeURIComponent(ref) + '&limit=50');
+  if (b.code !== 200 || !b.json) return { ok:false, error:'no se pudo buscar los pagos (' + b.code + ')', devueltos:[], anulados:[] };
+  (b.json.results || []).forEach(function(pg) { if (pg && pg.id) pagos[pg.id] = pg; });
+  (String(notas || '').match(/pago MP \d+/g) || []).forEach(function(m) {
+    var id = m.replace(/\D/g, '');
+    if (pagos[id]) return;
+    var g = _mpGet('/v1/payments/' + id);
+    if (g.code === 200 && g.json) pagos[id] = g.json;
+  });
+  Object.keys(pagos).forEach(function(id) {
+    var pg = pagos[id], st = String(pg.status || '');
+    if (String(pg.external_reference || '') !== ref) return;   // nunca tocar un pago de otro pedido
+    if (st === 'approved') {
+      var d = _mpEnviar('post', '/v1/payments/' + id + '/refunds', {}, 'vsb-cancel-' + id);
+      if (d.code === 200 || d.code === 201) res.devueltos.push({ id: id, monto: Number(pg.transaction_amount) || 0 });
+      else { res.ok = false; res.error = 'MP no aceptó la devolución del pago ' + id + ' (' + d.code + (d.json && d.json.message ? ': ' + d.json.message : '') + ')'; }
+    } else if (st === 'pending' || st === 'in_process' || st === 'authorized') {
+      var c = _mpEnviar('put', '/v1/payments/' + id, { status: 'cancelled' }, 'vsb-anular-' + id);
+      if (c.code === 200) res.anulados.push(id);
+      else _registrarError('cancelar_pedido', 'No se pudo anular el pago en proceso ' + id + ' (' + c.code + ')');
+    }
+  });
+  return res;
+}
+
+function _noCancelable(estado) {
+  var e = String(estado || '').trim();
+  if (e === 'Cancelado') return { ok:false, error:'Este pedido ya está cancelado.' };
+  return { ok:false, error:'Este pedido ya fue enviado y no se puede cancelar desde la web. Si necesitás devolverlo, escribinos por WhatsApp o usá el botón de arrepentimiento.' };
+}
+function _fechaAR() { return Utilities.formatDate(new Date(), 'GMT-3', 'dd/MM/yyyy HH:mm'); }
+
+// Pedido por transferencia / efectivo (pestaña «Pedidos externos»)
+function _cancelarPedidoWeb(numero, email) {
+  var w = _buscarPedidoWeb(numero, email);
+  if (!w) return null;
+  var c = function(k) { return w.ix[k] === undefined ? '' : w.d[w.ix[k]]; };
+  var est = String(c('estado') || '').trim();
+  if (String(est) === 'Eliminado') return null;
+  if (!_cancelablePorCliente(est, c('seguimiento'))) return _noCancelable(est);
+  if (w.ix.estado === undefined) return { ok:false, error:'No pudimos cancelar el pedido. Escribinos por WhatsApp.' };
+  var cobrado = est === 'Confirmado', total = _numPrecio(c('total')) || 0;
+  var medio = /efectivo/i.test(String(c('metodoPago') || '')) ? 'efectivo' : 'transferencia';
+  var nota = 'Cancelado por el cliente desde la web (' + _fechaAR() + ')' + (cobrado ? ' · ⚠ DEVOLVER $' + total + ' (' + medio + ')' : '');
+  w.sh.getRange(w.fila, w.ix.estado + 1).setValue('Cancelado');
+  if (w.ix.observaciones !== undefined) {
+    var obs = String(c('observaciones') || '');
+    w.sh.getRange(w.fila, w.ix.observaciones + 1).setValue(((obs ? obs + ' | ' : '') + nota).slice(0, 5000));
+  }
+  _stockPorEstado(c('orderNumber') || numero, 'Cancelado', est);
+  return { ok:true, numero: String(c('orderNumber') || numero), devolucion: cobrado ? medio : 'nada', monto: total,
+    cliente: [c('nombre'), c('apellido')].join(' ').trim() };
+}
+
+// Pedido de Mercado Pago (pestaña «Pedidos», el email y la ref van en las notas)
+function _cancelarPedidoMP(numero, email) {
+  var sh = ss().getSheetByName('Pedidos');
+  if (!sh || sh.getLastRow() < 2) return null;
+  var cols = TABS['Pedidos'].map(function(x) { return x.k; });
+  var cEstado = cols.indexOf('estado'), cNotas = cols.indexOf('notas'), cSeg = cols.indexOf('seguimiento');
+  var datos = sh.getDataRange().getValues();
+  for (var i = datos.length - 1; i >= 1; i--) {
+    var notas = String(datos[i][cNotas] || '');
+    if (((notas.match(/email: ([^\s·]+)/) || [])[1] || '').toLowerCase() !== email) continue;
+    var ref = (notas.match(/ref: ([\w\-]+)/) || [])[1] || '';
+    if (String(ref || datos[i][cols.indexOf('id')]).toLowerCase() !== numero.toLowerCase()) continue;
+    var est = String(datos[i][cEstado] || '').trim();
+    if (est === 'Eliminado') continue;
+    if (!_cancelablePorCliente(est, cSeg >= 0 ? datos[i][cSeg] : '')) return _noCancelable(est);
+    var cliente = datos[i][cols.indexOf('cliente')] || 'Cliente';
+    var pg = _mpAnularPagosRef(ref, notas);
+    if (!pg.ok) {
+      _registrarError('cancelar_pedido', 'Ref ' + ref + ': ' + pg.error);
+      avisarTelegram('⚠️ ' + cliente + ' quiso cancelar el pedido ' + ref + ' desde la web, pero no se pudo devolver el pago: ' + pg.error +
+        (pg.devueltos.length ? '\nYa se devolvió: ' + pg.devueltos.map(function(x) { return x.id + ' ($' + x.monto + ')'; }).join(', ') : '') +
+        '\nEl pedido NO se canceló: revisalo en Mercado Pago y en el CRM.');
+      return { ok:false, error:'No pudimos devolver el pago automáticamente. Ya le avisamos a la tienda y te vamos a contactar.' };
+    }
+    var texto = ' · 🚫 Cancelado por el cliente desde la web (' + _fechaAR() + ')';
+    pg.devueltos.forEach(function(x) { texto += ' · 💸 Reembolsado por Mercado Pago (reembolso MP ' + x.id + ')'; });
+    pg.anulados.forEach(function(id) { texto += ' · pago MP ' + id + ' anulado'; });
+    sh.getRange(i + 1, cEstado + 1).setValue('Cancelado');
+    sh.getRange(i + 1, cNotas + 1).setValue(notas + texto);
+    if (ref) _stockPorEstado(ref, 'Cancelado', est);
+    var monto = pg.devueltos.reduce(function(s, x) { return s + x.monto; }, 0);
+    return { ok:true, numero: ref || String(datos[i][cols.indexOf('id')]), devolucion: pg.devueltos.length ? 'mercadopago' : 'nada',
+      monto: monto, cliente: cliente };
+  }
+  return null;
+}
+
+function tiendaCancelarPedido(p) {
+  var email = _sesionEmail(p.token);
+  if (!email) return { ok:false, error:'sesion' };
+  var numero = String(p.order || '').trim().replace(/[^\w\-]/g, '').slice(0, 60);
+  if (!numero) return { ok:false, error:'Faltan datos' };
+  if (!_limite('cancelar_' + email, 6, 3600)) return { ok:false, error:'Demasiados intentos. Esperá un rato o escribinos por WhatsApp.' };
+  var r = _conLock(function() {
+    _olvidarHojas(['Pedidos externos', 'Pedidos', 'Stock vendido']);   // releer: la oficina pudo cambiarlo recién
+    return _cancelarPedidoWeb(numero, email) || _cancelarPedidoMP(numero, email);
+  });
+  if (!r) return { ok:false, error:'Pedido no encontrado' };
+  if (!r.ok) return r;
+
+  var plata = r.devolucion === 'mercadopago' ? 'Mercado Pago devolvió $' + r.monto + ' (automático)'
+            : r.devolucion === 'nada' ? 'No estaba cobrado: no hay nada que devolver'
+            : '⚠ HAY QUE DEVOLVER $' + r.monto + ' por ' + r.devolucion + ' (pedile el CBU/alias al cliente)';
+  avisarTelegram('🚫 Pedido cancelado por el cliente\n👤 ' + r.cliente + '\n✉️ ' + email + '\n🧾 ' + r.numero + '\n💰 ' + plata);
+  avisarPush('🚫 Pedido cancelado por el cliente', r.cliente + ' · ' + r.numero, 'pedidos');
+  var pesos = '$' + String(Math.round(Number(r.monto) || 0)).replace(/\B(?=(\d{3})+(?!\d))/g, '.');   // $45.000
+  var detalle = r.devolucion === 'mercadopago' ? 'Mercado Pago ya te devolvió ' + pesos + ' al mismo medio con el que pagaste. Según tu banco o tarjeta, puede tardar unos días en verse.'
+              : r.devolucion === 'nada' ? 'No se te cobró nada.'
+              : 'Te vamos a contactar para devolverte ' + pesos + ' por ' + r.devolucion + '.';
+  var msj = 'Cancelamos tu pedido. ' + detalle;
+  try {
+    MailApp.sendEmail({ to: email, name: 'Virtual Shop Baires', subject: 'Cancelamos tu pedido ' + r.numero,
+      htmlBody: '<div style="font-family:Arial,sans-serif;max-width:440px;color:#222">' +
+        '<p>Hola' + (r.cliente && r.cliente !== 'Cliente' ? ' ' + _escHtmlGs(String(r.cliente).split(' ')[0]) : '') + ',</p>' +
+        '<p>Cancelamos tu pedido <b>' + _escHtmlGs(r.numero) + '</b>, como pediste desde la web.</p>' +
+        '<p>' + _escHtmlGs(detalle) + '</p>' +
+        '<p>Si fue un error o tenés dudas, respondé este email o escribinos por WhatsApp al +54 9 11 4945-7266.</p>' +
+        '<p>Virtual Shop Baires</p></div>' });
+  } catch (e) { _registrarError('cancelar_email', e); }
+  return { ok:true, numero: r.numero, devolucion: r.devolucion, mensaje: msj };
 }
 
 // ¿La fila del pedido ya tiene comprobante? («Comprobante: <link>» al principio de Observaciones, o una columna de comprobante con link)
@@ -4142,8 +4318,9 @@ function misPedidos(p) {
         metodoPago:    col(r, 'metodoPago'),
         metodoEntrega: col(r, 'metodoEntrega'),
         estadoPedido:  estado,
-        estadoPago:    _estadoPagoWeb(estado, col(r, 'metodoPago')),
-        seguimiento:   _limpiarSeguimiento(col(r, 'seguimiento'))
+        estadoPago:    _estadoPagoWeb(estado, col(r, 'metodoPago'), col(r, 'observaciones')),
+        seguimiento:   _limpiarSeguimiento(col(r, 'seguimiento')),
+        cancelable:    _cancelablePorCliente(estado, col(r, 'seguimiento'))
       });
     }
   }
@@ -4167,8 +4344,9 @@ function misPedidos(p) {
         metodoPago:    'mercadopago',
         metodoEntrega: '',
         estadoPedido:  est,
-        estadoPago:    /Reembolsado por Mercado Pago|Contracargo de Mercado Pago/.test(notas) ? 'PAGO REEMBOLSADO' : _estadoPagoWeb(est, 'mercadopago', notas),
-        seguimiento:   _limpiarSeguimiento(dm[m][cols.indexOf('seguimiento')])
+        estadoPago:    _estadoPagoWeb(est, 'mercadopago', notas),
+        seguimiento:   _limpiarSeguimiento(dm[m][cols.indexOf('seguimiento')]),
+        cancelable:    _cancelablePorCliente(est, dm[m][cols.indexOf('seguimiento')])
       });
     }
   }

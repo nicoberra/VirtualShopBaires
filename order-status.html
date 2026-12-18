@@ -76,6 +76,22 @@
 
     .spinner { display: none; text-align: center; padding: 32px; color: var(--gray); }
     .spinner.show { display: block; }
+    /* Cancelar pedido: solo mientras no salió (el servidor lo vuelve a comprobar) */
+    .os-cancelar-zona { margin-top: 4px; display: flex; justify-content: flex-end; }
+    .os-cancelar { background: none; border: 1px solid var(--black-2); color: var(--gray); font: inherit; font-size: 0.82rem; font-weight: 600;
+      padding: 9px 16px; min-height: 42px; border-radius: 8px; cursor: pointer; transition: color .15s, border-color .15s, transform .1s; }
+    .os-cancelar:hover { color: var(--red); border-color: var(--red); }
+    .os-cancelar:active { transform: scale(0.97); }
+    .os-cancelar:focus-visible, .os-conf button:focus-visible { outline: 2px solid var(--red); outline-offset: 2px; }
+    .os-conf { width: 100%; padding: 14px; border-radius: 10px; background: rgba(204,18,18,0.07); border: 1px solid rgba(204,18,18,0.25); }
+    .os-conf p { margin: 0 0 12px; font-size: 0.86rem; color: var(--white); line-height: 1.45; }
+    .os-conf-btns { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+    .os-conf-si { background: var(--red); color: #fff; border: 0; border-radius: 8px; padding: 10px 16px; min-height: 42px; font: inherit; font-size: 0.86rem; font-weight: 700; cursor: pointer; }
+    .os-conf-si[disabled] { opacity: .6; cursor: wait; }
+    .os-conf-no { background: none; border: 1px solid var(--black-2); color: var(--white); border-radius: 8px; padding: 10px 16px; min-height: 42px; font: inherit; font-size: 0.86rem; cursor: pointer; }
+    .os-conf-err { color: var(--red); font-size: 0.82rem; margin: 10px 0 0; }
+    .os-cancelado { padding: 14px; border-radius: 10px; background: rgba(107,114,128,0.1); color: var(--white); font-size: 0.88rem; line-height: 1.5; }
+    .os-cancelado i { color: var(--gray); margin-right: 6px; }
   </style>
 </head>
 <body>
@@ -160,6 +176,8 @@
         <div class="timeline" id="r-timeline"></div>
 
         <div class="order-total" id="r-total"></div>
+
+        <div class="os-cancelar-zona" id="cancel-section" style="display:none;"></div>
 
         <div class="proof-section" id="proof-section" style="display:none;">
           <h3><i class="fa-solid fa-receipt" style="color:var(--red);margin-right:6px;"></i>Subir comprobante</h3>
@@ -323,6 +341,13 @@ function renderOrder(o) {
   if (o.estadoPago === "Link de pago vencido") {
     tlHtml += `<div style="margin-top:16px;padding:12px;background:rgba(107,114,128,0.1);border-radius:8px;font-size:0.82rem;color:var(--gray);"><i class="fa-solid fa-hourglass-end"></i> Pasaron 48 h sin pago y el pedido se canceló. Si todavía lo querés, hacé la compra de nuevo.</div>`;
   }
+  // Cancelado por el cliente: en lugar de la línea de tiempo, qué pasó con el pedido y con la plata
+  const CANCEL_TXT = {
+    "PEDIDO CANCELADO": "Cancelaste este pedido. No se te cobró nada.",
+    "PAGO DEVUELTO": "Cancelaste este pedido y te devolvimos el pago. Según tu banco o tarjeta, puede tardar unos días en verse.",
+    "DEVOLUCIÓN EN CURSO": "Cancelaste este pedido. Te vamos a contactar para devolverte el dinero.",
+  };
+  if (CANCEL_TXT[o.estadoPago]) tlHtml = `<div class="os-cancelado"><i class="fa-solid fa-ban"></i>${CANCEL_TXT[o.estadoPago]}</div>`;
   tlHtml += seguimientoHtml(o.numeroSeguimiento);
 
   document.getElementById("r-timeline").innerHTML = tlHtml;
@@ -331,8 +356,46 @@ function renderOrder(o) {
 
   const showUpload = ["PENDIENTE DE PAGO","PAGO RECHAZADO"].includes(o.estadoPago);
   document.getElementById("proof-section").style.display = showUpload ? "block" : "none";
+  mostrarCancelar(o);
 
   document.getElementById("order-result").style.display = "block";
+}
+
+// Botón «Cancelar pedido»: solo si el pedido todavía no salió (Pendiente o Confirmado, sin seguimiento)
+function mostrarCancelar(o) {
+  const zona = document.getElementById("cancel-section");
+  if (!o.cancelable) { zona.style.display = "none"; zona.innerHTML = ""; return; }
+  zona.style.display = "flex";
+  zona.innerHTML = `<button type="button" class="os-cancelar" id="os-cancelar">Cancelar pedido</button>`;
+  document.getElementById("os-cancelar").addEventListener("click", () => {
+    zona.innerHTML = `<div class="os-conf" role="group" aria-label="Confirmar cancelación">
+      <p><strong>¿Cancelar el pedido ${escOS(o.numero)}?</strong><br>Si ya lo pagaste, te devolvemos el dinero. Esto no se puede deshacer.</p>
+      <div class="os-conf-btns">
+        <button type="button" class="os-conf-no">No, volver</button>
+        <button type="button" class="os-conf-si">Sí, cancelar pedido</button>
+      </div>
+      <p class="os-conf-err" role="alert" hidden></p>
+    </div>`;
+    const si = zona.querySelector(".os-conf-si"), err = zona.querySelector(".os-conf-err");
+    si.focus();
+    zona.querySelector(".os-conf-no").addEventListener("click", () => mostrarCancelar(o));
+    si.addEventListener("click", async () => {
+      const u = VsbCuenta.sesion();
+      if (!u) { pedirSesionOS("Tu sesión venció. Entrá de nuevo para cancelar el pedido."); return; }
+      si.disabled = true; si.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Cancelando…';
+      err.hidden = true;
+      try {
+        const r = await VsbCuenta.api({ action: "cancelOrder", order: o.numero, token: u.token });
+        if (!r.ok && r.error === "sesion") { VsbCuenta.salir(); pedirSesionOS("Tu sesión venció. Entrá de nuevo para cancelar el pedido."); return; }
+        if (!r.ok) throw new Error(r.error || "No pudimos cancelar el pedido.");
+        await buscarPedido();
+      } catch (e) {
+        err.textContent = /fetch|network/i.test(String(e.message)) ? "Error de conexión. Probá de nuevo." : e.message;
+        err.hidden = false;
+        si.disabled = false; si.textContent = "Sí, cancelar pedido";
+      }
+    });
+  });
 }
 
 function paymentBadgeHtml(status) {
@@ -344,6 +407,9 @@ function paymentBadgeHtml(status) {
     "PAGO RECHAZADO":             ["badge-rejected",  "fa-xmark-circle",    "Comprobante rechazado"],
     "PAGO REEMBOLSADO":           ["badge-rejected",  "fa-rotate-left",     "Pago reembolsado"],
     "Link de pago vencido":       ["badge-expired",   "fa-hourglass-end",   "Link de pago vencido"],
+    "PEDIDO CANCELADO":           ["badge-expired",   "fa-ban",             "Pedido cancelado"],
+    "PAGO DEVUELTO":              ["badge-expired",   "fa-rotate-left",     "Cancelado · pago devuelto"],
+    "DEVOLUCIÓN EN CURSO":        ["badge-uploaded",  "fa-rotate-left",     "Cancelado · devolución en curso"],
   };
   const [cls, icon, label] = map[status] || ["badge-pending", "fa-clock", status || "—"];
   return `<span class="payment-badge ${cls}"><i class="fa-solid ${icon}"></i> ${escOS(label)}</span>`;

@@ -757,7 +757,7 @@
 
 <script src="js/sheets.js?v=25"></script>
 <script src="js/cart.js?v=10"></script>
-<script src="js/main.js?v=12"></script>
+<script src="js/main.js?v=13"></script>
 <script src="js/mejoras-ui.js?v=6"></script>
 <script>
 const CO_API_URL = "https://script.google.com/macros/s/AKfycbwovdDoOyb7WN-Hw-WpThWqpTCOWVHxuzaaTt1PH3lwiJ8ju_PigCFVgsEiRrbgE3dN/exec";
@@ -1104,7 +1104,7 @@ function renderSugeridos() {
   if (!_sugeridos.length) { caja.innerHTML = ""; return; }
   caja.innerHTML = '<p class="co-sug-tit">Sumá a tu pedido</p>' + _sugeridos.map((x, i) => {
     const img = x.p.imagen || (x.p.imagenes || [])[0] || "";
-    const src = img && typeof fotoSrc === "function" ? fotoSrc(img) : String(img).split("#")[0];
+    const src = img && typeof fotoSrc === "function" ? fotoSrc((typeof urlMiniatura === "function" ? urlMiniatura(img) : img)) : String(img).split("#")[0];
     return `<div class="co-sug">
       ${src ? `<img src="${esc(src)}" alt="" loading="lazy" width="40" height="40" onerror="this.style.visibility='hidden'">` : '<span></span>'}
       <div><div class="co-sug-nom">${esc(x.p.nombre)}</div><div class="co-sug-pre">${fmt(x.o.precio)}</div></div>

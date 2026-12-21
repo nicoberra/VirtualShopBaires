@@ -669,9 +669,9 @@
 <script>
 </script>
 <script src="js/sheets.js?v=25"></script>
-<script src="js/productos.js?v=29"></script>
+<script src="js/productos.js?v=30"></script>
 <script src="js/cart.js?v=10"></script>
-<script src="js/main.js?v=12"></script>
+<script src="js/main.js?v=13"></script>
 <script src="js/mejoras-ui.js?v=6"></script>
 <script>
   // Mapa de categoría → ícono FA (para las más comunes)
@@ -889,7 +889,7 @@
       const img = CAT_IMG[c] || (deCat.find(p => !/mlstatic/.test(p.imagen)) || deCat[0] || {}).imagen || "";
       const nombre = CAT_NOMBRE_CORTO[c] || c;
       return `<a href="${escAttr(href)}"${ext ? ' target="_blank" rel="noopener"' : ""} class="cat-slide">
-        <div class="cat-slide-img">${img ? `<img src="${escAttr(typeof fotoSrc === "function" ? fotoSrc(img) : String(img).split("#")[0])}" style="${typeof fotoEstilo === "function" ? fotoEstilo(img) : ""}" alt="${escAttr(nombre)}"${lazy ? ' loading="lazy"' : ""} />` : ""}</div>
+        <div class="cat-slide-img">${img ? `<img src="${escAttr(typeof fotoSrc === "function" ? fotoSrc((typeof urlMiniatura === "function" ? urlMiniatura(img) : img)) : String(img).split("#")[0])}" style="${typeof fotoEstilo === "function" ? fotoEstilo(img) : ""}" alt="${escAttr(nombre)}"${lazy ? ' loading="lazy"' : ""} />` : ""}</div>
         <span class="cat-slide-name">${escAttr(nombre)}</span>
       </a>`;
     };
@@ -923,7 +923,7 @@
     const tarjetas = elegidos.map(p => {
       const s = vsbIdProducto(p.nombre);
       const href = cuenta[s] === 1 ? `producto/${s}/` : `productos.html?cat=${encodeURIComponent(p.categoria)}`;
-      const src = escAttr(typeof fotoSrc === "function" ? fotoSrc(p.imagen) : String(p.imagen).split("#")[0]);
+      const src = escAttr(typeof fotoSrc === "function" ? fotoSrc((typeof urlMiniatura === "function" ? urlMiniatura(p.imagen) : p.imagen)) : String(p.imagen).split("#")[0]);
       return `<a href="${escAttr(href)}" class="hv-foto prod"><span class="hv-foto-fondo" style="background-image:url('${src}')" aria-hidden="true"></span><img src="${src}" alt="${escAttr(p.nombre)}" decoding="async"><span>${escAttr(p.nombre)}</span></a>`;
     }).join("");
     // Dos copias seguidas: la cinta corre hasta la mitad y vuelve a empezar sin salto (la copia no se lee ni se tabula)

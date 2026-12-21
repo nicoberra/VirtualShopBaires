@@ -13,6 +13,8 @@ function fotoSrc(url) {
   return m && Date.now() - Number(m[2]) < 30 * 60 * 1000 ? _FOTO_RAW + m[1] : u;
 }
 // Si una foto de la tienda falla igual (p. ej. quedó guardado el "no encontrado"), se prueba la de GitHub
+// Tarjetas y grillas: miniatura WebP de 600 px (si no existe, vercel.json devuelve la original)
+function fotoChica(url) { return fotoSrc(typeof urlMiniatura === "function" ? urlMiniatura(url) : url); }
 function fotoRespaldo(img) {
   const m = /^https:\/\/virtualshopbaires\.com\.ar\/(img\/.+)$/.exec(img.getAttribute("src") || "");
   if (!m || img.dataset.respaldo === m[1]) return false;
@@ -629,7 +631,7 @@ function renderProductCard(p) {
   const imgs = (p.imagenes && p.imagenes.length > 0) ? p.imagenes : (p.imagen ? [p.imagen] : []);
   const hasMultiImgs = imgs.length > 1;
   const imgHTML = imgs.length > 0
-    ? `<img src="${fotoSrc(imgs[0])}" style="${fotoEstilo(imgs[0])}" alt="${_escAttr(nombreVisible(p))}" loading="lazy" decoding="async" data-idx="0" onerror="if(fotoRespaldo(this))return;this.src='';this.style.display='none';this.parentElement.classList.add('img-fallback')" />`
+    ? `<img src="${fotoChica(imgs[0])}" style="${fotoEstilo(imgs[0])}" alt="${_escAttr(nombreVisible(p))}" loading="lazy" decoding="async" data-idx="0" onerror="if(fotoRespaldo(this))return;this.src='';this.style.display='none';this.parentElement.classList.add('img-fallback')" />`
     : `<i class="fa-solid fa-box-open" style="font-size:3rem; color:var(--red);"></i>`;
   const carouselHTML = hasMultiImgs
     ? `<button type="button" class="card-arrow card-arrow-prev" aria-label="Foto anterior" tabindex="-1" onclick="event.stopPropagation();cardImgNav(this,-1)">&#8249;</button><button type="button" class="card-arrow card-arrow-next" aria-label="Foto siguiente" tabindex="-1" onclick="event.stopPropagation();cardImgNav(this,1)">&#8250;</button><div class="card-img-dots">${imgs.map((_,i)=>`<span class="card-img-dot${i===0?' active':''}"></span>`).join('')}</div>`

@@ -49,6 +49,15 @@
     .co-sidebar-col { min-width: 0; }
     .co-final-movil { display: none; }
     .co-mini { display: none; }
+    .co-cupon { margin: 10px 0 4px; }
+    .co-cupon-abrir { background: none; border: 0; padding: 4px 0; color: var(--accent, #1B2B4B); font: inherit; font-size: .9rem; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+    .co-cupon-form { display: flex; gap: 8px; margin-top: 6px; }
+    .co-cupon-form input { flex: 1; min-width: 0; padding: 10px 12px; font-size: 16px; border: 1.5px solid #cfd6e3; border-radius: 10px; font: inherit; text-transform: uppercase; letter-spacing: .06em; }
+    .co-cupon-form button { padding: 10px 16px; border: 0; border-radius: 10px; background: var(--accent, #1B2B4B); color: #fff; font: inherit; font-weight: 700; cursor: pointer; }
+    .co-cupon-msg { margin: 6px 0 0; font-size: .85rem; min-height: 0; }
+    .co-cupon-msg.ok { color: #1a7f37; font-weight: 600; }
+    .co-cupon-msg.error { color: #CC1212; }
+    .co-cupon-msg button { background: none; border: 0; padding: 0 0 0 6px; color: inherit; font: inherit; text-decoration: underline; cursor: pointer; }
     @media (max-width: 800px) {
       .co-layout { grid-template-columns: 1fr; gap: 14px; }
       .co-layout .co-input { font-size: 16px; } /* 16 px: iPhone no hace zoom al tocar el campo */
@@ -689,6 +698,16 @@
         <section class="co-card co-sticky" id="co-paso-resumen">
           <h2 class="co-card-title" id="co-tit-resumen"><span class="co-paso" aria-hidden="true">4</span> Revisá y pagá</h2>
           <div id="co-items-list" class="co-items-scroll"></div>
+          <!-- Cupón (GRACIAS10: tarjeta de los paquetes de Mercado Libre, primera compra en la web) -->
+          <div class="co-cupon" id="co-cupon">
+            <button type="button" class="co-cupon-abrir" id="co-cupon-abrir" aria-expanded="false" aria-controls="co-cupon-form">¿Tenés un código de descuento?</button>
+            <div class="co-cupon-form" id="co-cupon-form" hidden>
+              <label for="f-cupon" class="sr-only">Código de descuento</label>
+              <input id="f-cupon" type="text" inputmode="text" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="20" placeholder="Ej: GRACIAS10">
+              <button type="button" id="co-cupon-aplicar">Aplicar</button>
+            </div>
+            <p class="co-cupon-msg" id="co-cupon-msg" aria-live="polite"></p>
+          </div>
           <div id="co-price-summary" class="co-prices" aria-live="polite"></div>
 
           <!-- Error al enviar el pedido: reintentar sin perder lo cargado, o seguir por WhatsApp -->
@@ -763,6 +782,10 @@
 const CO_API_URL = "https://script.google.com/macros/s/AKfycbwovdDoOyb7WN-Hw-WpThWqpTCOWVHxuzaaTt1PH3lwiJ8ju_PigCFVgsEiRrbgE3dN/exec";
 const CRM_URL = "https://script.google.com/macros/s/AKfycbwovdDoOyb7WN-Hw-WpThWqpTCOWVHxuzaaTt1PH3lwiJ8ju_PigCFVgsEiRrbgE3dN/exec";
 const DISCOUNT_PCT = 10;
+// Cupones: acá solo se reconoce el código; el servidor confirma que sea la primera compra en la web
+const CUPONES_WEB = { GRACIAS10: 10 };
+let _cupon = "";
+const cuponPct = () => CUPONES_WEB[_cupon] || 0;
 
 let cartItems = [];
 let createdOrder = null;
@@ -987,7 +1010,8 @@ function renderItems() {
   const esTransf = ["transferencia", "efectivo"].includes(getPaymentMethod());
   const html = cartItems.map(item => {
     const precioOriginal = item.precio * item.qty;
-    const precioFinal = esTransf ? Math.round(precioOriginal * (1 - DISCOUNT_PCT / 100) * 100) / 100 : precioOriginal;
+    const pctItem = (esTransf ? DISCOUNT_PCT : 0) + cuponPct();
+    const precioFinal = pctItem ? Math.round(precioOriginal * (1 - pctItem / 100) * 100) / 100 : precioOriginal;
     const vars = [item.color, item.talle].filter(Boolean);
     const sinStock = _agotados.has(item.cartKey);
     return `<div class="co-order-item${sinStock ? " sin-stock" : ""}">
@@ -1125,14 +1149,16 @@ function renderSugeridos() {
 function calcPrices() {
   const sub = cartItems.reduce((s, i) => s + i.precio * i.qty, 0);
   const esTransferencia = ["transferencia", "efectivo"].includes(getPaymentMethod());
-  const disc = esTransferencia ? Math.round(sub * DISCOUNT_PCT / 100 * 100) / 100 : 0;
+  const discTransf = esTransferencia ? Math.round(sub * DISCOUNT_PCT / 100 * 100) / 100 : 0;
+  const discCupon = cuponPct() ? Math.round(sub * cuponPct() / 100 * 100) / 100 : 0;   // se suma al de transferencia (decisión del dueño)
+  const disc = discTransf + discCupon;
   const envio = calcEnvio();
-  return { sub, disc, envio: envio.costo, envioInfo: envio, total: sub - disc + envio.costo };
+  return { sub, disc, discTransf, discCupon, envio: envio.costo, envioInfo: envio, total: sub - disc + envio.costo };
 }
 
 // Subtotal, descuento, envío y total: en el paso 4 y en el resumen plegable del celular
 function renderPrices() {
-  const { sub, disc, envioInfo: e, total } = calcPrices();
+  const { sub, discTransf: disc, discCupon, envioInfo: e, total } = calcPrices();
   const qty = cartItems.reduce((s, i) => s + i.qty, 0);
   const envioRow = e.estado === "zona"
     ? `<div class="co-price-row co-price-envio"><span>Envío (${esc(e.zona.nombre)})</span><span>${fmt(e.costo)}</span></div>`
@@ -1145,6 +1171,7 @@ function renderPrices() {
   const html = `
     <div class="co-price-row"><span>Subtotal (${qty} ${qty === 1 ? "producto" : "productos"})</span><span>${fmt(sub)}</span></div>
     ${disc > 0 ? `<div class="co-price-row co-price-discount"><span>Descuento ${getPaymentMethod() === "efectivo" ? "efectivo" : "transferencia"} <span class="co-badge">${DISCOUNT_PCT}% OFF</span></span><span>-${fmt(disc)}</span></div>` : ''}
+    ${discCupon > 0 ? `<div class="co-price-row co-price-discount"><span>Código ${esc(_cupon)} <span class="co-badge">${cuponPct()}% OFF</span></span><span>-${fmt(discCupon)}</span></div>` : ""}
     ${envioRow}
     <div class="co-price-row co-price-total"><span>Total</span><span>${fmt(total)}</span></div>`;
   ["co-price-summary", "co-mini-prices"].forEach(id => { const c = document.getElementById(id); if (c) c.innerHTML = html; });
@@ -1353,6 +1380,51 @@ async function crearCuentaCheckout(nombre, email, pass) {
   return "";
 }
 // Si ya tiene la sesión iniciada: no se le pide crear cuenta y se completa el email
+// ── Cupón de descuento ──────────────────────────────────────
+function cuponMsg(txt, tipo, conQuitar) {
+  const m = document.getElementById("co-cupon-msg");
+  if (!m) return;
+  m.className = "co-cupon-msg" + (tipo ? " " + tipo : "");
+  m.textContent = txt;
+  if (conQuitar) {
+    const b = document.createElement("button");
+    b.type = "button"; b.textContent = "Quitar";
+    b.addEventListener("click", () => { _cupon = ""; cuponMsg(""); renderItems(); renderPrices("co-price-summary"); });
+    m.appendChild(b);
+  }
+}
+function aplicarCupon(codigo, silencioso) {
+  const c = String(codigo || "").toUpperCase().replace(/\s+/g, "");
+  if (!c) { if (!silencioso) cuponMsg("Escribí el código.", "error"); return; }
+  if (!CUPONES_WEB[c]) { if (!silencioso) cuponMsg("Ese código no existe. Revisá que esté bien escrito.", "error"); return; }
+  _cupon = c;
+  cuponMsg(`Código ${c} aplicado: ${CUPONES_WEB[c]}% OFF en tu primera compra en la web.`, "ok", true);
+  const inp = document.getElementById("f-cupon"); if (inp) inp.value = c;
+  renderItems(); renderPrices("co-price-summary");
+  if (typeof pasoCheckout === "function") pasoCheckout("cupon_aplicado", { coupon: c }, "CuponAplicado");
+}
+// El servidor lo rechazó (ya compró en la web): se saca y el pedido puede seguir sin el código
+function cuponRechazado(motivo) {
+  _cupon = "";
+  renderItems(); renderPrices("co-price-summary");
+  cuponMsg(motivo || "El código no corresponde a este pedido.", "error");
+}
+document.addEventListener("DOMContentLoaded", () => {
+  const abrir = document.getElementById("co-cupon-abrir"), form = document.getElementById("co-cupon-form");
+  const inp = document.getElementById("f-cupon");
+  if (!abrir || !form || !inp) return;
+  abrir.addEventListener("click", () => {
+    const ab = form.hidden; form.hidden = !ab; abrir.setAttribute("aria-expanded", String(ab)); if (ab) inp.focus();
+  });
+  document.getElementById("co-cupon-aplicar").addEventListener("click", () => aplicarCupon(inp.value));
+  inp.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); aplicarCupon(inp.value); } });
+  // Llegó con el QR de la tarjeta (utm_campaign=gracias10) o con ?cupon=…: el código ya queda puesto
+  let pre = "";
+  try { pre = new URLSearchParams(location.search).get("cupon") || ""; } catch (e) {}
+  if (!pre && typeof vsbUtm === "function" && /gracias10/i.test(String(vsbUtm() || ""))) pre = "GRACIAS10";
+  if (pre && CUPONES_WEB[pre.toUpperCase()]) { form.hidden = false; abrir.setAttribute("aria-expanded", "true"); aplicarCupon(pre, true); }
+});
+
 document.addEventListener("DOMContentLoaded", () => {
   let u = null; try { u = JSON.parse(localStorage.getItem("vsb_user") || "null"); } catch (e) {}
   const box = document.getElementById("co-cuenta");
@@ -1388,7 +1460,7 @@ async function submitOrder() {
   // Un id por intento de compra: si se reenvía (doble clic, «Reintentar» tras un corte) el servidor devuelve
   // el mismo pedido o el mismo link de pago (_claveIdem). Cambia solo si cambia el carrito, el email, el pago o el envío.
   const idPedido = (() => {
-    const firma = JSON.stringify([cartItems.map(i => [i.nombre, i.color, i.talle, i.qty]), email, metodoPago, entrega, envio.costo,
+    const firma = JSON.stringify([cartItems.map(i => [i.nombre, i.color, i.talle, i.qty]), email, metodoPago, entrega, envio.costo, _cupon,
       ["f-calle", "f-numero-calle", "f-piso", "f-localidad", "f-provincia", "f-cp"].map(v)]);
     try {
       const prev = JSON.parse(sessionStorage.getItem("vsb_id_pedido") || "null");
@@ -1421,6 +1493,7 @@ async function submitOrder() {
     envioZona: envio.estado === "zona" ? envio.zona.id : "",
     website: v("f-hp"),          // antispam: queda vacío para personas (el campo no se llama «website»: Chrome lo autocompletaba)
     utm: typeof vsbUtm === "function" ? vsbUtm() : "",   // origen de la visita (Instagram, anuncios…)
+    cupon: _cupon,
     subtotal: precios.sub,
     descuento: precios.disc,
     total: precios.total,
@@ -1472,6 +1545,7 @@ async function submitOrder() {
         envio:    envio.estado === "zona" ? envio.zona.id : "",
         website:  payload.website,
         utm:      payload.utm,
+        cupon:    _cupon,
         nombre:   nombre + " " + apellido,
         email,
         telefono,
@@ -1489,7 +1563,7 @@ async function submitOrder() {
       });
       if (data.ok && data.url) {
         // La compra se cuenta en gracias.html cuando Mercado Pago vuelve con el pago aprobado
-        try { localStorage.setItem("vsb_px_compra", JSON.stringify({ id: idPedido, value: Cart.getTotal(), ids: cartItems.map(i => vsbIdProducto(i.nombre)), contents: cartItems.map(i => ({ id: vsbIdProducto(i.nombre), quantity: i.qty, item_price: i.precio })), n: cartItems.reduce((s, i) => s + i.qty, 0), t: Date.now() })); } catch (e) {}
+        try { localStorage.setItem("vsb_px_compra", JSON.stringify({ id: idPedido, value: precios.total, ids: cartItems.map(i => vsbIdProducto(i.nombre)), contents: cartItems.map(i => ({ id: vsbIdProducto(i.nombre), quantity: i.qty, item_price: i.precio })), n: cartItems.reduce((s, i) => s + i.qty, 0), t: Date.now() })); } catch (e) {}
         // El carrito se vacía en gracias.html: si el pago no se completa, vuelve con todo cargado
         try { sessionStorage.removeItem("vsb_id_pedido"); } catch (e) {}
         redirigiendo = true;
@@ -1497,6 +1571,7 @@ async function submitOrder() {
         return;
       }
       hideLoading();
+      if (data.cupon === "rechazado") cuponRechazado(data.error);
       pasoCheckout("checkout_fallo", { motivo: "mp" }, "CheckoutFallo", false);
       mostrarErrorEnvio("servidor", data.error || "No se pudo generar el pago.", metodoPago);
       return;
@@ -1506,7 +1581,7 @@ async function submitOrder() {
     showLoading("Procesando tu pedido...");
     const data = await enviarAlCRM(payload);
     hideLoading();
-    if (!data.ok) { pasoCheckout("checkout_fallo", { motivo: "pedido" }, "CheckoutFallo", false); mostrarErrorEnvio("servidor", data.error || "No se pudo crear el pedido.", metodoPago); return; }
+    if (!data.ok) { if (data.cupon === "rechazado") cuponRechazado(data.error); pasoCheckout("checkout_fallo", { motivo: "pedido" }, "CheckoutFallo", false); mostrarErrorEnvio("servidor", data.error || "No se pudo crear el pedido.", metodoPago); return; }
 
     createdOrder = data;
     customerEmail = email;

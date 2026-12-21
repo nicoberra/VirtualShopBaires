@@ -225,7 +225,7 @@ function manejar(e) {
     else if (accion === 'stock_revisado')       out = stockMarcarRevisado(p);
     else if (accion === 'arrepentimiento')      out = arrepentimientoCrear(p);
     else if (accion === 'capi_probar')          out = _capiProbar(p);
-    else if (accion === 'version')              out = { ok:true, version: 'v39-cancelar-pedido' };
+    else if (accion === 'version')              out = { ok:true, version: 'v40-cupon-gracias10' };
     else if (accion === 'aviso_stock')          out = avisoStockGuardar(p);
     else if (accion === 'loginPanel')           out = loginPanel(p);
     else if (accion === 'verifyPanel')          out = verifyPanel(p);
@@ -1519,8 +1519,67 @@ function _precioCatalogo(cache, categoria, nombre, color, talle) {
   return null;
 }
 
+// ─── CUPONES (v40) ───────────────────────────────────────────
+// GRACIAS10: va en la tarjeta de los paquetes de Mercado Libre. 10% en la PRIMERA compra en la web,
+// uno por persona (mail, teléfono o DNI) y se suma al 10% de transferencia (decisiones del dueño, 21/12).
+var CUPONES_WEB = { 'GRACIAS10': 10 };
+function _soloDig(v) { return String(v == null ? '' : v).replace(/\D/g, ''); }
+// ¿Esta persona ya tiene un pedido en la web? Cuentan los de transferencia/efectivo no cancelados y los de
+// Mercado Pago ya pagados o en curso (un link de MP sin pagar no cuenta). Los pedidos cargados a mano en el CRM
+// (Mercado Libre, WhatsApp) no cuentan: el cupón es justamente para esos clientes.
+function _yaComproEnLaWeb(email, telefono, dni) {
+  var em = String(email || '').trim().toLowerCase();
+  var tel = _soloDig(telefono).slice(-10), doc = _soloDig(dni);
+  if (tel.length < 8) tel = '';
+  if (doc.length < 7) doc = '';
+  var coincide = function(e, t, d) {
+    if (em && String(e || '').trim().toLowerCase() === em) return true;
+    if (tel && _soloDig(t).slice(-10) === tel) return true;
+    if (doc && _soloDig(d) === doc) return true;
+    return false;
+  };
+  var anulado = function(est) { return /cancel|elimin|rechaz|anul/i.test(String(est || '')); };
+  var ssO = ss();
+  var sh = ssO.getSheetByName('Pedidos externos') || ssO.getSheetByName('Pedidos Externos');
+  if (sh && sh.getLastRow() >= 2) {
+    var d = sh.getDataRange().getValues(), ix = _mapaPedidos(d[0]);
+    var col = function(r, k) { return ix[k] === undefined ? '' : d[r][ix[k]]; };
+    for (var r = 1; r < d.length; r++) {
+      if (anulado(col(r, 'estado'))) continue;
+      if (coincide(col(r, 'email'), col(r, 'telefono'), col(r, 'dni'))) return true;
+    }
+  }
+  var shM = ssO.getSheetByName('Pedidos');
+  if (shM && shM.getLastRow() >= 2) {
+    var cols = TABS['Pedidos'].map(function(c) { return c.k; });
+    var dm = shM.getDataRange().getValues();
+    var iN = cols.indexOf('notas'), iE = cols.indexOf('estado'), iT = cols.indexOf('telefono'), iD = cols.indexOf('dni');
+    for (var m = 1; m < dm.length; m++) {
+      var notas = String(dm[m][iN] || '');
+      if (!/MercadoPago/i.test(notas)) continue;                 // solo pedidos de la web
+      var est = String(dm[m][iE] || '').trim();
+      if (anulado(est) || /^pendiente$/i.test(est)) continue;    // link sin pagar o cancelado: no cuenta
+      var emM = (notas.match(/email: ([^\s·]+)/) || [])[1] || '';
+      if (coincide(emM, dm[m][iT], iD >= 0 ? dm[m][iD] : '')) return true;
+    }
+  }
+  return false;
+}
+// Devuelve { pct, codigo } o { error } (con el pedido sin crear: el checkout saca el código y deja seguir)
+function _cuponWeb(p) {
+  var cod = String(p.cupon || '').toUpperCase().replace(/\s+/g, '').slice(0, 20);
+  if (!cod) return { pct: 0, codigo: '' };
+  if (!CUPONES_WEB[cod]) return { error: 'El código ' + cod + ' no existe. Lo sacamos: tocá «Reintentar» para seguir sin el código.' };
+  if (!_limite('cupon_' + _md5(String(p.email || '') + '|' + _soloDig(p.telefono)), 15, 600))
+    return { error: 'Demasiados intentos con el código. Esperá unos minutos.' };
+  if (_yaComproEnLaWeb(p.email, p.telefono, p.dni))
+    return { error: 'El código ' + cod + ' es solo para tu primera compra en la web y ya tenés una. Lo sacamos: tocá «Reintentar» para seguir sin el código.' };
+  return { pct: CUPONES_WEB[cod], codigo: cod };
+}
+
 // Recalcula un pedido completo con precios del servidor.
-// items: [{nombre, categoria?, color?, talle?, cantidad|qty}]  envioId: capital|gba1|gba2|gba3|''  descuentoPct: 0 o 10
+// items: [{nombre, categoria?, color?, talle?, cantidad|qty}]  envioId: capital|gba1|gba2|gba3|''
+// descuentoPct: número (0 o 10) o lista de porcentajes que se suman, cada uno redondeado aparte como el checkout
 function _calcularPedidoServidor(items, envioId, descuentoPct) {
   var cache = _nuevoCacheCatalogo();
   var out = { items:[], subtotal:0, noVerificados:[], envio:0, envioNombre:'' };
@@ -1541,7 +1600,9 @@ function _calcularPedidoServidor(items, envioId, descuentoPct) {
   if (z) { out.envio = z.precio; out.envioNombre = z.nombre; }
 
   // misma fórmula de redondeo que el checkout
-  out.descuento = Math.round(out.subtotal * (descuentoPct||0) / 100 * 100) / 100;
+  out.descuento = [].concat(descuentoPct || 0).reduce(function(acc, pct) {
+    return acc + Math.round(out.subtotal * (Number(pct) || 0) / 100 * 100) / 100;
+  }, 0);
   out.total     = Math.round((out.subtotal - out.descuento + out.envio) * 100) / 100;
   return out;
 }
@@ -1630,6 +1691,8 @@ function crearPreferencia(p) {
 
 function _crearPreferenciaCuerpo(p, items, cacheMP, idem) {
   // Precios y envío calculados en el servidor; el precio del navegador se ignora.
+  var cupon = _cuponWeb(p);
+  if (cupon.error) return { ok:false, error: cupon.error, cupon: 'rechazado' };
   var calc = _calcularPedidoServidor(items, p.envio, 0);
   if (calc.noVerificados.length)
     return { ok:false, error:'Estos productos ya no están disponibles: ' + calc.noVerificados.join(', ') + '. Quitalos del carrito e intentá de nuevo.' };
@@ -1639,7 +1702,8 @@ function _crearPreferenciaCuerpo(p, items, cacheMP, idem) {
     return {
       title:       (i.nombre + (i.color ? ' · ' + i.color : '') + (i.talle ? ' / ' + i.talle : '')).slice(0, 256),
       quantity:    i.qty,
-      unit_price:  i.precio,
+      // Con cupón, el descuento va en el precio de cada producto (Mercado Pago no acepta ítems negativos)
+      unit_price:  cupon.pct ? Math.round(i.precio * (1 - cupon.pct / 100) * 100) / 100 : i.precio,
       currency_id: 'ARS'
     };
   });
@@ -1679,8 +1743,8 @@ function _crearPreferenciaCuerpo(p, items, cacheMP, idem) {
   if (res.getResponseCode() !== 201 || !json || !json.init_point)
     return { ok:false, error: (json && json.message) || 'Error MP (' + res.getResponseCode() + ')' };
 
-  // Guardar pedido como Pendiente en Sheets (con el total calculado en el servidor)
-  var total   = calc.total;
+  // Guardar pedido como Pendiente en Sheets (con el total calculado en el servidor: lo mismo que cobra MP)
+  var total   = Math.round(itemsMP.reduce(function(a, it) { return a + it.unit_price * it.quantity; }, 0) * 100) / 100;
   var detalle = _detalleItems(calc.items) + (calc.envio > 0 ? ', Envío ' + calc.envioNombre : '');
   agregar('Pedidos', {
     cliente:  String(p.nombre  || '').slice(0, 120),
@@ -1688,7 +1752,8 @@ function _crearPreferenciaCuerpo(p, items, cacheMP, idem) {
     detalle:  detalle,
     monto:    total,
     estado:   'Pendiente',
-    notas:    'MercadoPago · ref: ' + ref + (p.email ? ' · email: ' + String(p.email).trim().toLowerCase().slice(0, 120) : ''),
+    notas:    'MercadoPago · ref: ' + ref + (p.email ? ' · email: ' + String(p.email).trim().toLowerCase().slice(0, 120) : '') +
+              (cupon.codigo ? ' · cupón: ' + cupon.codigo + ' (' + cupon.pct + '%)' : ''),
     utm:      _utmLimpio(p.utm),
     direccion: _direccionPedido(p),
     dni:      String(p.dni || '').slice(0, 20),
@@ -3017,8 +3082,11 @@ function crearPedido(p) {
     try { prods = (typeof p.productos === 'string') ? JSON.parse(p.productos) : p.productos; } catch(ex) { prods = []; }
     if (!Array.isArray(prods) || !prods.length) return { ok:false, error:'Carrito vacío' };
     var esTransf = ['transferencia','efectivo'].indexOf(String(p.metodoPago||'').toLowerCase()) >= 0;
+    var cupon = _cuponWeb(p);
+    if (cupon.error) return { ok:false, error: cupon.error, cupon: 'rechazado' };
+    if (cupon.codigo) p.observaciones = ('Cupón ' + cupon.codigo + ' (' + cupon.pct + '%)' + (p.observaciones ? ' | ' + p.observaciones : '')).slice(0, 2000);
     var calc;
-    try { calc = _calcularPedidoServidor(prods, p.envioZona, esTransf ? DESCUENTO_TRANSFERENCIA_PCT : 0); }
+    try { calc = _calcularPedidoServidor(prods, p.envioZona, [esTransf ? DESCUENTO_TRANSFERENCIA_PCT : 0, cupon.pct]); }
     catch(ex) {
       _registrarError('createOrder', 'No se pudieron verificar los precios: ' + ex);
       return { ok:false, error:'No pudimos confirmar los precios en este momento. Esperá unos segundos e intentá de nuevo.' };

@@ -563,3 +563,32 @@ window.addEventListener("load", () => {
     setTimeout(() => vsbSincronizarActividad(false).catch(() => {}), 2500);
   } catch (e) {}
 });
+// Visita del día para las estadísticas de la oficina: un aviso por navegador y por día, sin datos personales
+// (solo la fuente, si es la primera vez y si vino de un anuncio). No cuenta bots, previews ni la compu local.
+function vsbFuenteVisita(u) {
+  const s = String(u.utm_source || "").toLowerCase(), m = String(u.utm_medium || "").toLowerCase();
+  if (!s) return "directo";
+  if (/^(ig|instagram)/.test(s)) return "instagram";
+  if (/^(fb|facebook|meta|messenger)/.test(s)) return "facebook";
+  if (/google|^g$|youtube/.test(s)) return "google";
+  if (/tiktok/.test(s)) return "tiktok";
+  if (/whatsapp|^wa$/.test(s)) return "whatsapp";
+  if (/mail|newsletter/.test(s) || m === "email") return "email";
+  if (m === "ia" || /chatgpt|openai|perplexity|claude|copilot|gemini/.test(s)) return "ia";
+  return "otros";
+}
+(function () {
+  try {
+    if (!/(^|\.)virtualshopbaires\.com\.ar$/i.test(location.hostname)) return;
+    if (navigator.webdriver || /bot|crawl|spider|slurp|lighthouse|headless|preview|facebookexternalhit/i.test(navigator.userAgent)) return;
+    const hoy = new Date().toLocaleDateString("en-CA", { timeZone: "America/Argentina/Buenos_Aires" });
+    const ult = localStorage.getItem("vsb_visita_d");
+    if (ult === hoy) return;
+    localStorage.setItem("vsb_visita_d", hoy);
+    const { u } = vsbOrigenVisita(location.search, document.referrer);
+    const pago = /^(cpc|ppc|paid|ads?|paid_social|display)$/i.test(u.utm_medium || "") ? "1" : "0";
+    const q = new URLSearchParams({ action: "visita", f: vsbFuenteVisita(u), n: ult ? "0" : "1", pago }).toString();
+    if (!(navigator.sendBeacon && navigator.sendBeacon(VSB_API_CUENTA + "?" + q)))
+      fetch(VSB_API_CUENTA + "?" + q, { method: "POST", mode: "no-cors", keepalive: true }).catch(() => {});
+  } catch (e) {}
+})();

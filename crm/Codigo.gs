@@ -171,7 +171,7 @@ function manejar(e) {
       'ext_pedidos_list':1,'ext_pedidos_listar':1,'ext_pedido_update':1,
       'push_suscribir':1,'push_desuscribir':1,'push_probar':1,
       'leads_list':1, 'mp_conciliar':1, 'ext_pedido_comprobante':1,
-      'stock_revisar':1, 'stock_revisado':1, 'capi_probar':1,
+      'stock_revisar':1, 'stock_revisado':1, 'capi_probar':1, 'visitas_resumen':1,
       // Viejas, sin uso en la web (la tienda usa registerUser / loginUser): públicas dejaban tomar la ficha de otro
       'registrar':1, 'login':1, 'comprobante_subir':1
     };
@@ -225,7 +225,7 @@ function manejar(e) {
     else if (accion === 'stock_revisado')       out = stockMarcarRevisado(p);
     else if (accion === 'arrepentimiento')      out = arrepentimientoCrear(p);
     else if (accion === 'capi_probar')          out = _capiProbar(p);
-    else if (accion === 'version')              out = { ok:true, version: 'v41-actividad-cuenta' };
+    else if (accion === 'version')              out = { ok:true, version: 'v42-visitas' };
     else if (accion === 'aviso_stock')          out = avisoStockGuardar(p);
     else if (accion === 'loginPanel')           out = loginPanel(p);
     else if (accion === 'verifyPanel')          out = verifyPanel(p);
@@ -236,6 +236,8 @@ function manejar(e) {
     else if (accion === 'mp_conciliar')         out = conciliarDesdeCRM(p);
     else if (accion === 'mis_pedidos')          out = tiendaMisPedidos(p);
     else if (accion === 'mi_actividad')         out = tiendaMiActividad(p);
+    else if (accion === 'visita')               out = tiendaVisita(p);
+    else if (accion === 'visitas_resumen')      out = visitasResumen(p);
     else if (accion === 'catalogo')             out = catalogoPublico();
     // Cuentas de clientes y seguimiento (antes en otro script: ahora todo vive acá)
     else if (accion === 'registerUser')         out = tiendaRegistrar(p);
@@ -503,7 +505,7 @@ function ss() {
 // Cada fila de una pestaña es una fila de crm_filas (encabezado incluido, con orden 0), así toda la lógica
 // que ya funcionaba con la planilla sigue igual. La primera vez copia sola los datos de la planilla
 // (que queda intacta como respaldo). Volver atrás: propiedad FUENTE_DATOS = planilla.
-var DATOS_HOJAS = { 'arrepentimientos':1, 'stock vendido':1, 'avisos':1,'clientes':1, 'pedidos':1, 'suscriptores':1, 'pedidos externos':1, 'usuarios':1, 'dispositivos':1, 'push':1, 'errores':1, 'actividad':1 };
+var DATOS_HOJAS = { 'arrepentimientos':1, 'stock vendido':1, 'avisos':1,'clientes':1, 'pedidos':1, 'suscriptores':1, 'pedidos externos':1, 'usuarios':1, 'dispositivos':1, 'push':1, 'errores':1, 'actividad':1, 'visitas':1 };
 var _DATOS_SB = null;
 function _datosEnSupabase() {
   if (_DATOS_SB === null) _DATOS_SB = !!SB_KEY && PropertiesService.getScriptProperties().getProperty('FUENTE_DATOS') !== 'planilla';
@@ -1781,7 +1783,7 @@ function _headerIdx(headers) {
   return idx;
 }
 
-var SYSTEM_TABS = ['Clientes','Pedidos','Suscriptores','Productos','Pedidos externos','Pedidos Externos','Dispositivos','Actividad'];
+var SYSTEM_TABS = ['Clientes','Pedidos','Suscriptores','Productos','Pedidos externos','Pedidos Externos','Dispositivos','Actividad','Visitas'];
 
 // ─── CATÁLOGO PÚBLICO (la tienda lo lee de acá, no de la planilla) ─
 // Así la planilla puede ser PRIVADA: este script la lee como dueño y entrega solo
@@ -4171,6 +4173,99 @@ function tiendaMiActividad(p) {
       return { numero: o.numero, fecha: o.fecha, productos: o.productos, total: o.total, estadoPedido: o.estadoPedido, estadoPago: o.estadoPago };
     }),
     comprasError: mp.ok ? '' : (mp.error || '')
+  };
+}
+
+// ─── VISITAS DE LA WEB (estadísticas para la oficina) ────────
+// La tienda avisa una vez por navegador y por día: solo la fuente, si es la primera vez y si vino de un anuncio.
+// Nada de IP, email ni identificadores. Se cuentan en la caché (sin el lock del script, para no demorar
+// los pedidos) y se pasan a la pestaña Visitas cada 10 minutos o cuando la oficina pide el resumen.
+var VIS_FUENTES = ['instagram', 'facebook', 'google', 'tiktok', 'whatsapp', 'email', 'ia', 'otros', 'directo'];
+var VIS_ENC = ['Fecha', 'Visitas', 'Nuevos', 'Desde anuncios'].concat(VIS_FUENTES).concat(['Actualizado']);
+function _visFuente(f) { f = String(f || '').trim().toLowerCase(); return VIS_FUENTES.indexOf(f) >= 0 ? f : 'otros'; }
+function _visDia(t) { return Utilities.formatDate(t ? new Date(t) : new Date(), 'America/Argentina/Buenos_Aires', 'yyyy-MM-dd'); }
+function _visFecha(v) {
+  if (v instanceof Date) return Utilities.formatDate(v, 'America/Argentina/Buenos_Aires', 'yyyy-MM-dd');
+  var s = String(v || '').trim(), m = s.match(/^(\d{4}-\d{2}-\d{2})/);
+  return m ? m[1] : '';
+}
+function _visClaves(dia) {
+  return ['v', 'n', 'p'].concat(VIS_FUENTES.map(function(f) { return 'f_' + f; })).map(function(k) { return 'vis_' + dia + '_' + k; });
+}
+
+function tiendaVisita(p) {
+  // Tope contra el inflado de números: 300 visitas por minuto (la web real está muy por debajo)
+  if (!_limite('vis_global_' + Math.floor(Date.now() / 60000), 300, 120)) return { ok: true };
+  var c = CacheService.getScriptCache(), dia = _visDia();
+  var suma = ['vis_' + dia + '_v', 'vis_' + dia + '_f_' + _visFuente(p.f)];
+  if (String(p.n) === '1') suma.push('vis_' + dia + '_n');
+  if (String(p.pago) === '1') suma.push('vis_' + dia + '_p');
+  var antes = c.getAll(suma), nuevo = {};
+  suma.forEach(function(k) { nuevo[k] = String((parseInt(antes[k] || '0', 10) || 0) + 1); });
+  c.putAll(nuevo, 21600);
+  if (Date.now() - (Number(c.get('vis_volcado')) || 0) > 600000) _visVolcar();
+  return { ok: true };
+}
+
+// Pasa lo acumulado en la caché (hoy y ayer, por si cruzó la medianoche) a la pestaña Visitas
+function _visVolcar() {
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(100)) return false;                       // hay un pedido o un volcado en curso: se hace después
+  try {
+    var c = CacheService.getScriptCache();
+    c.put('vis_volcado', String(Date.now()), 21600);
+    var dias = [_visDia(), _visDia(Date.now() - 864e5)], deltas = {};
+    dias.forEach(function(dia) {
+      var claves = _visClaves(dia), val = c.getAll(claves), hay = false, d = {};
+      claves.forEach(function(k) { var n = parseInt(val[k] || '0', 10) || 0; d[k.slice(('vis_' + dia + '_').length)] = n; if (n) hay = true; });
+      if (hay) { c.removeAll(claves); deltas[dia] = d; }
+    });
+    if (!Object.keys(deltas).length) return true;
+    var libro = ss(), sh = libro.getSheetByName('Visitas');
+    if (!sh) { sh = libro.insertSheet('Visitas'); sh.appendRow(VIS_ENC); sh.setFrozenRows(1); }
+    var datos = sh.getDataRange().getValues();
+    Object.keys(deltas).forEach(function(dia) {
+      var d = deltas[dia], fila = 0;
+      for (var r = 1; r < datos.length; r++) if (_visFecha(datos[r][0]) === dia) { fila = r + 1; break; }
+      var prev = fila ? datos[fila - 1] : [];
+      var n = function(i) { return Number(prev[i]) || 0; };
+      var nueva = [dia, n(1) + d.v, n(2) + d.n, n(3) + d.p]
+        .concat(VIS_FUENTES.map(function(f, i) { return n(4 + i) + (d['f_' + f] || 0); }))
+        .concat([new Date()]);
+      if (fila) sh.getRange(fila, 1, 1, nueva.length).setValues([nueva]);
+      else { sh.appendRow(nueva); datos.push(nueva); }
+    });
+    return true;
+  } catch (e) {
+    return false;
+  } finally { lock.releaseLock(); }
+}
+
+// Solo lectura, para la oficina (mismo token del panel): visitas por día y por fuente de los últimos N días
+function visitasResumen(p) {
+  var dias = Math.max(1, Math.min(90, parseInt(p.dias, 10) || 30));
+  _visVolcar();
+  var sh = ss().getSheetByName('Visitas'), porDia = {};
+  var datos = sh ? sh.getDataRange().getValues() : [];
+  for (var r = 1; r < datos.length; r++) {
+    var f = _visFecha(datos[r][0]);
+    if (f) porDia[f] = datos[r];
+  }
+  var lista = [], tot = { visitas: 0, nuevos: 0, desdeAnuncios: 0, fuentes: {} }, inicio = '';
+  VIS_FUENTES.forEach(function(f) { tot.fuentes[f] = 0; });
+  Object.keys(porDia).sort().some(function(f) { inicio = f; return true; });
+  for (var i = dias - 1; i >= 0; i--) {
+    var dia = _visDia(Date.now() - i * 864e5), fila = porDia[dia] || [];
+    var n = function(k) { return Number(fila[k]) || 0; };
+    var item = { fecha: dia, visitas: n(1), nuevos: n(2), desdeAnuncios: n(3), fuentes: {} };
+    VIS_FUENTES.forEach(function(f, j) { item.fuentes[f] = n(4 + j); tot.fuentes[f] += n(4 + j); });
+    tot.visitas += item.visitas; tot.nuevos += item.nuevos; tot.desdeAnuncios += item.desdeAnuncios;
+    lista.push(item);
+  }
+  return {
+    ok: true, desde: lista[0].fecha, hasta: lista[lista.length - 1].fecha, inicioMedicion: inicio,
+    dias: lista, totales: tot,
+    nota: 'Una visita = un navegador por día (no cuenta bots ni el panel). Fuente según utm_source, el clic del anuncio o la página de donde vino; «directo» sin origen. «Desde anuncios» = utm_medium cpc/paid/ads o gclid/ttclid/msclkid. Hora de Buenos Aires.'
   };
 }
 

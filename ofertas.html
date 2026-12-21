@@ -188,7 +188,7 @@
               <div class="of-cats" id="of-form-cats"></div>
             </fieldset>
             <div class="of-trampa" aria-hidden="true">
-              <label>No completar <input type="text" id="of-website" name="website" tabindex="-1" autocomplete="off"></label>
+              <label>No completar <input type="text" id="of-hp" name="vsb_hp_campo" tabindex="-1" autocomplete="new-password" data-lpignore="true" data-1p-ignore></label>
             </div>
             <p class="of-error" id="of-error" role="alert"></p>
             <button type="submit" class="of-enviar" id="of-enviar">Quiero que me avisen</button>
@@ -290,7 +290,7 @@
 </div>
 
 <script src="js/sheets.js?v=25"></script>
-<script src="js/productos.js?v=28"></script>
+<script src="js/productos.js?v=29"></script>
 <script src="js/cart.js?v=10"></script>
 <script src="js/main.js?v=12"></script>
 <script src="js/mejoras-ui.js?v=6"></script>
@@ -423,7 +423,7 @@
       document.getElementById("of-wa-link").focus();
     };
     // Campo trampa: lo completan los bots. Se muestra "listo" pero no se guarda nada.
-    if (document.getElementById("of-website").value.trim()) { listo(); return; }
+    if (document.getElementById("of-hp").value.trim()) { listo(); return; }
 
     btn.disabled = true; btn.textContent = "Guardando…";
     const u = typeof vsbUtm === "function" ? vsbUtm("obj") : {};

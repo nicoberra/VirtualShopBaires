@@ -142,11 +142,20 @@
   .hv-confianza li { display: flex; align-items: center; gap: 6px; }
   .hv-confianza li::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: #0E1E46; opacity: .35; }
   .hv-confianza b { color: #0E1E46; }
-  .hv-fotos { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; align-items: start; }
-  .hv-foto { position: relative; display: block; border-radius: 14px; overflow: hidden; aspect-ratio: 9 / 16; background: #E8ECF3; box-shadow: 0 14px 30px -18px rgba(14, 30, 70, .45); text-decoration: none; }
-  .hv-foto:nth-child(2) { margin-top: 28px; }
+  /* Cinta de fotos: arranca con las 3 de temporada y, cuando llegan los productos, pasan solos (cada uno lleva a su ficha) */
+  .hv-fotos { --hv-ancho: calc((100% - 24px) / 3); --hv-gap: 12px; position: relative; overflow: hidden; padding: 0 0 30px; min-width: 0; width: 100%; max-width: 100%; box-sizing: border-box;
+    -webkit-mask-image: linear-gradient(90deg, transparent, #000 4%, #000 96%, transparent); mask-image: linear-gradient(90deg, transparent, #000 4%, #000 96%, transparent); }
+  .hv-cinta { display: flex; gap: var(--hv-gap); width: max-content; align-items: flex-start; }
+  .hv-fotos.corre .hv-cinta { animation: hv-correr var(--hv-dur, 60s) linear infinite; }
+  .hv-fotos.corre:hover .hv-cinta, .hv-fotos.corre:focus-within .hv-cinta { animation-play-state: paused; }
+  @keyframes hv-correr { to { transform: translate3d(calc(-50% - var(--hv-gap) / 2), 0, 0); } }
+  .hv-foto { position: relative; flex: 0 0 auto; width: var(--hv-px, 170px); display: block; border-radius: 14px; overflow: hidden; aspect-ratio: 9 / 16; background: #E8ECF3; box-shadow: 0 14px 30px -18px rgba(14, 30, 70, .45); text-decoration: none; }
+  .hv-foto:nth-child(even) { margin-top: 28px; }
   .hv-foto img { width: 100%; height: 100%; object-fit: cover; display: block; transition: transform .5s cubic-bezier(.2, .7, .2, 1); }
-  .hv-foto span { position: absolute; left: 10px; bottom: 10px; padding: 6px 12px; border-radius: 999px; background: rgba(255,255,255,.94); color: #0E1E46; font-weight: 700; font-size: .85rem; }
+  /* Foto de producto: entera, con relleno desenfocado de la misma foto (sin bordes blancos) */
+  .hv-foto-fondo { position: absolute; inset: -12%; background-size: cover; background-position: center; filter: blur(18px) saturate(1.15); transform: scale(1.1); }
+  .hv-foto.prod img { position: relative; object-fit: contain; }
+  .hv-foto span { position: absolute; left: 10px; bottom: 10px; max-width: calc(100% - 20px); padding: 6px 12px; border-radius: 999px; background: rgba(255,255,255,.94); color: #0E1E46; font-weight: 700; font-size: .85rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .hv-foto:hover img { transform: scale(1.04); }
   .hv-foto:focus-visible { outline: 3px solid #D10D15; outline-offset: 3px; }
   @media (max-width: 860px) {
@@ -159,7 +168,8 @@
     .hv-confianza { margin-top: 16px; font-size: .84rem; }
     .hv-fotos { gap: 8px; }
     .hv-foto { border-radius: 12px; }
-    .hv-foto:nth-child(2) { margin-top: 0; }
+    .hv-foto:nth-child(even) { margin-top: 16px; }
+    .hv-fotos { --hv-gap: 8px; padding-bottom: 18px; }
     .hv-foto span { left: 6px; bottom: 6px; padding: 4px 9px; font-size: .74rem; }
     /* Celular: las fotos van entre el texto y los botones, a la vista sin bajar */
     .hv-inner { display: flex; flex-direction: column; gap: 0; }
@@ -173,7 +183,13 @@
     .hv-confianza { order: 6; }
   }
   .hv-titulo .kw-line { font-style: normal; }
-  @media (prefers-reduced-motion: reduce) { .hv-foto img, .hv-btn { transition: none; } .hv-foto:hover img { transform: none; } }
+  @media (prefers-reduced-motion: reduce) {
+    .hv-foto img, .hv-btn { transition: none; } .hv-foto:hover img { transform: none; }
+    /* Sin movimiento: la cinta queda quieta y se desliza con el dedo */
+    .hv-fotos.corre .hv-cinta { animation: none; }
+    .hv-fotos { overflow-x: auto; scroll-snap-type: x mandatory; -webkit-mask-image: none; mask-image: none; }
+    .hv-foto { scroll-snap-align: start; }
+  }
   /* Confianza real, bien a la vista debajo de los botones */
   .hero-confianza { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px 6px; margin: 16px 0 0; font-size: .86rem; color: rgba(255,255,255,.9); text-shadow: 0 1px 8px rgba(0,0,0,.35); }
   .hero-confianza b { font-weight: 800; }
@@ -292,24 +308,6 @@
   </nav>
 </header>
 
-<!-- CAROUSEL CATEGORÍAS INFINITO -->
-<div class="cat-carousel-outer">
-  <button class="cat-arrow cat-arrow-prev" id="cat-prev" aria-label="Anterior"><i class="fa-solid fa-chevron-left"></i></button>
-  <div class="cat-carousel-wrap" id="cat-carousel-wrap">
-  <div class="cat-track" id="cat-track">
-    <div class="cat-slide cat-slide-espera" aria-hidden="true"><div class="cat-slide-img"></div><span class="cat-slide-name">&nbsp;</span></div>
-    <div class="cat-slide cat-slide-espera" aria-hidden="true"><div class="cat-slide-img"></div><span class="cat-slide-name">&nbsp;</span></div>
-    <div class="cat-slide cat-slide-espera" aria-hidden="true"><div class="cat-slide-img"></div><span class="cat-slide-name">&nbsp;</span></div>
-    <div class="cat-slide cat-slide-espera" aria-hidden="true"><div class="cat-slide-img"></div><span class="cat-slide-name">&nbsp;</span></div>
-    <div class="cat-slide cat-slide-espera" aria-hidden="true"><div class="cat-slide-img"></div><span class="cat-slide-name">&nbsp;</span></div>
-    <div class="cat-slide cat-slide-espera" aria-hidden="true"><div class="cat-slide-img"></div><span class="cat-slide-name">&nbsp;</span></div>
-    <div class="cat-slide cat-slide-espera" aria-hidden="true"><div class="cat-slide-img"></div><span class="cat-slide-name">&nbsp;</span></div>
-    <div class="cat-slide cat-slide-espera" aria-hidden="true"><div class="cat-slide-img"></div><span class="cat-slide-name">&nbsp;</span></div>
-  </div>
-  </div><!-- /cat-carousel-wrap -->
-  <button class="cat-arrow cat-arrow-next" id="cat-next" aria-label="Siguiente"><i class="fa-solid fa-chevron-right"></i></button>
-</div><!-- /cat-carousel-outer -->
-
 <!-- HERO: campaña de temporada con fotos reales de la tienda (cada foto lleva a su categoría) -->
 <section class="hv" aria-labelledby="hv-titulo">
   <div class="container hv-inner">
@@ -330,13 +328,33 @@
         <li><b>Envíos</b> a todo el país</li>
       </ul>
     </div>
-    <div class="hv-fotos">
+    <div class="hv-fotos" id="hv-fotos" aria-label="Productos de temporada">
+      <div class="hv-cinta" id="hv-cinta">
       <a href="playa/" class="hv-foto"><img src="img/destacadas/verano-playa.webp" alt="Reposeras reclinables en la playa" width="480" height="853" fetchpriority="high" decoding="async"><span>Playa</span></a>
       <a href="inflables/" class="hv-foto"><img src="img/destacadas/verano-inflables.webp" alt="Isla flotante inflable en el agua" width="480" height="853" decoding="async"><span>Inflables</span></a>
       <a href="camping/" class="hv-foto"><img src="img/destacadas/verano-camping.webp" alt="Carpa automática de camping" width="480" height="853" decoding="async"><span>Camping</span></a>
+      </div>
     </div>
   </div>
 </section>
+
+<!-- CAROUSEL CATEGORÍAS INFINITO -->
+<div class="cat-carousel-outer">
+  <button class="cat-arrow cat-arrow-prev" id="cat-prev" aria-label="Anterior"><i class="fa-solid fa-chevron-left"></i></button>
+  <div class="cat-carousel-wrap" id="cat-carousel-wrap">
+  <div class="cat-track" id="cat-track">
+    <div class="cat-slide cat-slide-espera" aria-hidden="true"><div class="cat-slide-img"></div><span class="cat-slide-name">&nbsp;</span></div>
+    <div class="cat-slide cat-slide-espera" aria-hidden="true"><div class="cat-slide-img"></div><span class="cat-slide-name">&nbsp;</span></div>
+    <div class="cat-slide cat-slide-espera" aria-hidden="true"><div class="cat-slide-img"></div><span class="cat-slide-name">&nbsp;</span></div>
+    <div class="cat-slide cat-slide-espera" aria-hidden="true"><div class="cat-slide-img"></div><span class="cat-slide-name">&nbsp;</span></div>
+    <div class="cat-slide cat-slide-espera" aria-hidden="true"><div class="cat-slide-img"></div><span class="cat-slide-name">&nbsp;</span></div>
+    <div class="cat-slide cat-slide-espera" aria-hidden="true"><div class="cat-slide-img"></div><span class="cat-slide-name">&nbsp;</span></div>
+    <div class="cat-slide cat-slide-espera" aria-hidden="true"><div class="cat-slide-img"></div><span class="cat-slide-name">&nbsp;</span></div>
+    <div class="cat-slide cat-slide-espera" aria-hidden="true"><div class="cat-slide-img"></div><span class="cat-slide-name">&nbsp;</span></div>
+  </div>
+  </div><!-- /cat-carousel-wrap -->
+  <button class="cat-arrow cat-arrow-next" id="cat-next" aria-label="Siguiente"><i class="fa-solid fa-chevron-right"></i></button>
+</div><!-- /cat-carousel-outer -->
 
 <!-- PRODUCTOS DESTACADOS -->
 <section class="products-section">
@@ -651,7 +669,7 @@
 <script>
 </script>
 <script src="js/sheets.js?v=25"></script>
-<script src="js/productos.js?v=28"></script>
+<script src="js/productos.js?v=29"></script>
 <script src="js/cart.js?v=10"></script>
 <script src="js/main.js?v=12"></script>
 <script src="js/mejoras-ui.js?v=6"></script>
@@ -887,9 +905,47 @@
       .then(filas => filas.forEach(c => { if (c.imagen_url) CAT_IMG[c.nombre] = c.imagen_url; }))
       .catch(() => {});
 
+  // ─── Cinta «Temporada de verano»: productos de temporada con stock que pasan solos; cada foto lleva a su ficha ───
+  const CATS_TEMPORADA = ["Inflables", "Playa", "Camping", "Jardin y aire libre"];
+  function armarCintaTemporada(productos) {
+    const caja = document.getElementById("hv-fotos"), cinta = document.getElementById("hv-cinta");
+    if (!caja || !cinta || typeof vsbIdProducto !== "function") return;
+    const conFoto = productos.filter(p => p.imagen && hayStock(p));
+    // Dirección de la ficha: solo si el nombre no se repite (si se repite, la ficha lleva un sufijo): si no, a su categoría
+    const cuenta = {};
+    conFoto.forEach(p => { const s = vsbIdProducto(p.nombre); cuenta[s] = (cuenta[s] || 0) + 1; });
+    const porCat = CATS_TEMPORADA.map(c => conFoto.filter(p => p.categoria === c)
+      .sort((a, b) => (typeof a.orden === "number" ? a.orden : 1e9) - (typeof b.orden === "number" ? b.orden : 1e9)));
+    const elegidos = [];
+    for (let i = 0; elegidos.length < 16 && porCat.some(l => l[i]); i++) porCat.forEach(l => { if (l[i] && elegidos.length < 16) elegidos.push(l[i]); });
+    if (elegidos.length < 4) return;
+    const fijas = [...cinta.children].map(a => a.outerHTML).join("");
+    const tarjetas = elegidos.map(p => {
+      const s = vsbIdProducto(p.nombre);
+      const href = cuenta[s] === 1 ? `producto/${s}/` : `productos.html?cat=${encodeURIComponent(p.categoria)}`;
+      const src = escAttr(typeof fotoSrc === "function" ? fotoSrc(p.imagen) : String(p.imagen).split("#")[0]);
+      return `<a href="${escAttr(href)}" class="hv-foto prod"><span class="hv-foto-fondo" style="background-image:url('${src}')" aria-hidden="true"></span><img src="${src}" alt="${escAttr(p.nombre)}" decoding="async"><span>${escAttr(p.nombre)}</span></a>`;
+    }).join("");
+    // Dos copias seguidas: la cinta corre hasta la mitad y vuelve a empezar sin salto (la copia no se lee ni se tabula)
+    const copia = (fijas + tarjetas).replace(/<a /g, '<a tabindex="-1" aria-hidden="true" ').replace(/fetchpriority="high"/g, "");
+    cinta.insertAdjacentHTML("beforeend", tarjetas + copia);   // las 3 de temporada quedan donde están (sin parpadeo)
+    const medir = () => {
+      const gap = parseFloat(getComputedStyle(caja).getPropertyValue("--hv-gap")) || 12;
+      const visibles = caja.clientWidth < 520 ? 2.4 : 3;
+      const ancho = Math.round((caja.clientWidth - gap * (Math.ceil(visibles) - 1)) / visibles);
+      caja.style.setProperty("--hv-px", ancho + "px");
+      const vuelta = (ancho + gap) * (cinta.children.length / 2);
+      caja.style.setProperty("--hv-dur", Math.round(vuelta / 45) + "s");   // ~45 px por segundo
+    };
+    medir();
+    window.addEventListener("resize", medir, { passive: true });
+    caja.classList.add("corre");
+  }
+
   Promise.all([cargarProductos(), fotosCategorias]).then(([productos]) => {
     if (CATALOGO_ERROR) return;   // queda el aviso de error con Reintentar
     construirCarruselCategorias(productos, CATEGORIAS);
+    try { armarCintaTemporada(productos); } catch (e) {}
     // Mostrar productos destacados
     // "Lo más vendido": los primeros del ranking (ventas web + Mercado Libre + interés)
     const conOrden = productos.filter(p => typeof p.orden === "number" && hayStock(p));

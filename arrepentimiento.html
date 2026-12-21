@@ -109,7 +109,7 @@
           <label for="arr-motivo">Comentario (opcional)</label>
           <textarea id="arr-motivo" name="motivo" maxlength="600" rows="3"></textarea>
         </div>
-        <div class="arr-trampa" aria-hidden="true"><label for="arr-website">No completar</label><input id="arr-website" name="website" tabindex="-1" autocomplete="off" /></div>
+        <div class="arr-trampa" aria-hidden="true"><label for="arr-hp">No completar</label><input id="arr-hp" name="vsb_hp_campo" tabindex="-1" autocomplete="new-password" data-lpignore="true" data-1p-ignore /></div>
         <p class="arr-error" id="arr-error" role="alert" hidden></p>
         <button type="submit" class="arr-btn" id="arr-enviar">Enviar pedido de arrepentimiento</button>
       </form>
@@ -226,7 +226,7 @@
   </div>
 </div>
 
-<script src="js/productos.js?v=28"></script>
+<script src="js/productos.js?v=29"></script>
 <script src="js/cart.js?v=10"></script>
 <script src="js/main.js?v=12"></script>
 <script src="js/mejoras-ui.js?v=6"></script>
@@ -246,7 +246,7 @@
   f.addEventListener("submit", async function (e) {
     e.preventDefault(); err.hidden = true;
     const d = { action: "arrepentimiento", nombre: val("arr-nombre"), email: val("arr-email"), telefono: val("arr-telefono"),
-                pedido: val("arr-pedido"), motivo: val("arr-motivo"), website: val("arr-website") };
+                pedido: val("arr-pedido"), motivo: val("arr-motivo"), website: val("arr-hp") };
     const emailOk = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(d.email);
     marcar("arr-nombre", !d.nombre); marcar("arr-email", !emailOk); marcar("arr-telefono", d.telefono.replace(/\D/g, "").length < 8);
     if (!d.nombre) { mostrarError("Escribí tu nombre y apellido."); document.getElementById("arr-nombre").focus(); return; }

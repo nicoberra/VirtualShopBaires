@@ -366,7 +366,7 @@ function abrirAvisoStock(pid) {
       <label>WhatsApp<input name="whatsapp" type="tel" inputmode="tel" autocomplete="tel" placeholder="11 2345 6789" required value="${_escAttr(prev.whatsapp || "")}"></label>
       <label>Email <small>(opcional: te mandamos un único aviso cuando vuelva este producto)</small><input name="email" type="email" inputmode="email" autocomplete="email" value="${_escAttr(prev.email || "")}"></label>
       <label class="aviso-ofertas"><input type="checkbox" name="ofertas"> <span>Además, quiero recibir ofertas e ingresos por email</span></label>
-      <input name="website" tabindex="-1" autocomplete="off" class="aviso-trampa" aria-hidden="true">
+      <input name="vsb_hp_campo" tabindex="-1" autocomplete="new-password" data-lpignore="true" data-1p-ignore class="aviso-trampa" aria-hidden="true">
       <p class="aviso-error" role="alert" hidden></p>
       <button type="submit" class="aviso-enviar">Avisame</button>
     </form>`;
@@ -384,7 +384,7 @@ function abrirAvisoStock(pid) {
     try { localStorage.setItem("vsb_aviso_datos", JSON.stringify({ nombre: d.nombre, whatsapp: d.whatsapp, email: d.email })); } catch (ex) {}
     try {
       const r = await fetch(CATALOGO_URL.split("?")[0], { method: "POST", redirect: "follow",
-        body: JSON.stringify({ action: "aviso_stock", nombre: String(d.nombre).trim(), whatsapp: wa, email: String(d.email || "").trim(), producto: p.nombre, categoria: p.categoria, website: d.website || "" }) });
+        body: JSON.stringify({ action: "aviso_stock", nombre: String(d.nombre).trim(), whatsapp: wa, email: String(d.email || "").trim(), producto: p.nombre, categoria: p.categoria, website: d.vsb_hp_campo || "" }) });
       const j = await r.json();
       if (!j.ok) throw new Error(j.error || "No se pudo guardar");
       // Ofertas e ingresos: solo si tildó la casilla y dejó email

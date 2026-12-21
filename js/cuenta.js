@@ -62,7 +62,8 @@ const VsbCuenta = (() => {
 
     const pintar = (msg, tipo) => {
       const nota = msg ? `<p class="vc-msg ${tipo || "err"}" role="${tipo === "ok" ? "status" : "alert"}">${esc(msg)}</p>` : "";
-      const trampa = '<input class="vc-trampa" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">';
+      // Trampa para robots: no se llama «website» (Chrome la autocompletaba y el servidor rechazaba la cuenta real)
+      const trampa = '<input class="vc-trampa" name="vsb_hp_campo" tabindex="-1" autocomplete="new-password" data-lpignore="true" data-1p-ignore aria-hidden="true">';
       let h = "";
       if (modo === "entrar") h = `
         <h2><i class="fa-solid fa-right-to-bracket" aria-hidden="true"></i>${esc(op.titulo || "Iniciá sesión")}</h2>

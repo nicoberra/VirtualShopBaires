@@ -46,7 +46,7 @@ const stubs = {
 };
 const api = new Function(
   ...Object.keys(stubs),
-  src + "\nreturn { _calcularPedidoServidor, _precioCatalogo, _nuevoCacheCatalogo, _numPrecio, ZONAS_ENVIO_SRV };"
+  src + "\nreturn { _calcularPedidoServidor, _precioCatalogo, _nuevoCacheCatalogo, _numPrecio, ZONAS_ENVIO_SRV, _precioMP, _pesos };"
 )(...Object.values(stubs));
 
 // ── Casos ───────────────────────────────────────────────────────────────────
@@ -113,5 +113,41 @@ ok("producto simple sin color → $30.000");
 r = api._calcularPedidoServidor([{ nombre:"Silla Plegable Director", categoria:"Autos a escala", cantidad:1 }], "", 0);
 assert.equal(r.items[0].precio, 30000);
 ok("categoría equivocada (alias) → encuentra el producto en su pestaña real");
+
+// 9) Precio del CRM = contado. Mercado Pago = contado +10 %, redondeado al peso hacia arriba (pedido del dueño 21/12)
+assert.equal(api._precioMP(44999), 49499);   // 49.498,9 → 49.499
+assert.equal(api._precioMP(10000), 11000);   // exacto: no suma un peso de más
+assert.equal(api._precioMP(15998), 17598);   // 17.597,8 → 17.598
+assert.equal(api._precioMP(0), 0);
+ok("precio con Mercado Pago: $44.999 → $49.499 · $10.000 → $11.000 · $15.998 → $17.598");
+
+// 10) Producto único: transferencia cobra el contado; Mercado Pago el +10 % (el envío no lleva recargo)
+r = api._calcularPedidoServidor([{ nombre:"Silla Plegable Director", categoria:"Camping", cantidad:2 }], "capital", 0);
+assert.equal(r.total, 2 * 30000 + 5500);
+r = api._calcularPedidoServidor([{ nombre:"Silla Plegable Director", categoria:"Camping", cantidad:2 }], "capital", 0, true);
+assert.equal(r.items[0].precio, 33000); assert.equal(r.total, 2 * 33000 + 5500);
+ok("producto único: contado $60.000 + envío · Mercado Pago $66.000 + envío");
+
+// 11) Producto con variantes y rango de precio (talle M $8.000 / L $8.500; color con precio de descuento)
+r = api._calcularPedidoServidor([{ nombre:"Remera Trekking", categoria:"Camping", color:"Negro", talle:"M", cantidad:1 },
+                                 { nombre:"Remera Trekking", categoria:"Camping", color:"Negro", talle:"L", cantidad:1 }], "", 0, true);
+assert.deepEqual(r.items.map(i => i.precio), [8800, 9350]); assert.equal(r.total, 18150);
+r = api._calcularPedidoServidor([{ nombre:"Auto Chevrolet Blazer", categoria:"Autos a escala", color:"Azul", cantidad:1 }], "", 0, true);
+assert.equal(r.items[0].precio, 21989);   // descuento $19.990 → 21.989 con Mercado Pago
+ok("variantes: cada talle/color con su propio +10 % (M $8.800, L $9.350; oferta $19.990 → $21.989)");
+
+// 12) Montos de los avisos con formato argentino y sin decimales
+assert.equal(api._pesos(42999.1), "$42.999"); assert.equal(api._pesos(1234567), "$1.234.567"); assert.equal(api._pesos(""), "$0");
+ok("avisos: $42999.1 → $42.999");
+
+// 13) Misma fórmula en la tienda, el carrito, las fichas y los feeds
+const fCart = new Function(readFileSync(join(root, "js", "cart.js"), "utf8").match(/const RECARGO_MP[\s\S]*?\n}\n/)[0] + "return precioMP;")();
+const fFeed = new Function(readFileSync(join(root, "api", "feed.js"), "utf8").match(/const precioMP = .*;/)[0] + "return precioMP;")();
+const prodSrc = readFileSync(join(root, "js", "productos.js"), "utf8");
+const fProd = new Function(prodSrc.match(/const RECARGO_MP_PCT[\s\S]*?\n}\n/)[0] + "return vsbPrecioMP;")();
+for (const v of [1, 999, 7999, 15998, 28999, 44999, 123456.5, 10000]) {
+  assert.equal(fCart(v), api._precioMP(v)); assert.equal(fFeed(v), api._precioMP(v)); assert.equal(fProd(v), api._precioMP(v));
+}
+ok("carrito, tienda y feed calculan el mismo precio con Mercado Pago que el servidor");
 
 console.log(`\n${n} pruebas OK`);

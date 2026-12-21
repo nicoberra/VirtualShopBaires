@@ -167,7 +167,7 @@ const items = (q = 1) => [{ nombre: "Silla", categoria: "Camping", color: "Azul"
   ok("el link de Mercado Pago vence a las 48 h (hora de Argentina)");
 }
 {
-  const pagos = { "555": { id: 555, status: "approved", external_reference: "vsb-555", transaction_amount: 30000 } };
+  const pagos = { "555": { id: 555, status: "approved", external_reference: "vsb-555", transaction_amount: 33000 } };
   const { gs, telegram, avisos } = crearEntorno({ pagosMP: pagos });
   gs.crearPreferencia({ items: JSON.stringify([{ nombre: "Silla", categoria: "Camping", color: "Azul", qty: 1 }]), email: "a@b.com", nombre: "Ana", ref: "vsb-555" });
   assert.equal(avisos().length, 0); assert.equal(telegram.filter(t => /Nuevo pedido/.test(t)).length, 1);

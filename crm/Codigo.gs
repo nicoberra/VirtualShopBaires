@@ -192,7 +192,7 @@ function manejar(e) {
     else if (accion === 'push_clave')      out = pushClave();
     else if (accion === 'push_suscribir')  out = pushSuscribir(p);
     else if (accion === 'push_desuscribir') out = pushDesuscribir(p);
-    else if (accion === 'push_probar')     out = pushProbar();
+    else if (accion === 'push_probar')     out = pushProbar(p);
     else if (accion === 'push_pendientes') out = pushPendientes(p);
     else if (accion === 'productos_list')  out = { ok:true, rows: productosListar() };
     else if (accion === 'productos_save')  out = { ok:true, saved: productosGuardar(p) };
@@ -225,7 +225,7 @@ function manejar(e) {
     else if (accion === 'stock_revisado')       out = stockMarcarRevisado(p);
     else if (accion === 'arrepentimiento')      out = arrepentimientoCrear(p);
     else if (accion === 'capi_probar')          out = _capiProbar(p);
-    else if (accion === 'version')              out = { ok:true, version: 'v42-visitas' };
+    else if (accion === 'version')              out = { ok:true, version: 'v43-precio-mp-push' };
     else if (accion === 'aviso_stock')          out = avisoStockGuardar(p);
     else if (accion === 'loginPanel')           out = loginPanel(p);
     else if (accion === 'verifyPanel')          out = verifyPanel(p);
@@ -438,14 +438,34 @@ function pushPendientes(p) {
   var datos = _pushHoja().getDataRange().getValues(), esta = false;
   for (var i = 1; i < datos.length; i++) if (datos[i][0] === h && datos[i][6] === hs && _pushVigente(datos[i])) { esta = true; break; }
   if (!esta) return { ok:false, error:'endpoint' };
-  var ev = []; try { ev = JSON.parse(CacheService.getScriptCache().get('push_eventos') || '[]'); } catch (e) {}
-  return { ok:true, eventos: ev };
+  var cache = CacheService.getScriptCache(), ev = [];
+  try { ev = JSON.parse(cache.get('push_eventos') || '[]'); } catch (e) {}
+  // Cada aviso se entrega UNA vez por dispositivo: el celular puede atender dos avisos a la vez (dos procesos
+  // del service worker) y los dos tomaban la misma novedad → la venta llegaba repetida. Ahora el servidor
+  // reparte: a cada consulta le da la novedad más vieja que ese dispositivo todavía no recibió, y la anota.
+  var desde = Number(p.desde) || (Date.now() - 15 * 60 * 1000);
+  var lk = LockService.getScriptLock();
+  if (!lk.tryLock(5000)) return { ok:true, eventos: ev.filter(function(e) { return e.ts > desde; }) };
+  try {
+    var kEnt = 'push_ent_' + String(h).slice(0, 40), entregados = [];
+    try { entregados = JSON.parse(cache.get(kEnt) || '[]'); } catch (e) {}
+    var sig = ev.filter(function(e) { return e.ts > desde && entregados.indexOf(e.id) < 0; })
+                .sort(function(x, y) { return x.ts - y.ts; })[0];
+    if (sig) { entregados.push(sig.id); cache.put(kEnt, JSON.stringify(entregados.slice(-40)), PUSH_TTL_EVENTOS); }
+    return { ok:true, eventos: sig ? [sig] : [], uno: true };
+  } finally { lk.releaseLock(); }
 }
 
 // Guarda el aviso y despierta a todos los dispositivos suscriptos. Nunca frena la venta.
-function avisarPush(titulo, cuerpo, seccion) {
+// clave (opcional): el mismo aviso (por ejemplo «pedido_VSB-123») no sale dos veces aunque la venta se reintente
+function avisarPush(titulo, cuerpo, seccion, clave) {
   try {
     var cache = CacheService.getScriptCache(), ev = [];
+    if (clave) {
+      var kAv = 'push_av_' + _md5(String(clave));
+      if (cache.get(kAv)) return;
+      cache.put(kAv, '1', PUSH_TTL_EVENTOS);
+    }
     // Lock corto para leer y escribir la lista: dos avisos simultáneos no se pisan (auditoría v37).
     // Si esta ejecución ya tiene el lock (pago de MP, stock) se usa ese; si no se consigue en 3 s, se guarda igual.
     var lk = null, propio = false;
@@ -485,7 +505,13 @@ function avisarPush(titulo, cuerpo, seccion) {
   } catch (e) { try { _registrarError('push', String(e)); } catch (x) {} }
 }
 
-function pushProbar() {
+function pushProbar(p) {
+  // venta=1: simula el aviso de una venta (mismo texto y formato que una real) sin crear ningún pedido
+  if (p && String(p.venta) === '1') {
+    var n = 'PRUEBA-' + Date.now();
+    avisarPush('🛒 Nueva venta en la web', 'Venta de prueba · ' + _pesos(42999.1) + ' · transferencia · Pedido ' + n, 'pedidos', 'pedido_' + n);
+    return { ok:true, pedido: n };
+  }
   avisarPush('🔔 Notificaciones activadas', 'Desde ahora te aviso acá cada venta nueva.', 'panel');
   return { ok:true };
 }
@@ -771,8 +797,8 @@ function agregar(tab, p, sinAviso) {
 
   // sinAviso: los pedidos de Mercado Pago avisan una sola vez, cuando se pagan (pedido del dueño, 14/12/2026)
   if (tab === 'Pedidos' && !sinAviso) {
-    avisarTelegram('🧾 Nuevo pedido\n👤 ' + (p.cliente||'—') + '\n💰 $' + (p.monto||'0'));
-    avisarPush('🧾 Nueva venta cargada', (p.cliente||'Sin nombre') + ' · $' + (p.monto||'0'), 'pedidos');
+    avisarTelegram('🧾 Nuevo pedido\n👤 ' + (p.cliente||'—') + '\n💰 ' + _pesos(p.monto));
+    avisarPush('🧾 Nueva venta cargada', (p.cliente||'Sin nombre') + ' · ' + _pesos(p.monto), 'pedidos');
   }
 
   return id;
@@ -1416,7 +1442,18 @@ var ZONAS_ENVIO_SRV = {
   gba2:    { nombre:'GBA 2',   precio:9000 },
   gba3:    { nombre:'GBA 3',   precio:15000 }
 };
-var DESCUENTO_TRANSFERENCIA_PCT = 10;   // mismo valor que DISCOUNT_PCT en checkout.html
+// El precio del CRM es el de contado (transferencia o efectivo). Con Mercado Pago se cobra +10 %,
+// redondeado al peso hacia arriba. Misma fórmula que precioMP() en js/cart.js, checkout.html, api/feed.js y generar_seo.py.
+var RECARGO_MP_PCT = 10;
+function _precioMP(n) {
+  var c = Math.round((Number(n) || 0) * 100);
+  return c > 0 ? Math.ceil(c * (100 + RECARGO_MP_PCT) / 10000) : 0;
+}
+// $42.999 (formato argentino, sin centavos) para Telegram y las notificaciones
+function _pesos(n) {
+  var v = Math.round(Number(n) || 0), s = String(Math.abs(v)).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+  return (v < 0 ? '-$' : '$') + s;
+}
 
 // Acepta números y texto en formato argentino: "12.500", "$ 12.500,50", "12500.5"
 function _numPrecio(v) {
@@ -1583,7 +1620,8 @@ function _cuponWeb(p) {
 // Recalcula un pedido completo con precios del servidor.
 // items: [{nombre, categoria?, color?, talle?, cantidad|qty}]  envioId: capital|gba1|gba2|gba3|''
 // descuentoPct: número (0 o 10) o lista de porcentajes que se suman, cada uno redondeado aparte como el checkout
-function _calcularPedidoServidor(items, envioId, descuentoPct) {
+// conMP: true → cada producto al precio con Mercado Pago (contado + 10 %, al peso hacia arriba)
+function _calcularPedidoServidor(items, envioId, descuentoPct, conMP) {
   var cache = _nuevoCacheCatalogo();
   var out = { items:[], subtotal:0, noVerificados:[], envio:0, envioNombre:'' };
 
@@ -1595,8 +1633,9 @@ function _calcularPedidoServidor(items, envioId, descuentoPct) {
     if (qty > 99) qty = 99;
     var hit = _precioCatalogo(cache, i.categoria, nombre, i.color, i.talle);
     if (!hit) { out.noVerificados.push(nombre); return; }
-    out.items.push({ nombre:nombre, categoria:hit.categoria, color:String(i.color||''), talle:String(i.talle||''), qty:qty, precio:hit.precio });
-    out.subtotal += hit.precio * qty;
+    var precio = conMP ? _precioMP(hit.precio) : hit.precio;
+    out.items.push({ nombre:nombre, categoria:hit.categoria, color:String(i.color||''), talle:String(i.talle||''), qty:qty, precio:precio });
+    out.subtotal += precio * qty;
   });
 
   var z = ZONAS_ENVIO_SRV[String(envioId||'').trim().toLowerCase()];
@@ -1696,7 +1735,7 @@ function _crearPreferenciaCuerpo(p, items, cacheMP, idem) {
   // Precios y envío calculados en el servidor; el precio del navegador se ignora.
   var cupon = _cuponWeb(p);
   if (cupon.error) return { ok:false, error: cupon.error, cupon: 'rechazado' };
-  var calc = _calcularPedidoServidor(items, p.envio, 0);
+  var calc = _calcularPedidoServidor(items, p.envio, 0, true);   // Mercado Pago: contado + 10 %
   if (calc.noVerificados.length)
     return { ok:false, error:'Estos productos ya no están disponibles: ' + calc.noVerificados.join(', ') + '. Quitalos del carrito e intentá de nuevo.' };
   if (!calc.items.length || calc.total <= 0) return { ok:false, error:'Carrito vacío' };
@@ -1767,7 +1806,7 @@ function _crearPreferenciaCuerpo(p, items, cacheMP, idem) {
 
   _stockAnotar(ref, calc.items);
   _clienteDesdeCompra(p);
-  avisarTelegram('💳 Nuevo pedido MP\n👤 ' + (p.nombre||'—') + '\n💰 $' + total + '\nRef: ' + ref + _utmAviso(p.utm));
+  avisarTelegram('💳 Nuevo pedido MP\n👤 ' + (p.nombre||'—') + '\n💰 ' + _pesos(total) + '\nRef: ' + ref + _utmAviso(p.utm));
   var res = { ok:true, url: json.init_point, ref: ref, total: total };
   cacheMP.put(idem, JSON.stringify(res), 600);
   return res;
@@ -3089,7 +3128,7 @@ function crearPedido(p) {
     if (cupon.error) return { ok:false, error: cupon.error, cupon: 'rechazado' };
     if (cupon.codigo) p.observaciones = ('Cupón ' + cupon.codigo + ' (' + cupon.pct + '%)' + (p.observaciones ? ' | ' + p.observaciones : '')).slice(0, 2000);
     var calc;
-    try { calc = _calcularPedidoServidor(prods, p.envioZona, [esTransf ? DESCUENTO_TRANSFERENCIA_PCT : 0, cupon.pct]); }
+    try { calc = _calcularPedidoServidor(prods, p.envioZona, [cupon.pct], !esTransf); }   // transferencia/efectivo: precio de contado
     catch(ex) {
       _registrarError('createOrder', 'No se pudieron verificar los precios: ' + ex);
       return { ok:false, error:'No pudimos confirmar los precios en este momento. Esperá unos segundos e intentá de nuevo.' };
@@ -3149,9 +3188,9 @@ function crearPedido(p) {
     avisarTelegram('🛒 Nuevo pedido: ' + orderNum +
       '\n' + (p.nombre||'') + ' ' + (p.apellido||'') +
       '\n' + (p.email||'') + ' · ' + (p.telefono||'') +
-      '\nTotal: $' + (p.total||0) + ' · ' + (p.metodoPago||'') + ' · ' + (p.metodoEntrega||'') + _utmAviso(p.utm));
+      '\nTotal: ' + _pesos(p.total) + ' · ' + (p.metodoPago||'') + ' · ' + (p.metodoEntrega||'') + _utmAviso(p.utm));
     avisarPush('🛒 Nueva venta en la web', ((p.nombre||'') + ' ' + (p.apellido||'')).trim() +
-      ' · $' + (p.total||0) + (p.metodoPago ? ' · ' + p.metodoPago : '') + ' · Pedido ' + orderNum, 'pedidos');
+      ' · ' + _pesos(p.total) + (p.metodoPago ? ' · ' + p.metodoPago : '') + ' · Pedido ' + orderNum, 'pedidos', 'pedido_' + orderNum);
 
     return res;
   } catch(err) {
@@ -3675,20 +3714,20 @@ function _confirmarPagoMP(pago) {
       if (estAct === 'Cancelado' || estAct === 'Eliminado') {
         sh.getRange(i + 1, cNotas + 1).setValue(notas + ' · pago MP ' + pago.id + ' aprobado (el pedido estaba ' + estAct + ')');
         cache.put(kPago, '1', 21600);
-        avisarTelegram('⚠️ Pago MP aprobado de un pedido ' + estAct + '\n👤 ' + (datos[i][cols.indexOf('cliente')] || '—') + '\n💰 $' + (Number(pago.transaction_amount) || 0) + '\nRef: ' + ref);
+        avisarTelegram('⚠️ Pago MP aprobado de un pedido ' + estAct + '\n👤 ' + (datos[i][cols.indexOf('cliente')] || '—') + '\n💰 ' + _pesos(pago.transaction_amount) + '\nRef: ' + ref);
         return { ok:true, estado:'pago_en_pedido_' + estAct.toLowerCase() };
       }
       var monto = Number(datos[i][cMonto]) || 0;
       var pagado = Number(pago.transaction_amount) || 0;
-      var aviso = (monto && pagado + 1 < monto) ? ' ⚠ PAGÓ $' + pagado + ' DE $' + monto : '';
+      var aviso = (monto && pagado + 1 < monto) ? ' ⚠ PAGÓ ' + _pesos(pagado) + ' DE ' + _pesos(monto) : '';
       if (!aviso) { sh.getRange(i + 1, cEstado + 1).setValue('Confirmado'); _stockMover(ref, 'descontar'); }
       sh.getRange(i + 1, cNotas + 1).setValue(notas + ' · pago MP ' + pago.id + ' aprobado' + aviso);
       if (!aviso) _capiCompra(ref);   // compra aprobada → Meta, con el mismo event_id que gracias.html
       cache.put(kPago, '1', 21600);
       avisarTelegram((aviso ? '⚠️ Pago MP con monto distinto' : '✅ Pago MP aprobado') +
-        '\n👤 ' + (datos[i][cols.indexOf('cliente')] || '—') + '\n💰 $' + pagado + '\nRef: ' + ref);
+        '\n👤 ' + (datos[i][cols.indexOf('cliente')] || '—') + '\n💰 ' + _pesos(pagado) + '\nRef: ' + ref);
       avisarPush(aviso ? '⚠️ Pago con monto distinto' : '✅ Venta pagada con Mercado Pago',
-        (datos[i][cols.indexOf('cliente')] || 'Cliente') + ' · $' + pagado, 'pedidos');
+        (datos[i][cols.indexOf('cliente')] || 'Cliente') + ' · ' + _pesos(pagado), 'pedidos', 'pagomp_' + pago.id);
       return { ok:true, estado: aviso ? 'monto_distinto' : 'confirmado' };
     }
     // Pago aprobado de la tienda sin pedido (borrado o con la referencia editada): avisar una sola vez
@@ -3697,7 +3736,7 @@ function _confirmarPagoMP(pago) {
       if (!props.getProperty(kAviso)) {
         props.setProperty(kAviso, '1');
         _registrarError('mp_webhook', 'Pago MP ' + pago.id + ' aprobado sin pedido (ref ' + ref + ')');
-        avisarTelegram('⚠️ Pago MP aprobado SIN PEDIDO en el CRM\n💰 $' + (Number(pago.transaction_amount) || 0) + '\nRef: ' + ref + '\nPago: ' + pago.id);
+        avisarTelegram('⚠️ Pago MP aprobado SIN PEDIDO en el CRM\n💰 ' + _pesos(pago.transaction_amount) + '\nRef: ' + ref + '\nPago: ' + pago.id);
       }
       cache.put(kPago, '1', 21600);
     }
@@ -3757,7 +3796,7 @@ function _reembolsoMP(pago) {
       sh.getRange(i + 1, cNotas + 1).setValue(notas + ' · 💸 ' + texto + ' (' + marca + ')' +
         (revisar ? ' · ⚠ ya estaba enviado: ¿volvió el producto? Reponer el stock a mano' : ''));
       var cliente = datos[i][cols.indexOf('cliente')] || 'Cliente';
-      avisarTelegram('💸 ' + texto + '\n👤 ' + cliente + '\n💰 $' + (total ? (Number(pago.transaction_amount) || 0) : devuelto) +
+      avisarTelegram('💸 ' + texto + '\n👤 ' + cliente + '\n💰 ' + _pesos(total ? pago.transaction_amount : devuelto) +
         (parcial ? ' de $' + (Number(pago.transaction_amount) || 0) + '\nEl pedido sigue en su estado y el stock NO se repone solo: si volvió algún producto, cargalo a mano.' : '') + '\nRef: ' + ref);
       avisarPush('💸 ' + texto, cliente + ' · Ref ' + ref, 'pedidos');
       return { ok:true, estado: total ? 'reembolsado' : 'reembolso_parcial' };
@@ -4535,7 +4574,7 @@ function tiendaComprobante(p) {
     w.sh.getRange(w.fila, w.ix.observaciones + 1).setValue(('Comprobante: ' + url + (obs ? ' | ' + obs : '')).slice(0, 5000));
   }
   avisarTelegram('📎 Comprobante subido\nPedido ' + numero + '\n' + url);
-  avisarPush('📎 Comprobante de pago recibido', 'Pedido ' + numero, 'pedidos');
+  avisarPush('📎 Comprobante de pago recibido', 'Pedido ' + numero, 'pedidos', 'comp_' + numero + '_' + Math.floor(Date.now() / 600000));
   return { ok:true, message:'Comprobante recibido. Te avisaremos cuando confirmemos el pago.' };
 }
 

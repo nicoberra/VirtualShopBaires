@@ -252,7 +252,7 @@ console.log("Pestaña con formato viejo y Clientes ampliado");
   assert.equal(r.ok, true);
   const fila = HOJAS["Pedidos externos"][1], col = (h) => fila[VIEJOS.indexOf(h)];
   assert.equal(col("N° Pedido"), r.orderNumber); assert.equal(col("Nombre"), "Ana"); assert.equal(col("Email"), "ana@test.local");
-  assert.equal(col("DNI/CUIT"), "30111222"); assert.equal(col("Número"), "123"); assert.equal(col("Estado pedido"), "Pendiente"); assert.equal(col("Total"), 27000);
+  assert.equal(col("DNI/CUIT"), "30111222"); assert.equal(col("Número"), "123"); assert.equal(col("Estado pedido"), "Pendiente"); assert.equal(col("Total"), 30000);
   // la única columna nueva es "utm" (origen de la visita), al final y con solo claves utm_ limpias
   assert.equal(HOJAS["Pedidos externos"][0].length, VIEJOS.length + 1);
   assert.equal(HOJAS["Pedidos externos"][0][VIEJOS.length], "utm");
@@ -261,7 +261,7 @@ console.log("Pestaña con formato viejo y Clientes ampliado");
 
   const lista = gs.extPedidosListar({});
   const p = lista.find(x => x.fuente === "web");
-  assert.equal(p.orderNumber, r.orderNumber); assert.equal(p.estado, "Pendiente"); assert.equal(p.email, "ana@test.local"); assert.equal(p.total, 27000);
+  assert.equal(p.orderNumber, r.orderNumber); assert.equal(p.estado, "Pendiente"); assert.equal(p.email, "ana@test.local"); assert.equal(p.total, 30000);
   ok("el CRM lee los pedidos de la pestaña vieja con los nombres estándar (orderNumber, estado, total)");
 
   // Comprobante obligatorio: una transferencia sin comprobante no se puede marcar como pagada

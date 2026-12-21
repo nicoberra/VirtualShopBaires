@@ -14,7 +14,10 @@ const fotosMeta = p => CUADRADAS.has(p.id)
   ? [`${SITIO}/img/catalogo-cuadradas/${p.id}.jpg`].concat(p.fotos)
   : p.fotos;
 
-const pesos = n => `${Number(n).toFixed(2)} ARS`;
+// El precio del CRM es el de contado; la web publica el de Mercado Pago (+10 %, al peso hacia arriba) y el
+// feed tiene que coincidir con la ficha. Misma fórmula que js/cart.js, checkout.html, generar_seo.py y el servidor.
+const precioMP = n => { const c = Math.round((Number(n) || 0) * 100); return c > 0 ? Math.ceil(c * 110 / 10000) : 0; };
+const pesos = n => `${precioMP(n).toFixed(2)} ARS`;
 const limpio = (s, max) => String(s || "").replace(/\s+/g, " ").trim().slice(0, max);
 
 function csvCampo(v) {

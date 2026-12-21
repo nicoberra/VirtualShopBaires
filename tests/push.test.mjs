@@ -122,7 +122,9 @@ const APPLE = "https://web.push.apple.com/QGv" + "y".repeat(80);
   gs.avisarPush("sin suscriptos", "no explota");
   for (let i = 0; i < 25; i++) gs.avisarPush("v" + i, "");
   const s = gs.pushSuscribir({ endpoint: FCM });
-  assert.equal(gs.pushPendientes({ endpoint: FCM, secreto: s.secreto }).eventos.length, 20);
+  const vistos = new Set();
+  for (let i = 0; i < 25; i++) gs.pushPendientes({ endpoint: FCM, secreto: s.secreto, desde: 0 }).eventos.forEach(e => vistos.add(e.t));
+  assert.equal(vistos.size, 20);
   ok("sin dispositivos no falla, y guarda solo los últimos 20 avisos");
 }
 {
@@ -138,5 +140,32 @@ const APPLE = "https://web.push.apple.com/QGv" + "y".repeat(80);
   const src = readFileSync(join(root, "crm/Codigo.gs"), "utf8");
   assert.ok(!/\b\d+n\b/.test(src.slice(src.indexOf("NOTIFICACIONES PUSH"), src.indexOf("HOJA HELPERS"))));
   ok("no usa literales BigInt (si faltara BigInt, el resto del CRM sigue andando)");
+}
+{
+  // Pedido del dueño 21/12: «Nueva venta» llegaba dos veces. El celular atendía dos avisos a la vez y los dos
+  // procesos tomaban la misma novedad. Ahora el servidor reparte cada novedad una sola vez por dispositivo.
+  const { gs, enviados } = cargar();
+  const s = gs.pushSuscribir({ endpoint: FCM });
+  const desde = Date.now() - 60000;
+  gs.avisarPush("🛒 Nueva venta en la web", "Ana · $42.999 · Pedido VSB-1", "pedidos", "pedido_VSB-1");
+  gs.avisarPush("📎 Comprobante de pago recibido", "Pedido VSB-2", "pedidos");
+  const a = gs.pushPendientes({ endpoint: FCM, secreto: s.secreto, desde });
+  const b = gs.pushPendientes({ endpoint: FCM, secreto: s.secreto, desde });
+  const c = gs.pushPendientes({ endpoint: FCM, secreto: s.secreto, desde });
+  assert.equal(a.eventos.length, 1); assert.equal(b.eventos.length, 1); assert.equal(c.eventos.length, 0);
+  assert.notEqual(a.eventos[0].id, b.eventos[0].id);
+  assert.equal(a.eventos[0].t, "🛒 Nueva venta en la web");
+  ok("dos avisos atendidos a la vez → cada uno muestra una novedad distinta; la venta no se repite");
+
+  const antes = enviados.length;
+  gs.avisarPush("🛒 Nueva venta en la web", "Ana · $42.999 · Pedido VSB-1", "pedidos", "pedido_VSB-1");
+  assert.equal(enviados.length, antes);
+  assert.equal(gs.pushPendientes({ endpoint: FCM, secreto: s.secreto, desde }).eventos.length, 0);
+  ok("el mismo pedido no avisa dos veces aunque la venta se reintente");
+
+  const otro = "https://fcm.googleapis.com/fcm/send/otro:APA91b-" + "y".repeat(120);
+  const s2 = gs.pushSuscribir({ endpoint: otro });
+  assert.equal(gs.pushPendientes({ endpoint: otro, secreto: s2.secreto, desde }).eventos[0].t, "🛒 Nueva venta en la web");
+  ok("otro dispositivo (la compu, otro celular) recibe la misma venta: el reparto es por dispositivo");
 }
 console.log(`\n${n} pruebas OK`);

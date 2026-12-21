@@ -12,7 +12,7 @@
   <meta name="apple-mobile-web-app-title" content="VSB Tienda" />
   <meta name="robots" content="noindex" />
   <link rel="icon" href="/icon-vsb.webp?v=3" type="image/webp" />
-  <link rel="stylesheet" href="css/styles.css?v=34" />
+  <link rel="stylesheet" href="css/styles.css?v=35" />
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" />
   <style>
     html, body { overflow-x: hidden; }
@@ -158,8 +158,8 @@
 </div>
 
 <script src="js/sheets.js?v=25"></script>
-<script src="js/productos.js?v=31"></script>
-<script src="js/cart.js?v=10"></script>
+<script src="js/productos.js?v=32"></script>
+<script src="js/cart.js?v=11"></script>
 <script src="js/main.js?v=15"></script>
 <script src="js/mejoras-ui.js?v=6"></script>
 <script src="js/cuenta.js?v=3"></script>
@@ -293,7 +293,7 @@ function mcTarjeta(p, extra) {
   const url = typeof fotoChica === "function" ? fotoChica(p.imagen) : String(p.imagen || "");
   const src = String(url).replace(/'/g, "%27").replace(/"/g, "%22").replace(/\)/g, "%29");
   const href = `productos.html?id=${p.id}&cat=${encodeURIComponent(p.categoria || "")}&buscar=${encodeURIComponent(p.nombre || "")}`;
-  const precio = p.agotado ? "Sin stock" : (typeof formatPrecio === "function" && p.precio ? formatPrecio(p.precio) : "");
+  const precio = p.agotado ? "Sin stock" : (typeof formatPrecio === "function" && p.precio ? (typeof formatPrecioMP === "function" ? formatPrecioMP(p.precio) : formatPrecio(p.precio)) : "");
   return `<a class="mc-prod" href="${mcEsc(href)}">
     <span class="mc-prod-img">${src ? `<span class="mc-prod-fondo" style="background-image:url('${mcEsc(src)}')" aria-hidden="true"></span><img src="${mcEsc(src)}" alt="" loading="lazy" decoding="async">` : ""}</span>
     <span class="mc-prod-n">${mcEsc(p.nombre)}</span>

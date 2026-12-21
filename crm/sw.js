@@ -1,5 +1,5 @@
 /* Service Worker — VSB CRM / Operaciones */
-const CACHE_NAME = 'vsb-crm-v46';
+const CACHE_NAME = 'vsb-crm-v47';
 
 const PRECACHE_URLS = [
   '/crm/panel.css',
@@ -32,7 +32,9 @@ self.addEventListener('activate', event => {
   event.waitUntil(
     caches.keys().then(keys =>
       Promise.all(
-        keys.filter(k => k !== CACHE_NAME).map(k => caches.delete(k))
+        // El estado de las notificaciones (secreto y avisos ya mostrados) sobrevive a las actualizaciones:
+        // si se borraba, los avisos de los últimos minutos se volvían a mostrar
+        keys.filter(k => k !== CACHE_NAME && k !== ESTADO_PUSH).map(k => caches.delete(k))
       )
     )
   );
@@ -90,17 +92,20 @@ async function estadoAvisos(nuevo) {
 // repite una ya mostrada: así una venta llega una sola vez aunque entren dos avisos juntos.
 async function mostrarAvisos() {
   const sub = await self.registration.pushManager.getSubscription();
+  const est = (await estadoAvisos()) || { desde: Date.now() - 10 * 60 * 1000, ids: [] };
   let eventos = [], hayServidor = false;
   try {
     const c = await caches.open(ESTADO_PUSH), g = await c.match('/secreto');
     const secreto = g ? await g.text() : '';
+    // El servidor entrega cada novedad una sola vez a este dispositivo (aunque dos avisos se atiendan a la vez)
     const r = await fetch(CRM_URL + '?action=push_pendientes&endpoint=' + encodeURIComponent(sub ? sub.endpoint : '') +
-                          '&secreto=' + encodeURIComponent(secreto) + '&_=' + Date.now());
+                          '&secreto=' + encodeURIComponent(secreto) + '&desde=' + (est.desde || 0) + '&_=' + Date.now());
     const d = await r.json();
     if (d && d.ok) { eventos = d.eventos || []; hayServidor = true; }
   } catch (e) {}
-  const est = (await estadoAvisos()) || { desde: Date.now() - 10 * 60 * 1000, ids: [] };
   const vistos = new Set(est.ids || []);
+  // Lo que ya está en la pantalla tampoco se repite
+  try { (await self.registration.getNotifications()).forEach(n => { if (/^vsb-(?!silencio)/.test(n.tag || '')) vistos.add(n.tag.slice(4)); }); } catch (e) {}
   const pendientes = eventos.filter(e => e.ts > (est.desde || 0) && !vistos.has(e.id)).sort((a, b) => a.ts - b.ts);
   let e = pendientes[0];
   if (!e && !hayServidor) e = { id: 'gen' + Date.now(), ts: Date.now(), t: '🛒 Novedad en la tienda', b: 'Abrí el CRM para ver el detalle.', s: 'pedidos' };

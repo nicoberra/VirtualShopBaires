@@ -12,7 +12,7 @@
   <meta name="apple-mobile-web-app-title" content="VSB Tienda" />
   <meta name="robots" content="noindex" />
   <link rel="icon" href="/icon-vsb.webp?v=3" type="image/webp" />
-  <link rel="stylesheet" href="css/styles.css?v=34" />
+  <link rel="stylesheet" href="css/styles.css?v=35" />
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" />
   <style>
     html, body { overflow-x: hidden; }
@@ -229,6 +229,9 @@
     .co-price-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 4px 0; font-size: 0.9rem; color: var(--co-suave); }
     .co-price-row span:last-child { font-variant-numeric: tabular-nums; text-align: right; }
     .co-price-discount { color: var(--co-rojo); font-weight: 600; }
+    .co-price-alt { justify-content: flex-end; padding-top: 0; color: var(--co-suave); }
+    .co-price-alt small { font-size: 0.78rem; }
+    .co-pay-badge-mp { background: #E8F4FB; color: #007BB5; }
     .co-price-total { border-top: 1.5px solid var(--co-borde); margin-top: 8px; padding-top: 10px; font-size: 1.15rem; font-weight: 800; color: var(--co-texto); }
     .co-badge { display: inline-block; background: rgba(204,0,0,0.08); color: var(--co-rojo); font-size: 0.68rem; font-weight: 700; padding: 2px 7px; border-radius: 8px; margin-left: 4px; }
 
@@ -665,7 +668,7 @@
             <label class="co-payment-option">
               <input type="radio" name="metodoPago" value="transferencia" checked onchange="onPaymentChange()" />
               <div>
-                <div class="co-pay-main">Transferencia bancaria <span class="co-pay-badge">10% OFF</span></div>
+                <div class="co-pay-main">Transferencia bancaria <span class="co-pay-badge">Precio de contado</span></div>
                 <span class="co-pay-sub">Al confirmar te mostramos los datos para transferir y subís el comprobante.</span>
               </div>
             </label>
@@ -673,7 +676,7 @@
             <label class="co-payment-option">
               <input type="radio" name="metodoPago" value="mercadopago" onchange="onPaymentChange()" />
               <div>
-                <div class="co-pay-main" style="color:#007BB5;">Mercado Pago</div>
+                <div class="co-pay-main" style="color:#007BB5;">Mercado Pago <span class="co-pay-badge co-pay-badge-mp">+10% sobre contado</span></div>
                 <span class="co-pay-sub"><b class="co-pay-cuotas">Pagalo en cuotas con tarjeta de crédito</b> · débito · dinero en cuenta</span>
                 <span class="co-tarjetas" aria-label="Visa, Mastercard, American Express y más tarjetas"><i class="fa-brands fa-cc-visa" aria-hidden="true"></i><i class="fa-brands fa-cc-mastercard" aria-hidden="true"></i><i class="fa-brands fa-cc-amex" aria-hidden="true"></i><span aria-hidden="true">y más</span></span>
               </div>
@@ -682,7 +685,7 @@
             <label id="efectivo-option" class="co-payment-option" style="display:none;">
               <input type="radio" name="metodoPago" value="efectivo" onchange="onPaymentChange()" />
               <div>
-                <div class="co-pay-main">Efectivo en el depósito <span class="co-pay-badge">10% OFF</span></div>
+                <div class="co-pay-main">Efectivo en el depósito <span class="co-pay-badge">Precio de contado</span></div>
                 <span class="co-pay-sub">Solo para retiro en persona</span>
               </div>
             </label>
@@ -775,13 +778,16 @@
 </div>
 
 <script src="js/sheets.js?v=25"></script>
-<script src="js/cart.js?v=10"></script>
+<script src="js/cart.js?v=11"></script>
 <script src="js/main.js?v=15"></script>
 <script src="js/mejoras-ui.js?v=6"></script>
 <script>
 const CO_API_URL = "https://script.google.com/macros/s/AKfycbwovdDoOyb7WN-Hw-WpThWqpTCOWVHxuzaaTt1PH3lwiJ8ju_PigCFVgsEiRrbgE3dN/exec";
 const CRM_URL = "https://script.google.com/macros/s/AKfycbwovdDoOyb7WN-Hw-WpThWqpTCOWVHxuzaaTt1PH3lwiJ8ju_PigCFVgsEiRrbgE3dN/exec";
-const DISCOUNT_PCT = 10;
+// Precio del CRM = contado (transferencia o efectivo). Mercado Pago: contado +10 % redondeado al peso hacia arriba
+// (precioMP() de js/cart.js; el servidor calcula lo mismo y es el que cobra).
+const esContado = () => ["transferencia", "efectivo"].includes(getPaymentMethod());
+const precioUnit = (item, contado) => (contado ? Number(item.precio) || 0 : precioMP(item.precio));
 // Cupones: acá solo se reconoce el código; el servidor confirma que sea la primera compra en la web
 const CUPONES_WEB = { GRACIAS10: 10 };
 let _cupon = "";
@@ -1007,11 +1013,12 @@ function actualizarEnvio() {
 // Ítems del carrito: se dibujan en el resumen (paso 4) y en el resumen plegable del celular
 let _agotados = new Set();   // cartKey de los productos que el catálogo actual ya no tiene
 function renderItems() {
-  const esTransf = ["transferencia", "efectivo"].includes(getPaymentMethod());
+  const contado = esContado();
   const html = cartItems.map(item => {
-    const precioOriginal = item.precio * item.qty;
-    const pctItem = (esTransf ? DISCOUNT_PCT : 0) + cuponPct();
-    const precioFinal = pctItem ? Math.round(precioOriginal * (1 - pctItem / 100) * 100) / 100 : precioOriginal;
+    const unit = precioUnit(item, contado);
+    const precioOriginal = unit * item.qty;
+    const pctItem = cuponPct();
+    const precioFinal = pctItem ? Math.round(unit * (1 - pctItem / 100) * 100) / 100 * item.qty : precioOriginal;
     const vars = [item.color, item.talle].filter(Boolean);
     const sinStock = _agotados.has(item.cartKey);
     return `<div class="co-order-item${sinStock ? " sin-stock" : ""}">
@@ -1022,7 +1029,7 @@ function renderItems() {
         ${sinStock ? '<span class="co-order-item-tag">Ya no está disponible</span>' : ''}
       </div>
       <div class="co-order-item-right">
-        ${esTransf ? `<div class="co-order-item-original">${fmt(precioOriginal)}</div>` : ''}
+        ${pctItem ? `<div class="co-order-item-original">${fmt(precioOriginal)}</div>` : ''}
         <div class="co-order-item-price">${fmt(precioFinal)}</div>
         <button type="button" class="co-item-remove" data-key="${esc(item.cartKey)}" aria-label="Quitar ${esc(item.nombre)} del pedido"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
       </div>
@@ -1146,19 +1153,29 @@ function renderSugeridos() {
   }));
 }
 
+// Mismas cuentas que el servidor: contado → cupón sobre el subtotal; Mercado Pago → cupón en el precio de cada
+// producto (así lo arma el link de pago). El envío no lleva el 10 %.
+function calcSegun(contado) {
+  const pct = cuponPct();
+  const sub = cartItems.reduce((s, i) => s + precioUnit(i, contado) * i.qty, 0);
+  const conCupon = contado
+    ? sub - (pct ? Math.round(sub * pct / 100 * 100) / 100 : 0)
+    : Math.round(cartItems.reduce((s, i) => s + (pct ? Math.round(precioUnit(i, false) * (1 - pct / 100) * 100) / 100 : precioUnit(i, false)) * i.qty, 0) * 100) / 100;
+  return { sub, discCupon: Math.round((sub - conCupon) * 100) / 100 };
+}
 function calcPrices() {
-  const sub = cartItems.reduce((s, i) => s + i.precio * i.qty, 0);
-  const esTransferencia = ["transferencia", "efectivo"].includes(getPaymentMethod());
-  const discTransf = esTransferencia ? Math.round(sub * DISCOUNT_PCT / 100 * 100) / 100 : 0;
-  const discCupon = cuponPct() ? Math.round(sub * cuponPct() / 100 * 100) / 100 : 0;   // se suma al de transferencia (decisión del dueño)
-  const disc = discTransf + discCupon;
+  const contado = esContado();
+  const { sub, discCupon } = calcSegun(contado);
   const envio = calcEnvio();
-  return { sub, disc, discTransf, discCupon, envio: envio.costo, envioInfo: envio, total: sub - disc + envio.costo };
+  const total = Math.round((sub - discCupon + envio.costo) * 100) / 100;
+  const otro = calcSegun(!contado);
+  const totalOtro = Math.round((otro.sub - otro.discCupon + envio.costo) * 100) / 100;
+  return { sub, disc: discCupon, discTransf: 0, discCupon, envio: envio.costo, envioInfo: envio, total, contado, totalOtro };
 }
 
 // Subtotal, descuento, envío y total: en el paso 4 y en el resumen plegable del celular
 function renderPrices() {
-  const { sub, discTransf: disc, discCupon, envioInfo: e, total } = calcPrices();
+  const { sub, discCupon, envioInfo: e, total, contado, totalOtro } = calcPrices();
   const qty = cartItems.reduce((s, i) => s + i.qty, 0);
   const envioRow = e.estado === "zona"
     ? `<div class="co-price-row co-price-envio"><span>Envío (${esc(e.zona.nombre)})</span><span>${fmt(e.costo)}</span></div>`
@@ -1169,11 +1186,11 @@ function renderPrices() {
     : document.getElementById("f-entrega").value === "retiro"
     ? `<div class="co-price-row"><span>Retiro en persona</span><span>Gratis</span></div>` : "";
   const html = `
-    <div class="co-price-row"><span>Subtotal (${qty} ${qty === 1 ? "producto" : "productos"})</span><span>${fmt(sub)}</span></div>
-    ${disc > 0 ? `<div class="co-price-row co-price-discount"><span>Descuento ${getPaymentMethod() === "efectivo" ? "efectivo" : "transferencia"} <span class="co-badge">${DISCOUNT_PCT}% OFF</span></span><span>-${fmt(disc)}</span></div>` : ''}
+    <div class="co-price-row"><span>Subtotal (${qty} ${qty === 1 ? "producto" : "productos"}) <span class="co-badge">${contado ? "Precio de contado" : "Con Mercado Pago"}</span></span><span>${fmt(sub)}</span></div>
     ${discCupon > 0 ? `<div class="co-price-row co-price-discount"><span>Código ${esc(_cupon)} <span class="co-badge">${cuponPct()}% OFF</span></span><span>-${fmt(discCupon)}</span></div>` : ""}
     ${envioRow}
-    <div class="co-price-row co-price-total"><span>Total</span><span>${fmt(total)}</span></div>`;
+    <div class="co-price-row co-price-total"><span>Total</span><span>${fmt(total)}</span></div>
+    ${qty ? `<div class="co-price-row co-price-alt"><small>${contado ? `Con Mercado Pago (+${RECARGO_MP}%): ${fmt(totalOtro)}` : `Por transferencia o efectivo pagás ${fmt(totalOtro)}`}</small></div>` : ""}`;
   ["co-price-summary", "co-mini-prices"].forEach(id => { const c = document.getElementById(id); if (c) c.innerHTML = html; });
   const txt = document.getElementById("co-mini-txt"), tot = document.getElementById("co-mini-total");
   if (txt) txt.textContent = `Tu pedido · ${qty} ${qty === 1 ? "producto" : "productos"}`;
@@ -1617,7 +1634,7 @@ function fillConfirmation(data, email) {
   const esEfectivo = getPaymentMethod() === "efectivo";
   document.getElementById("total-box-label").textContent = esEfectivo
     ? "Total a pagar en el depósito"
-    : "Total a transferir (con 10% OFF)";
+    : "Total a transferir (precio de contado)";
 
   const bankSection = document.getElementById("bank-transfer-section");
   const cashSection = document.getElementById("cash-section");

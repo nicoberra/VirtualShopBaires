@@ -12,7 +12,7 @@
   <meta name="apple-mobile-web-app-title" content="VSB Tienda" />
   <meta name="robots" content="noindex" />
   <link rel="icon" href="/icon-vsb.webp?v=3" type="image/webp" />
-  <link rel="stylesheet" href="css/styles.css?v=34" />
+  <link rel="stylesheet" href="css/styles.css?v=35" />
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" />
   <style>
     .gracias-page { min-height: 70vh; display: flex; align-items: flex-start; justify-content: center; padding: 40px 16px 64px; background: #F0F2F5; }
@@ -157,7 +157,7 @@ function mostrar(icono, clase, titulo, sub, pasos, wa) {
 if (rechazado) {
   mostrar('fa-circle-xmark', 'err', 'El pago no se completó',
     'No se te cobró nada. Tu carrito sigue guardado para que lo intentes de nuevo.',
-    ['Volvé al checkout: tus productos siguen ahí.', 'Probá con otra tarjeta o elegí transferencia (10% OFF).', 'Si tenés dudas, escribinos por WhatsApp y te ayudamos.'],
+    ['Volvé al checkout: tus productos siguen ahí.', 'Probá con otra tarjeta o elegí transferencia (pagás el precio de contado).', 'Si tenés dudas, escribinos por WhatsApp y te ayudamos.'],
     'Hola! Intenté pagar con Mercado Pago y no se completó.');
   const b = document.getElementById('btn-principal');
   b.href = 'checkout.html';

@@ -2,6 +2,13 @@
 function formatPrecio(n) {
   return "$" + Number(n).toLocaleString("es-AR");
 }
+// El precio del CRM es el de contado (transferencia o efectivo). Con Mercado Pago es +10 %, redondeado al peso
+// hacia arriba. Misma fórmula que el servidor (_precioMP en crm/Codigo.gs), checkout.html, api/feed.js y generar_seo.py.
+const RECARGO_MP = 10;
+function precioMP(n) {
+  const c = Math.round((Number(n) || 0) * 100);
+  return c > 0 ? Math.ceil(c * (100 + RECARGO_MP) / 10000) : 0;
+}
 
 const Cart = (() => {
   const MAX_QTY = 99;   // el servidor no cobra más de 99 por producto
@@ -99,7 +106,7 @@ const Cart = (() => {
             <h4>${esc(item.nombre)}</h4>
             ${varHTML}
             ${sinStock ? '<div class="cart-item-aviso" role="status">Se agotó: quitalo para seguir con la compra</div>' : ''}
-            <div class="item-price">${formatPrecio(item.precio)}</div>
+            <div class="item-price">${formatPrecio(precioMP(item.precio))} <small class="item-price-contado">· ${formatPrecio(item.precio)} contado</small></div>
             <div class="cart-item-qty">
               <button type="button" class="qty-btn" aria-label="Restar una unidad" onclick="Cart.decQty('${key}')">−</button>
               <span aria-label="Cantidad">${Number(item.qty) || 1}</span>
@@ -111,7 +118,18 @@ const Cart = (() => {
     }).join("");
 
     const total = items.reduce((s, i) => s + i.precio * i.qty, 0);
-    if (totalEl) totalEl.textContent = formatPrecio(total);
+    const totalMP = items.reduce((s, i) => s + precioMP(i.precio) * i.qty, 0);
+    if (totalEl) {
+      totalEl.textContent = formatPrecio(totalMP);
+      // Debajo del total (con Mercado Pago), el de contado
+      const fila = totalEl.closest(".cart-total");
+      let c = document.getElementById("cart-total-contado");
+      if (fila && !c) {
+        fila.insertAdjacentHTML("afterend", '<div class="cart-total-contado" id="cart-total-contado"></div>');
+        c = document.getElementById("cart-total-contado");
+      }
+      if (c) c.innerHTML = items.length ? `Con Mercado Pago · <b>${formatPrecio(total)}</b> por transferencia o efectivo` : "";
+    }
   }
 
   // id: product id | variant: { color, talle } | precio: precio de la variante

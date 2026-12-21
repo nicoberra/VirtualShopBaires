@@ -12,7 +12,7 @@
   <meta name="apple-mobile-web-app-title" content="VSB Tienda" />
   <meta name="robots" content="noindex" />
   <link rel="icon" href="/icon-vsb.webp?v=3" type="image/webp" />
-  <link rel="stylesheet" href="css/styles.css?v=34" />
+  <link rel="stylesheet" href="css/styles.css?v=35" />
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" />
   <style>
     html, body { overflow-x: hidden; }
@@ -99,8 +99,8 @@
 </div>
 
 <script src="js/sheets.js?v=25"></script>
-<script src="js/productos.js?v=31"></script>
-<script src="js/cart.js?v=10"></script>
+<script src="js/productos.js?v=32"></script>
+<script src="js/cart.js?v=11"></script>
 <script src="js/main.js?v=15"></script>
 <script src="js/mejoras-ui.js?v=6"></script>
 <script>
@@ -161,7 +161,7 @@ function renderFavCard(p) {
       ${img}
       <div style="padding:12px;">
         <div style="font-size:0.85rem;font-weight:700;color:var(--white);margin-bottom:6px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${p.nombre}</div>
-        <div style="font-size:1rem;font-weight:800;color:var(--red);">${formatPrecio(p.precio)}</div>
+        <div style="font-size:1rem;font-weight:800;color:var(--red);">${typeof formatPrecioMP === "function" ? formatPrecioMP(p.precio) : formatPrecio(p.precio)}</div>
         ${botonFav(p)}
       </div>
     </div>`;

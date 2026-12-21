@@ -123,6 +123,14 @@ function toggleFavorito(id, btn) {
 function formatPrecio(n) {
   return "$" + n.toLocaleString("es-AR");
 }
+// El precio cargado en el CRM es el de contado (transferencia o efectivo). La tienda publica el precio con
+// Mercado Pago: contado +10 %, redondeado al peso hacia arriba (misma fórmula que js/cart.js y el servidor).
+const RECARGO_MP_PCT = 10;
+function vsbPrecioMP(n) {
+  const c = Math.round((Number(n) || 0) * 100);
+  return c > 0 ? Math.ceil(c * (100 + RECARGO_MP_PCT) / 10000) : 0;
+}
+function formatPrecioMP(n) { return formatPrecio(vsbPrecioMP(n)); }
 
 function getProductUrl(pid) {
   const url = new URL(window.location.href);
@@ -136,7 +144,7 @@ function getWAText(nombre, color, talle, precio, pid) {
   let msg = `Hola! 👋 Quiero consultar sobre *${nombre}*`;
   if (color) msg += ` · Color: ${color}`;
   if (talle) msg += ` · Talle: ${talle}`;
-  if (precio) msg += `\n💰 Precio: ${formatPrecio(precio)}`;
+  if (precio) msg += `\n💰 Precio: ${formatPrecioMP(precio)} con Mercado Pago · ${formatPrecio(precio)} por transferencia o efectivo`;
   if (pid) msg += `\n🔗 ${getProductUrl(pid)}`;
   msg += `\n\n¿Tienen stock disponible?`;
   return encodeURIComponent(msg);
@@ -280,9 +288,8 @@ function descripcionHTML(texto) {
                onclick="const d=document.getElementById('${idDesc}');const a=d.classList.toggle('modal-desc-corta');this.setAttribute('aria-expanded',String(!a));this.textContent=a?'Ver descripción completa':'Ver menos'">Ver descripción completa</button>` : "");
 }
 
-// 10% OFF por transferencia o efectivo: mismo valor que DISCOUNT_PCT (checkout) y el servidor
-const DESCUENTO_TRANSFERENCIA = 10;
-function precioTransferencia(precio) { return Math.round(Number(precio) * (100 - DESCUENTO_TRANSFERENCIA)) / 100; }
+// Precio de contado (transferencia o efectivo) = el del CRM. Se deja precioTransferencia() porque la usan otras páginas.
+function precioTransferencia(precio) { return Number(precio) || 0; }
 function formatPrecioExacto(n) {
   const x = Number(n), dec = Math.round(x * 100) % 100 !== 0;
   return "$" + x.toLocaleString("es-AR", { minimumFractionDigits: dec ? 2 : 0, maximumFractionDigits: 2 });
@@ -290,17 +297,17 @@ function formatPrecioExacto(n) {
 // Garantías de compra en la ficha: mismos datos que faq.html (envíos, pagos, cambios). Si cambian ahí, cambiar acá.
 const BENEFICIOS_HTML = `<ul class="beneficios" aria-label="Envío, pagos y cambios">
   <li><i class="fa-solid fa-truck-fast" aria-hidden="true"></i><span><b>Envío a todo el país</b>AMBA en 24 a 48 h hábiles · Interior en 3 a 7 días hábiles</span></li>
-  <li><i class="fa-solid fa-credit-card" aria-hidden="true"></i><span><b>Pagá como prefieras</b>Mercado Pago con tarjeta o en cuotas · ${DESCUENTO_TRANSFERENCIA}% OFF por transferencia</span></li>
+  <li><i class="fa-solid fa-credit-card" aria-hidden="true"></i><span><b>Pagá como prefieras</b>Mercado Pago con tarjeta o en cuotas · Precio de contado por transferencia o efectivo</span></li>
   <li><i class="fa-solid fa-rotate-left" aria-hidden="true"></i><span><b>Garantía y devoluciones</b>6 meses de garantía · 10 días para arrepentirte</span></li>
   <li><i class="fa-brands fa-whatsapp" aria-hidden="true"></i><span><b>Te asesoramos por WhatsApp</b>Antes y después de tu compra</span></li>
 </ul>`;
 function htmlTransfer(precio) {
-  return `<div class="precio-transfer"><strong>${formatPrecioExacto(precioTransferencia(precio))}</strong> con transferencia <span class="precio-transfer-off">${DESCUENTO_TRANSFERENCIA}% OFF</span></div>`;
+  return `<div class="precio-transfer"><span class="precio-mp-txt">con Mercado Pago</span> · <strong>${formatPrecio(Number(precio) || 0)}</strong> por transferencia o efectivo</div>`;
 }
 // Cambia el precio y su línea de transferencia juntos (tarjeta o detalle)
 function ponerPrecio(el, precio) {
   if (!el) return;
-  el.textContent = formatPrecio(precio);
+  el.textContent = formatPrecioMP(precio);
   const caja = el.closest('.product-info, .modal-info');
   const t = caja && caja.querySelector('.precio-transfer');
   if (t) t.outerHTML = htmlTransfer(precio);
@@ -340,7 +347,7 @@ function _waAvisame(p) {
   return "https://wa.me/5491149457266?text=" + encodeURIComponent(`Hola! Quería saber cuándo vuelve a entrar: ${p.nombre} (${p.categoria})`);
 }
 function precioUltimoHTML(p) {
-  return p.ultimoPrecio ? `<span class="precio-ultimo">Último precio: ${formatPrecio(p.ultimoPrecio)}</span>` : "";
+  return p.ultimoPrecio ? `<span class="precio-ultimo">Último precio: ${formatPrecioMP(p.ultimoPrecio)}</span>` : "";
 }
 function btnAvisameHTML(p) {
   return `<button type="button" class="btn-avisame" onclick="event.stopPropagation();abrirAvisoStock(${p.id})"><i class="fa-regular fa-bell" aria-hidden="true"></i> Avisame cuándo entra</button>`;
@@ -533,9 +540,9 @@ function updateVariantState(pid) {
     const oldPriceEl = card.querySelector('.price-old');
     if (variant.precioOriginal) {
       if (oldPriceEl) {
-        oldPriceEl.textContent = formatPrecio(variant.precioOriginal);
+        oldPriceEl.textContent = formatPrecioMP(variant.precioOriginal);
       } else {
-        priceEl?.insertAdjacentHTML('afterend', `<span class="price-old">${formatPrecio(variant.precioOriginal)}</span>`);
+        priceEl?.insertAdjacentHTML('afterend', `<span class="price-old">${formatPrecioMP(variant.precioOriginal)}</span>`);
       }
     } else {
       if (oldPriceEl) oldPriceEl.remove();
@@ -626,7 +633,7 @@ function renderProductCard(p) {
     : "";
 
   const oldPriceHTML = displayOldPrice
-    ? `<span class="price-old">${formatPrecio(displayOldPrice)}</span>`
+    ? `<span class="price-old">${formatPrecioMP(displayOldPrice)}</span>`
     : "";
 
   const imgs = (p.imagenes && p.imagenes.length > 0) ? p.imagenes : (p.imagen ? [p.imagen] : []);
@@ -710,7 +717,7 @@ function renderProductCard(p) {
         </div>
         <div class="product-info-bottom" onclick="event.stopPropagation()">
           <div class="product-price">
-            ${p.agotado ? `<span class="price-main price-agotado">Sin stock</span>${precioUltimoHTML(p)}` : `<span class="price-main">${formatPrecio(displayPrice)}</span>
+            ${p.agotado ? `<span class="price-main price-agotado">Sin stock</span>${precioUltimoHTML(p)}` : `<span class="price-main">${formatPrecioMP(displayPrice)}</span>
             ${oldPriceHTML}`}
           </div>
           ${p.agotado ? "" : htmlTransfer(displayPrice)}
@@ -799,7 +806,7 @@ function openProductModal(pid) {
   const hintHTML = `<div class="compra-estado" role="status" data-estado="${ec.estado}"${(puede || agotado) ? " hidden" : ""}>${agotado ? "" : htmlEstadoCompra(p, ec)}</div>`;
 
   const oldPriceHTML = displayOldPrice
-    ? `<span class="price-old" id="modal-old-price">${formatPrecio(displayOldPrice)}</span>` : "";
+    ? `<span class="price-old" id="modal-old-price">${formatPrecioMP(displayOldPrice)}</span>` : "";
 
   const addBtnHTML = agotado ? btnAvisameHTML(p) : `
     <button type="button" class="btn-add${puede ? '' : ' btn-variant-disabled'}" id="modal-btn-add"
@@ -822,7 +829,7 @@ function openProductModal(pid) {
         <h2 class="modal-nombre" id="modal-nombre">${nombreVisible(p)}</h2>
         <!-- Orden de compra: nombre → precio → opciones → botones; la descripción va después -->
         <div class="modal-price">
-          ${p.agotado ? `<span class="price-main price-agotado" id="modal-price">Sin stock por el momento</span>${precioUltimoHTML(p)}` : `<span class="price-main" id="modal-price">${formatPrecio(displayPrice)}</span>
+          ${p.agotado ? `<span class="price-main price-agotado" id="modal-price">Sin stock por el momento</span>${precioUltimoHTML(p)}` : `<span class="price-main" id="modal-price">${formatPrecioMP(displayPrice)}</span>
           ${oldPriceHTML}`}
         </div>
         ${p.agotado ? "" : htmlTransfer(displayPrice)}
@@ -911,8 +918,8 @@ function updateModalVariantState(pid) {
   if (complete && variant) {
     if (priceEl) ponerPrecio(priceEl, variant.precio);
     if (variant.precioOriginal) {
-      if (oldPriceEl) oldPriceEl.textContent = formatPrecio(variant.precioOriginal);
-      else priceEl?.insertAdjacentHTML('afterend', `<span class="price-old" id="modal-old-price">${formatPrecio(variant.precioOriginal)}</span>`);
+      if (oldPriceEl) oldPriceEl.textContent = formatPrecioMP(variant.precioOriginal);
+      else priceEl?.insertAdjacentHTML('afterend', `<span class="price-old" id="modal-old-price">${formatPrecioMP(variant.precioOriginal)}</span>`);
     } else { if (oldPriceEl) oldPriceEl.remove(); }
 
   }

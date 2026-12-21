@@ -12,7 +12,7 @@
   <meta name="theme-color" content="#1B2B4B" />
   <link rel="icon" href="img/icono-vs.png?v=3" type="image/png" />
   <link rel="apple-touch-icon" href="img/icono-vs.png?v=3" />
-  <link rel="stylesheet" href="css/styles.css?v=34" />
+  <link rel="stylesheet" href="css/styles.css?v=35" />
   <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin />
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" crossorigin />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -318,7 +318,7 @@
 
 
 <script src="js/sheets.js?v=25"></script>
-<script src="js/productos.js?v=31"></script>
+<script src="js/productos.js?v=32"></script>
 <script>
   // ===== Inflables de verano: todos los modelos por tipo; "Comprar" abre WhatsApp con el pedido armado =====
   const IV_WA = "5491131751517";          // WhatsApp personal del dueño para estas ventas
@@ -408,7 +408,7 @@
     if (p.agotado || !hayStock(p)) return `<div class="iv-precio"><span class="iv-sin">Sin stock por ahora</span></div>`;
     const pr = ivPrecio(p);
     if (!pr.valido) return `<div class="iv-precio"><b>Consultar precio</b></div>`;
-    // Solo el precio final (el de la tienda con el 10% ya descontado, redondeado al peso), sin aclaraciones
+    // Solo el precio final: el de contado (el que se carga en el CRM; acá se paga en efectivo o transferencia)
     return `<div class="iv-precio"><b>${ivPrecioFinal(pr.precio)}</b></div>`;
   }
 

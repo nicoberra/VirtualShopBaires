@@ -29,7 +29,7 @@ WA_NUMERO = "5491149457266"
 # Ley 24.240: 6 meses de garantía legal y 10 días corridos para arrepentirse (devolución sin costo).
 BENEFICIOS = """<ul class="beneficios" aria-label="Envío, pagos y garantía">
         <li><i class="fa-solid fa-truck-fast" aria-hidden="true"></i><span><b>Envío a todo el país</b>AMBA en 24 a 48 h hábiles · Interior en 3 a 7 días hábiles</span></li>
-        <li><i class="fa-solid fa-credit-card" aria-hidden="true"></i><span><b>Pagá como prefieras</b>Mercado Pago con tarjeta o en cuotas · 10% OFF por transferencia</span></li>
+        <li><i class="fa-solid fa-credit-card" aria-hidden="true"></i><span><b>Pagá como prefieras</b>Mercado Pago con tarjeta o en cuotas · Precio de contado por transferencia o efectivo</span></li>
         <li><i class="fa-solid fa-rotate-left" aria-hidden="true"></i><span><b>Garantía y devoluciones</b>6 meses de garantía · 10 días para arrepentirte</span></li>
         <li><i class="fa-brands fa-whatsapp" aria-hidden="true"></i><span><b>Te asesoramos por WhatsApp</b>Antes y después de tu compra</span></li>
       </ul>"""
@@ -153,11 +153,17 @@ def precio_txt(n):
     entero = int(round(n))
     return "$" + f"{entero:,}".replace(",", ".")
 
+RECARGO_MP_PCT = 10
+
+def precio_mp(n):
+    """El precio del CRM es el de contado; con Mercado Pago es +10 %, redondeado al peso hacia arriba
+    (misma fórmula que js/cart.js, checkout.html, api/feed.js y _precioMP en crm/Codigo.gs)."""
+    c = int(round((n or 0) * 100))
+    return -(-c * (100 + RECARGO_MP_PCT) // 10000) if c > 0 else 0
+
 def precio_transferencia_txt(n):
-    """Precio con 10% OFF por transferencia (mismo cálculo que el checkout: centavos si hay)."""
-    v = round(n * 90) / 100
-    entero, cent = int(v), int(round((v - int(v)) * 100))
-    return "$" + f"{entero:,}".replace(",", ".") + (f",{cent:02d}" if cent else "")
+    """Precio de contado (transferencia o efectivo): el que se carga en el CRM."""
+    return precio_txt(n)
 
 def recortar(s, maximo):
     s = re.sub(r"\s+", " ", str(s)).strip()
@@ -529,7 +535,7 @@ def tarjeta(p):
     img = url_miniatura(p["imagenes"][0]) if p["imagenes"] else "logo.png"
     desde = "Desde " if p["precio_max"] > p["precio_min"] else ""
     return (f'<a class="seo-card" href="producto/{p["slug"]}/"><img src="{esc(img)}" alt="{esc(nombre_visible(p["nombre"]))}" loading="lazy" decoding="async" width="300" height="375" />'
-            f'<span>{esc(nombre_visible(p["nombre"]))}</span><b>{desde}{precio_txt(p["precio_min"])}</b></a>')
+            f'<span>{esc(nombre_visible(p["nombre"]))}</span><b>{desde}{precio_txt(precio_mp(p["precio_min"]))}</b></a>')
 
 
 # ─── ficha de producto ───────────────────────────────────────────────────────
@@ -604,7 +610,8 @@ SCRIPT_PDP = r"""<script>
   const $ = id => document.getElementById(id);
   const _n = s => String(s || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]/g, "");
   const fmt = n => "$" + Number(n).toLocaleString("es-AR", { maximumFractionDigits: 2 });
-  const fmtT = n => { const v = Math.round(Number(n) * 90) / 100; return "$" + v.toLocaleString("es-AR", { minimumFractionDigits: v % 1 ? 2 : 0, maximumFractionDigits: 2 }); };
+  // Precio del CRM = contado; la ficha publica el de Mercado Pago (+10 %, al peso hacia arriba) y al lado el de contado
+  const mp = n => { const c = Math.round((Number(n) || 0) * 100); return c > 0 ? Math.ceil(c * 110 / 10000) : 0; };
   const esc = s => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
   const K = ["color", "talle"];
   let vars = D.v.map(x => ({ color: x.c || null, talle: x.t || null, precio: x.p, precioOriginal: x.po || null, stock: true, imagen: x.img || null }));
@@ -620,10 +627,10 @@ SCRIPT_PDP = r"""<script>
     const v = elegida(), ps = vars.filter(x => x.stock).map(x => x.precio);
     if (!ps.length) return;
     const p = v ? v.precio : Math.min(...ps), desde = !v && new Set(ps).size > 1, po = v ? v.precioOriginal : null;
-    $("pdp-precio").textContent = (desde ? "Desde " : "") + fmt(p);
+    $("pdp-precio").textContent = (desde ? "Desde " : "") + fmt(mp(p));
     const old = $("pdp-precio-old");
-    old.textContent = po ? fmt(po) : ""; old.style.display = po ? "" : "none";
-    $("pdp-transfer").innerHTML = `<strong>${desde ? "Desde " : ""}${fmtT(p)}</strong> con transferencia <span class="precio-transfer-off">10% OFF</span>`;
+    old.textContent = po ? fmt(mp(po)) : ""; old.style.display = po ? "" : "none";
+    $("pdp-transfer").innerHTML = `<span class="precio-mp-txt">con Mercado Pago</span> · <strong>${desde ? "Desde " : ""}${fmt(p)}</strong> por transferencia o efectivo`;
   }
   function hayStock(k, x) {
     const otro = k === "color" ? "talle" : "color";
@@ -731,11 +738,11 @@ def ficha(p, head, footer, por_cat, envio):
     cat_nombre = cat["corto"] if cat else p["tab"]
     nom = nombre_visible(p["nombre"])
     items_migas = [("Inicio", SITIO + "/"), (cat_nombre, cat_url), (nom, url)]
-    precio = precio_txt(p["precio_min"])
+    precio = precio_txt(precio_mp(p["precio_min"]))
     rango = p["precio_max"] > p["precio_min"]
     desde = "desde " if rango else ""
     title = recortar(nom, 60 - len(" | " + MARCA)) + " | " + MARCA
-    cola = f" {desde}{precio}. Envío a todo el país y 10% OFF por transferencia. ¡Comprá online!"
+    cola = f" {desde}{precio}. Envío a todo el país y mejor precio por transferencia. ¡Comprá online!"
     desc = recortar(nom, 155 - len(cola)) + cola
     largo = desc.replace(" ¡Comprá online!", " ¡Comprá online en Virtual Shop Baires!")
     if len(desc) < 140 and len(largo) <= 155:
@@ -748,10 +755,10 @@ def ficha(p, head, footer, por_cat, envio):
     if envio:
         comunes["shippingDetails"] = envio
     if rango:
-        oferta = {"@type": "AggregateOffer", "lowPrice": p["precio_min"], "highPrice": p["precio_max"],
+        oferta = {"@type": "AggregateOffer", "lowPrice": precio_mp(p["precio_min"]), "highPrice": precio_mp(p["precio_max"]),
                   "offerCount": len(p["variantes"]), **comunes}
     else:
-        oferta = {"@type": "Offer", "price": p["precio_min"], **comunes}
+        oferta = {"@type": "Offer", "price": precio_mp(p["precio_min"]), **comunes}
     prod_ld = {"@type": "Product", "@id": url + "#product", "name": nom, "url": url,
                "image": p["imagenes"][:6] or [SITIO + "/logo.png"], "category": p["categoria"], "offers": oferta}
     if p["descripcion"]:
@@ -771,7 +778,7 @@ def ficha(p, head, footer, por_cat, envio):
     po = v_min["precio_original"] if not rango else None
     relacionados = [x for x in por_cat.get(p["tab"], []) if x is not p][:6]
     sin_desc = (f'<p class="seo-intro">{esc(nom)} {desde}{precio} en {MARCA}: producto importado nuevo, '
-                f'con envío a todo el país y 10% de descuento pagando por transferencia.</p>')
+                f'con envío a todo el país y precio de contado pagando por transferencia o efectivo.</p>')
     desc_html = (f'<h2 class="pdp-desc-tit">Descripción</h2><div class="modal-desc">{descripcion_html(p["descripcion"])}</div>'
                  if p["descripcion"] else sin_desc)
     cuerpo = f"""
@@ -785,8 +792,8 @@ def ficha(p, head, footer, por_cat, envio):
     <div class="modal-info pdp-info">
       <div class="category"><a href="{esc(cat_url.replace(SITIO + '/', ''))}">{esc(p['categoria'])}</a></div>
       <h1 class="modal-nombre" id="pdp-nombre">{esc(nom)}</h1>
-      <div class="modal-price"><span class="price-main" id="pdp-precio">{'Desde ' if rango else ''}{precio}</span><span class="price-old" id="pdp-precio-old"{'' if po else ' style="display:none"'}>{precio_txt(po) if po else ''}</span></div>
-      <div class="precio-transfer" id="pdp-transfer"><strong>{'Desde ' if rango else ''}{precio_transferencia_txt(p['precio_min'])}</strong> con transferencia <span class="precio-transfer-off">10% OFF</span></div>
+      <div class="modal-price"><span class="price-main" id="pdp-precio">{'Desde ' if rango else ''}{precio}</span><span class="price-old" id="pdp-precio-old"{'' if po else ' style="display:none"'}>{precio_txt(precio_mp(po)) if po else ''}</span></div>
+      <div class="precio-transfer" id="pdp-transfer"><span class="precio-mp-txt">con Mercado Pago</span> · <strong>{'Desde ' if rango else ''}{precio_transferencia_txt(p['precio_min'])}</strong> por transferencia o efectivo</div>
       <div class="modal-variantes" id="pdp-variantes">{opciones_html(p, etq)}</div>
       <div class="compra-estado" role="status" id="pdp-estado" data-estado="elegir" hidden></div>
       <div class="modal-actions" id="pdp-acciones">

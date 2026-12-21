@@ -99,9 +99,9 @@
 </div>
 
 <script src="js/sheets.js?v=25"></script>
-<script src="js/productos.js?v=30"></script>
+<script src="js/productos.js?v=31"></script>
 <script src="js/cart.js?v=10"></script>
-<script src="js/main.js?v=13"></script>
+<script src="js/main.js?v=14"></script>
 <script src="js/mejoras-ui.js?v=6"></script>
 <script>
 document.addEventListener("DOMContentLoaded", () => {
@@ -109,6 +109,16 @@ document.addEventListener("DOMContentLoaded", () => {
 
   const favIds = JSON.parse(localStorage.getItem("vsb_favoritos") || "[]");
   const container = document.getElementById("fav-container");
+
+  // Con la cuenta abierta, trae los favoritos guardados desde otro dispositivo
+  if (typeof vsbSesionCuenta === "function" && vsbSesionCuenta()) {
+    const antes = JSON.stringify(favIds);
+    vsbSincronizarActividad(false).then(r => {
+      if (!r || !r.ok || JSON.stringify(r.favoritos || []) === antes) return;
+      if (!(r.favoritos || []).length) return location.reload();
+      cargarProductos().then(() => { if (!window.CATALOGO_ERROR) mostrarFavoritos(r.favoritos, container); });
+    }).catch(() => {});
+  }
 
   if (!favIds.length) {
     container.innerHTML = `
@@ -172,6 +182,7 @@ function removeFav(id, btn) {
   let favs = getFavoritos();
   favs = favs.filter(f => f !== id && (!p || f !== favClave(p)));
   localStorage.setItem("vsb_favoritos", JSON.stringify(favs));
+  if (typeof vsbActividadCambio === "function") vsbActividadCambio(true);
   btn.closest("div[style]").remove();
   const grid = document.querySelector(".fav-grid");
   if (grid && !grid.children.length) location.reload();

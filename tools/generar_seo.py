@@ -674,6 +674,7 @@ SCRIPT_PDP = r"""<script>
   });
   document.querySelectorAll(".pdp-thumbs button").forEach(b => b.addEventListener("click", () => ponerFoto(b.dataset.full)));
   autoElegir(); pintarOpciones(); pintarPrecio();
+  if (typeof vsbVista === "function") vsbVista(D.cat, D.nombre);
   if (typeof vsbPixel === "function") vsbPixel("ViewContent", { content_name: D.nombre, content_category: D.cat, content_type: "product", value: vars[0] ? vars[0].precio : 0 });
 
   const carga = (typeof cargarProductos === "function" ? cargarProductos() : Promise.reject(new Error("sin catálogo"))).then(lista => {

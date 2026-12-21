@@ -117,6 +117,7 @@ function toggleFavorito(id, btn) {
     showToast("Quitado de favoritos");
   }
   localStorage.setItem("vsb_favoritos", JSON.stringify(favs));
+  if (typeof vsbActividadCambio === "function") vsbActividadCambio(true);
 }
 
 function formatPrecio(n) {
@@ -729,6 +730,7 @@ function openProductModal(pid) {
   const p = PRODUCTOS.find(x => x.id === pid);
   if (!p) { if (typeof showToast === "function") showToast("Ese producto ya no está disponible", "error"); return; }
   registrarInteraccion(p, "vista");
+  if (typeof vsbVista === "function") vsbVista(p.categoria, p.nombre);
   if (typeof vsbPixel === "function") vsbPixel("ViewContent", { content_ids: [vsbIdProducto(p.nombre)], contents: [{ id: vsbIdProducto(p.nombre), quantity: 1, item_price: p.precio }], content_name: p.nombre, content_category: p.categoria || "", content_type: "product", value: p.precio });
 
   // Sincronizar estado de variantes con la tarjeta

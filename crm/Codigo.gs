@@ -225,7 +225,7 @@ function manejar(e) {
     else if (accion === 'stock_revisado')       out = stockMarcarRevisado(p);
     else if (accion === 'arrepentimiento')      out = arrepentimientoCrear(p);
     else if (accion === 'capi_probar')          out = _capiProbar(p);
-    else if (accion === 'version')              out = { ok:true, version: 'v40-cupon-gracias10' };
+    else if (accion === 'version')              out = { ok:true, version: 'v41-actividad-cuenta' };
     else if (accion === 'aviso_stock')          out = avisoStockGuardar(p);
     else if (accion === 'loginPanel')           out = loginPanel(p);
     else if (accion === 'verifyPanel')          out = verifyPanel(p);
@@ -235,6 +235,7 @@ function manejar(e) {
     else if (accion === 'mp_webhook')           out = mpWebhook(p, e);
     else if (accion === 'mp_conciliar')         out = conciliarDesdeCRM(p);
     else if (accion === 'mis_pedidos')          out = tiendaMisPedidos(p);
+    else if (accion === 'mi_actividad')         out = tiendaMiActividad(p);
     else if (accion === 'catalogo')             out = catalogoPublico();
     // Cuentas de clientes y seguimiento (antes en otro script: ahora todo vive acá)
     else if (accion === 'registerUser')         out = tiendaRegistrar(p);
@@ -502,7 +503,7 @@ function ss() {
 // Cada fila de una pestaña es una fila de crm_filas (encabezado incluido, con orden 0), así toda la lógica
 // que ya funcionaba con la planilla sigue igual. La primera vez copia sola los datos de la planilla
 // (que queda intacta como respaldo). Volver atrás: propiedad FUENTE_DATOS = planilla.
-var DATOS_HOJAS = { 'arrepentimientos':1, 'stock vendido':1, 'avisos':1,'clientes':1, 'pedidos':1, 'suscriptores':1, 'pedidos externos':1, 'usuarios':1, 'dispositivos':1, 'push':1, 'errores':1 };
+var DATOS_HOJAS = { 'arrepentimientos':1, 'stock vendido':1, 'avisos':1,'clientes':1, 'pedidos':1, 'suscriptores':1, 'pedidos externos':1, 'usuarios':1, 'dispositivos':1, 'push':1, 'errores':1, 'actividad':1 };
 var _DATOS_SB = null;
 function _datosEnSupabase() {
   if (_DATOS_SB === null) _DATOS_SB = !!SB_KEY && PropertiesService.getScriptProperties().getProperty('FUENTE_DATOS') !== 'planilla';
@@ -1780,7 +1781,7 @@ function _headerIdx(headers) {
   return idx;
 }
 
-var SYSTEM_TABS = ['Clientes','Pedidos','Suscriptores','Productos','Pedidos externos','Pedidos Externos','Dispositivos'];
+var SYSTEM_TABS = ['Clientes','Pedidos','Suscriptores','Productos','Pedidos externos','Pedidos Externos','Dispositivos','Actividad'];
 
 // ─── CATÁLOGO PÚBLICO (la tienda lo lee de acá, no de la planilla) ─
 // Así la planilla puede ser PRIVADA: este script la lee como dueño y entrega solo
@@ -4087,6 +4088,90 @@ function tiendaMisPedidos(p) {
   var email = _sesionEmail(p.token);
   if (!email) return { ok:false, error:'sesion' };
   return misPedidos({ email: email });
+}
+
+// ─── ACTIVIDAD DE LA CUENTA (v41): resumen de compras, favoritos y productos vistos ─────────
+// Los favoritos y lo visto se guardan en el navegador y, con la cuenta abierta, también acá (pestaña
+// Actividad, en Supabase) para verlos desde cualquier dispositivo. Favoritos: gana el cambio más nuevo
+// (favT, ms); si ese navegador nunca sincronizó (favT 0) se suman a los de la cuenta. Vistos: por
+// producto se queda con la mayor cantidad y la fecha más nueva (mandar lo mismo dos veces no suma).
+var ACT_MAX_FAVS = 200, ACT_MAX_VISTOS = 60;
+function _actClave(v) {
+  if (typeof v === 'number' && isFinite(v)) return v;                   // favoritos viejos guardados por id
+  return String(v == null ? '' : v).replace(/[\u0000-\u001f<>"`]/g, '').trim().slice(0, 220);
+}
+function _actFavs(a) {
+  var vistos = {}, out = [];
+  (Array.isArray(a) ? a : []).forEach(function(v) {
+    var k = _actClave(v);
+    if (k === '' || vistos[String(k)] || out.length >= ACT_MAX_FAVS) return;
+    vistos[String(k)] = 1; out.push(k);
+  });
+  return out;
+}
+function _actVistos(a) {
+  var por = {};
+  (Array.isArray(a) ? a : []).forEach(function(v) {
+    if (!v || typeof v !== 'object') return;
+    var k = String(_actClave(v.k)); if (!k) return;
+    var n = Math.min(9999, Math.max(1, Math.floor(Number(v.n) || 1)));
+    var t = Math.min(Date.now() + 60000, Math.max(0, Number(v.t) || 0));
+    var y = por[k];
+    por[k] = y ? { k: k, n: Math.max(y.n, n), t: Math.max(y.t, t) } : { k: k, n: n, t: t };
+  });
+  return Object.keys(por).map(function(k) { return por[k]; })
+    .sort(function(x, y) { return y.t - x.t; }).slice(0, ACT_MAX_VISTOS);
+}
+function _actLeerJSON(s) { try { var v = JSON.parse(String(s || '')); return Array.isArray(v) ? v : []; } catch (e) { return []; } }
+function _actPagado(o) { return o.estadoPago === 'PAGO CONFIRMADO'; }
+
+function tiendaMiActividad(p) {
+  var email = _sesionEmail(p.token);
+  if (!email) return { ok:false, error:'sesion' };
+  if (!_limite('act_' + email, 30, 600)) return { ok:false, error:'Demasiadas consultas. Esperá unos minutos.' };
+
+  var libro = ss(), sh = libro.getSheetByName('Actividad');
+  if (!sh) {
+    sh = libro.insertSheet('Actividad');
+    sh.appendRow(['Email', 'Favoritos', 'Favoritos (cambio)', 'Vistos', 'Actualizado']);
+    sh.setFrozenRows(1);
+  }
+  var d = sh.getDataRange().getValues(), fila = 0;
+  for (var r = 1; r < d.length; r++) if (String(d[r][0] || '').trim().toLowerCase() === email) { fila = r + 1; break; }
+  var favs = fila ? _actFavs(_actLeerJSON(d[fila - 1][1])) : [];
+  var favT = fila ? (Number(d[fila - 1][2]) || 0) : 0;
+  var vistosAntes = fila ? _actVistos(_actLeerJSON(d[fila - 1][3])) : [];
+
+  var favsAntes = JSON.stringify(favs), favTAntes = favT;
+  if (Array.isArray(p.favoritos)) {
+    var tCli = Number(p.favT) || 0, enviados = _actFavs(p.favoritos);
+    // Un reloj adelantado no bloquea los cambios de los otros dispositivos: la fecha se toma como «ahora»
+    if (tCli > favT) { favs = enviados; favT = Math.min(tCli, Date.now()); }
+    else if (!tCli && enviados.length) {
+      var unidos = _actFavs(favs.concat(enviados));
+      if (unidos.length !== favs.length) { favs = unidos; favT = Date.now(); }
+    }
+  }
+  var vistos = _actVistos(vistosAntes.concat(Array.isArray(p.vistos) ? p.vistos : []));
+  if (JSON.stringify(favs) !== favsAntes || favT !== favTAntes || JSON.stringify(vistos) !== JSON.stringify(vistosAntes)) {
+    var nueva = [email, JSON.stringify(favs), favT, JSON.stringify(vistos), new Date()];
+    if (fila) sh.getRange(fila, 1, 1, 5).setValues([nueva]); else sh.appendRow(nueva);
+  }
+
+  // Compras (solo si las pide «Mi cuenta»; las sincronizaciones de fondo no gastan el límite de consultas):
+  // las mismas que «Mis compras»; lo gastado cuenta solo los pedidos con el pago confirmado
+  if (!p.compras) return { ok: true, favoritos: favs, favT: favT, vistos: vistos };
+  var mp = misPedidos({ email: email }), compras = mp.ok ? mp.orders : [];
+  var pagadas = compras.filter(_actPagado);
+  var gastado = pagadas.reduce(function(acc, o) { return acc + (Number(o.total) || 0); }, 0);
+  return {
+    ok: true, favoritos: favs, favT: favT, vistos: vistos,
+    resumen: { compras: pagadas.length, pedidos: compras.length, gastado: Math.round(gastado), ultima: compras.length ? compras[0].fecha : '' },
+    compras: compras.slice(0, 3).map(function(o) {
+      return { numero: o.numero, fecha: o.fecha, productos: o.productos, total: o.total, estadoPedido: o.estadoPedido, estadoPago: o.estadoPago };
+    }),
+    comprasError: mp.ok ? '' : (mp.error || '')
+  };
 }
 
 // ─── SEGUIMIENTO DE UN PEDIDO (order-status.html) ────────────

@@ -506,3 +506,60 @@ document.addEventListener("DOMContentLoaded", () => {
   new MutationObserver(() => { if (!nav.classList.contains("open")) abrir(false); }).observe(nav, { attributes: true, attributeFilter: ["class"] });
   panel.addEventListener("keydown", e => { if (e.key === "Escape") { e.stopPropagation(); abrir(false); btn.focus(); } });
 });
+
+// ─── ACTIVIDAD DEL CLIENTE: productos que mira y favoritos (se ven en «Mi cuenta») ───
+// Se guardan en este navegador; con la cuenta abierta también en la cuenta, para verlos desde otro dispositivo.
+// vsb_vistos = [{ k: "categoría|nombre", n: veces, t: última vez (ms) }] · vsb_fav_t = último cambio de favoritos.
+const VSB_API_CUENTA = "https://script.google.com/macros/s/AKfycbwovdDoOyb7WN-Hw-WpThWqpTCOWVHxuzaaTt1PH3lwiJ8ju_PigCFVgsEiRrbgE3dN/exec";
+function vsbLeerLista(k) { try { const v = JSON.parse(localStorage.getItem(k) || "[]"); return Array.isArray(v) ? v : []; } catch (e) { return []; } }
+function vsbClaveProd(cat, nombre) { return (String(cat || "") + "|" + String(nombre || "")).toLowerCase().trim(); }
+// Una vista por producto cada 30 minutos (abrir y cerrar la misma ficha no infla la cuenta)
+function vsbVista(cat, nombre) {
+  try {
+    if (!nombre) return;
+    const k = vsbClaveProd(cat, nombre), ahora = Date.now();
+    const lista = vsbLeerLista("vsb_vistos").filter(v => v && v.k);
+    const y = lista.find(v => v.k === k);
+    if (y && ahora - (Number(y.t) || 0) < 30 * 60 * 1000) return;
+    if (y) { y.n = (Number(y.n) || 1) + 1; y.t = ahora; } else lista.push({ k, n: 1, t: ahora });
+    lista.sort((a, b) => (Number(b.t) || 0) - (Number(a.t) || 0));
+    localStorage.setItem("vsb_vistos", JSON.stringify(lista.slice(0, 60)));
+    localStorage.setItem("vsb_act_pend", "1");
+  } catch (e) {}
+}
+function vsbSesionCuenta() { try { const u = JSON.parse(localStorage.getItem("vsb_user") || "null"); return u && u.token ? u : null; } catch (e) { return null; } }
+// Manda lo de este navegador a la cuenta y se queda con lo que devuelve (favoritos: gana el cambio más nuevo)
+async function vsbSincronizarActividad(conCompras) {
+  const u = vsbSesionCuenta();
+  if (!u) return null;
+  const r = await fetch(VSB_API_CUENTA, { method: "POST", redirect: "follow", body: JSON.stringify({
+    action: "mi_actividad", token: u.token, compras: !!conCompras,
+    favoritos: vsbLeerLista("vsb_favoritos"), favT: Number(localStorage.getItem("vsb_fav_t")) || 0, vistos: vsbLeerLista("vsb_vistos")
+  }) }).then(x => x.json());
+  if (r && r.ok) {
+    try {
+      localStorage.setItem("vsb_favoritos", JSON.stringify(r.favoritos || []));
+      localStorage.setItem("vsb_fav_t", String(r.favT || 0));
+      localStorage.setItem("vsb_vistos", JSON.stringify(r.vistos || []));
+      localStorage.setItem("vsb_act_sync", String(Date.now()));
+      localStorage.removeItem("vsb_act_pend");
+    } catch (e) {}
+  }
+  return r;
+}
+// Cambió algo (un favorito): se sube a la cuenta a los pocos segundos
+let _vsbActTimer = 0;
+function vsbActividadCambio(favoritos) {
+  try { if (favoritos) localStorage.setItem("vsb_fav_t", String(Date.now())); localStorage.setItem("vsb_act_pend", "1"); } catch (e) {}
+  if (!vsbSesionCuenta()) return;
+  clearTimeout(_vsbActTimer);
+  _vsbActTimer = setTimeout(() => vsbSincronizarActividad(false).catch(() => {}), 4000);
+}
+// Lo visto se sube de a poco: como mucho cada 30 minutos, si hay algo nuevo y la cuenta está abierta
+window.addEventListener("load", () => {
+  try {
+    if (!vsbSesionCuenta() || !localStorage.getItem("vsb_act_pend") || /mi-cuenta\.html$/.test(location.pathname)) return;
+    if (Date.now() - (Number(localStorage.getItem("vsb_act_sync")) || 0) < 30 * 60 * 1000) return;
+    setTimeout(() => vsbSincronizarActividad(false).catch(() => {}), 2500);
+  } catch (e) {}
+});

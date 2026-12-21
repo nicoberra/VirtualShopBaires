@@ -265,9 +265,9 @@
 </div>
 
 <script src="js/sheets.js?v=25"></script>
-<script src="js/productos.js?v=30"></script>
+<script src="js/productos.js?v=31"></script>
 <script src="js/cart.js?v=10"></script>
-<script src="js/main.js?v=13"></script>
+<script src="js/main.js?v=14"></script>
 <script src="js/mejoras-ui.js?v=6"></script>
 <script>
 if ('serviceWorker' in navigator) {
@@ -353,6 +353,7 @@ if ('serviceWorker' in navigator) {
   });
   document.querySelectorAll(".pdp-thumbs button").forEach(b => b.addEventListener("click", () => ponerFoto(b.dataset.full)));
   autoElegir(); pintarOpciones(); pintarPrecio();
+  if (typeof vsbVista === "function") vsbVista(D.cat, D.nombre);
   if (typeof vsbPixel === "function") vsbPixel("ViewContent", { content_name: D.nombre, content_category: D.cat, content_type: "product", value: vars[0] ? vars[0].precio : 0 });
 
   const carga = (typeof cargarProductos === "function" ? cargarProductos() : Promise.reject(new Error("sin catálogo"))).then(lista => {

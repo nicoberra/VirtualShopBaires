@@ -48,6 +48,39 @@
     .mc-link-card span { font-size: 0.88rem; font-weight: 600; }
 
     .mc-section-toggle { display: none; margin-top: 14px; }
+
+    /* Panel de la cuenta: resumen, últimas compras, lo más visto y favoritos */
+    .mc-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 8px; }
+    .mc-stat { background: var(--black-3); border-radius: var(--radius); padding: 16px 8px; text-align: center; box-shadow: var(--shadow); }
+    .mc-stat-n { display: block; font-size: 1.15rem; font-weight: 800; color: var(--white); font-variant-numeric: tabular-nums; min-height: 1.4em; }
+    .mc-stat-l { display: block; font-size: 0.78rem; color: var(--gray); margin-top: 4px; }
+    .mc-nota { font-size: 0.75rem; color: var(--gray); text-align: center; margin: 0 0 18px; }
+    .mc-fila { display: flex; gap: 12px; overflow-x: auto; scroll-snap-type: x mandatory; padding: 2px 2px 8px; margin: 0 -2px; scrollbar-width: thin; }
+    .mc-prod { flex: 0 0 132px; scroll-snap-align: start; text-decoration: none; color: var(--white); display: flex; flex-direction: column; gap: 6px; border-radius: 10px; }
+    .mc-prod:focus-visible { outline: 2px solid var(--red); outline-offset: 3px; }
+    .mc-prod-img { position: relative; aspect-ratio: 1; border-radius: 10px; overflow: hidden; background: var(--black-2); }
+    .mc-prod-fondo { position: absolute; inset: -12px; background-size: cover; background-position: center; filter: blur(14px) brightness(0.75); }
+    .mc-prod-img img { position: relative; width: 100%; height: 100%; object-fit: contain; transition: transform 0.25s ease; }
+    .mc-prod:hover .mc-prod-img img { transform: scale(1.04); }
+    .mc-prod-n { font-size: 0.8rem; line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+    .mc-prod-p { font-size: 0.85rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+    .mc-prod-x { font-size: 0.72rem; color: var(--gray); }
+    .mc-compra { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; padding: 12px 0; border-top: 1px solid var(--black-2); text-decoration: none; color: var(--white); }
+    .mc-compra:first-child { border-top: 0; padding-top: 0; }
+    .mc-compra-info { min-width: 0; }
+    .mc-compra-fecha { display: block; font-size: 0.75rem; line-height: 1.35; color: var(--gray); }
+    .mc-compra-prod { font-size: 0.85rem; margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .mc-compra-der { text-align: right; flex-shrink: 0; display: flex; flex-direction: column; align-items: flex-end; gap: 5px; }
+    .mc-compra-total { font-size: 0.9rem; font-weight: 800; font-variant-numeric: tabular-nums; }
+    .mc-chip { font-size: 0.68rem; font-weight: 700; padding: 3px 8px; border-radius: 50px; background: var(--black-2); color: var(--gray); white-space: nowrap; }
+    .mc-chip.ok { background: rgba(76, 175, 136, 0.15); color: #4caf88; }
+    .mc-chip.pend { background: rgba(224, 168, 0, 0.14); color: #e0a800; }
+    .mc-mas { display: inline-flex; align-items: center; min-height: 40px; margin-top: 6px; font-size: 0.85rem; color: var(--red); font-weight: 600; text-decoration: none; }
+    .mc-mas:hover { text-decoration: underline; }
+    .mc-vacio { font-size: 0.85rem; color: var(--gray); margin: 0; line-height: 1.5; }
+    .mc-sk { background: linear-gradient(90deg, var(--black-2) 25%, var(--black-3) 50%, var(--black-2) 75%); background-size: 200% 100%; animation: mc-sk 1.2s ease-in-out infinite; border-radius: 10px; }
+    @keyframes mc-sk { to { background-position: -200% 0; } }
+    @media (prefers-reduced-motion: reduce) { .mc-sk { animation: none; } .mc-prod-img img { transition: none; } }
   </style>
 </head>
 <body>
@@ -124,8 +157,10 @@
   </div>
 </div>
 
+<script src="js/sheets.js?v=25"></script>
+<script src="js/productos.js?v=31"></script>
 <script src="js/cart.js?v=10"></script>
-<script src="js/main.js?v=13"></script>
+<script src="js/main.js?v=14"></script>
 <script src="js/mejoras-ui.js?v=6"></script>
 <script src="js/cuenta.js?v=3"></script>
 <script>
@@ -202,14 +237,29 @@ function renderLoggedIn(user) {
       <div class="mc-email-lbl">${VsbCuenta.esc(user.email)}</div>
     </div>
 
-    <div class="mc-links">
-      <a href="mis-compras.html" class="mc-link-card">
-        <i class="fa-solid fa-box-open"></i><span>Mis compras</span>
-      </a>
-      <a href="favoritos.html" class="mc-link-card">
-        <i class="fa-solid fa-heart"></i><span>Mis favoritos</span>
-      </a>
+    <div class="mc-stats" aria-live="polite">
+      <div class="mc-stat"><span class="mc-stat-n" id="st-compras">…</span><span class="mc-stat-l">Compras</span></div>
+      <div class="mc-stat"><span class="mc-stat-n" id="st-gastado">…</span><span class="mc-stat-l">Gastaste</span></div>
+      <div class="mc-stat"><span class="mc-stat-n" id="st-favs">…</span><span class="mc-stat-l">Favoritos</span></div>
     </div>
+    <p class="mc-nota">Suma las compras de la web con el pago confirmado.</p>
+
+    <section class="mc-card" aria-labelledby="h-compras">
+      <h2 id="h-compras"><i class="fa-solid fa-box-open"></i>Tus últimas compras</h2>
+      <div id="mc-compras"><div class="mc-sk" style="height:46px;margin-bottom:10px;"></div><div class="mc-sk" style="height:46px;"></div></div>
+      <a href="mis-compras.html" class="mc-mas">Ver todas tus compras →</a>
+    </section>
+
+    <section class="mc-card" aria-labelledby="h-vistos">
+      <h2 id="h-vistos"><i class="fa-solid fa-eye"></i>Lo que más miraste</h2>
+      <div id="mc-vistos" class="mc-fila">${MC_SK_FILA}</div>
+    </section>
+
+    <section class="mc-card" aria-labelledby="h-favs">
+      <h2 id="h-favs"><i class="fa-solid fa-heart"></i>Tus favoritos</h2>
+      <div id="mc-favs" class="mc-fila">${MC_SK_FILA}</div>
+      <a href="favoritos.html" class="mc-mas">Ver todos tus favoritos →</a>
+    </section>
 
     <div class="mc-card">
       <h2><i class="fa-solid fa-lock"></i>Cambiar Contraseña</h2>
@@ -227,6 +277,93 @@ function renderLoggedIn(user) {
       <p style="font-size:0.85rem;color:var(--gray);margin:0 0 4px;">Sesión activa en este dispositivo.</p>
       <button class="mc-btn-logout" onclick="cerrarSesion()"><i class="fa-solid fa-right-from-bracket" style="margin-right:6px;"></i>Cerrar Sesión</button>
     </div>`;
+  cargarPanel();
+}
+
+// ── PANEL: compras, gastado, lo más visto y favoritos ──
+const MC_SK_FILA = '<div class="mc-prod" aria-hidden="true"><div class="mc-prod-img mc-sk"></div><div class="mc-sk" style="height:12px;"></div></div>'.repeat(3);
+const mcEsc = s => VsbCuenta.esc(s);
+const mcPesos = n => "$" + Math.round(Number(n) || 0).toLocaleString("es-AR");
+function mcFecha(f) {
+  const d = new Date(f);
+  return isNaN(d) ? "" : d.toLocaleDateString("es-AR", { day: "2-digit", month: "2-digit", year: "numeric" });
+}
+// Las fotos van con su fondo desenfocado, nunca con franjas
+function mcTarjeta(p, extra) {
+  const url = typeof fotoChica === "function" ? fotoChica(p.imagen) : String(p.imagen || "");
+  const src = String(url).replace(/'/g, "%27").replace(/"/g, "%22").replace(/\)/g, "%29");
+  const href = `productos.html?id=${p.id}&cat=${encodeURIComponent(p.categoria || "")}&buscar=${encodeURIComponent(p.nombre || "")}`;
+  const precio = p.agotado ? "Sin stock" : (typeof formatPrecio === "function" && p.precio ? formatPrecio(p.precio) : "");
+  return `<a class="mc-prod" href="${mcEsc(href)}">
+    <span class="mc-prod-img">${src ? `<span class="mc-prod-fondo" style="background-image:url('${mcEsc(src)}')" aria-hidden="true"></span><img src="${mcEsc(src)}" alt="" loading="lazy" decoding="async">` : ""}</span>
+    <span class="mc-prod-n">${mcEsc(p.nombre)}</span>
+    ${precio ? `<span class="mc-prod-p">${mcEsc(precio)}</span>` : ""}
+    ${extra ? `<span class="mc-prod-x">${mcEsc(extra)}</span>` : ""}
+  </a>`;
+}
+let _mcCatalogo = null;
+function mcCatalogo() {
+  if (!_mcCatalogo) _mcCatalogo = (typeof cargarProductos === "function" ? cargarProductos() : Promise.resolve([]))
+    .then(() => (typeof PRODUCTOS !== "undefined" && Array.isArray(PRODUCTOS)) ? PRODUCTOS : []).catch(() => []);
+  return _mcCatalogo;
+}
+async function pintarProductosCuenta() {
+  const lista = await mcCatalogo();
+  const elV = document.getElementById("mc-vistos"), elF = document.getElementById("mc-favs");
+  if (!elV || !elF) return;
+  const porClave = {};
+  lista.forEach(p => { porClave[vsbClaveProd(p.categoria, p.nombre)] = p; });
+
+  const vistos = vsbLeerLista("vsb_vistos").filter(v => v && porClave[v.k])
+    .sort((a, b) => (b.n - a.n) || (b.t - a.t)).slice(0, 10);
+  elV.innerHTML = vistos.length
+    ? vistos.map(v => mcTarjeta(porClave[v.k], v.n > 1 ? `Lo viste ${v.n} veces` : "Lo viste 1 vez")).join("")
+    : '<p class="mc-vacio">Cuando mires productos, te los guardamos acá para que los vuelvas a encontrar rápido.</p>';
+
+  const favs = vsbLeerLista("vsb_favoritos");
+  const favProds = typeof esFavorito === "function" ? lista.filter(p => esFavorito(p, favs)) : [];
+  // Los últimos que guardó, primero
+  const pos = p => Math.max(favs.indexOf(favClave(p)), favs.indexOf(p.id));
+  favProds.sort((a, b) => pos(b) - pos(a));
+  elF.innerHTML = favProds.length
+    ? favProds.slice(0, 10).map(p => mcTarjeta(p)).join("")
+    : '<p class="mc-vacio">Tocá el corazón en cualquier producto y lo vas a ver acá, en el celu y en la compu.</p>';
+  const st = document.getElementById("st-favs");
+  if (st) st.textContent = favProds.length;
+}
+function pintarComprasCuenta(r) {
+  const el = document.getElementById("mc-compras");
+  if (!el) return;
+  const res = r.resumen || {};
+  document.getElementById("st-compras").textContent = res.compras || 0;
+  document.getElementById("st-gastado").textContent = mcPesos(res.gastado);
+  if (r.comprasError) { el.innerHTML = `<p class="mc-vacio">${mcEsc(r.comprasError)}</p>`; return; }
+  const compras = r.compras || [];
+  if (!compras.length) {
+    el.innerHTML = '<p class="mc-vacio">Todavía no compraste con esta cuenta. <a href="productos.html" style="color:var(--red);font-weight:600;">Ver productos</a></p>';
+    return;
+  }
+  el.innerHTML = compras.map(o => {
+    const pago = String(o.estadoPago || "");
+    const cls = pago === "PAGO CONFIRMADO" ? "ok" : (pago === "PENDIENTE DE PAGO" ? "pend" : "");
+    const etiqueta = pago === "PAGO CONFIRMADO" ? (o.estadoPedido && o.estadoPedido !== "Confirmado" ? o.estadoPedido : "Pagado")
+      : pago.charAt(0) + pago.slice(1).toLowerCase();
+    return `<a class="mc-compra" href="order-status.html?order=${encodeURIComponent(o.numero)}">
+      <span class="mc-compra-info"><span class="mc-compra-fecha">${mcEsc(mcFecha(o.fecha))} · <span style="white-space:nowrap;">Pedido ${mcEsc(o.numero)}</span></span>
+        <span class="mc-compra-prod" style="display:block;">${mcEsc(String(o.productos || "").replace(/\s+/g, " ").slice(0, 120))}</span></span>
+      <span class="mc-compra-der"><span class="mc-compra-total">${mcPesos(o.total)}</span><span class="mc-chip ${cls}">${mcEsc(etiqueta)}</span></span>
+    </a>`;
+  }).join("");
+}
+async function cargarPanel() {
+  pintarProductosCuenta();                       // con lo guardado en este navegador, al instante
+  let r = null;
+  try { r = await vsbSincronizarActividad(true); } catch (e) {}
+  if (r && !r.ok && r.error === "sesion") { VsbCuenta.salir(); renderLogin(); return; }
+  if (r && r.ok) { pintarComprasCuenta(r); pintarProductosCuenta(); return; }
+  ["st-compras", "st-gastado"].forEach(id => { const e = document.getElementById(id); if (e) e.textContent = "–"; });
+  const el = document.getElementById("mc-compras");
+  if (el) el.innerHTML = `<p class="mc-vacio">${mcEsc((r && r.error) || "No pudimos traer tus compras. Revisá tu conexión y volvé a entrar.")}</p>`;
 }
 
 async function doChangePass() {

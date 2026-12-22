@@ -1,6 +1,6 @@
 {
  "_formato": "slug de /producto/<slug>/ → datos. activo=true: la ficha existe (la sirve el archivo). activo=false: ya no está; responder 301 a 'destino' (ficha nueva si se renombró, si no su categoría o /productos.html). Lo actualiza tools/generar_seo.py en cada corrida; nunca se borran slugs.",
- "actualizado": "2026-12-21",
+ "actualizado": "2026-12-22",
  "slugs": {
   "124-motormax-lamborghini-gallardo-lp5604-color-gris-super-trofeo": {
    "nombre": "1:24 Motormax Lamborghini Gallardo Lp560-4 Color Gris Super Trofeo",

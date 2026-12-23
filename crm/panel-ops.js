@@ -916,7 +916,8 @@ function renderPedidos(list) {
   el.appendChild(t);
   const foco = _pedFoco && el.querySelector('tr[data-foco]');
   if (foco) {
-    _pedFoco = '';
+    // Se mantiene un momento: la lista se puede volver a dibujar al llegar (datos frescos) y tiene que seguir en foco
+    clearTimeout(window._pedFocoT); window._pedFocoT = setTimeout(() => { _pedFoco = ''; }, 2500);
     requestAnimationFrame(() => {
       foco.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'center' });
       foco.classList.add('ped-foco'); setTimeout(() => foco.classList.remove('ped-foco'), 2200);

@@ -25,6 +25,14 @@
     const idSeguro = t => String(t == null ? '' : t).replace(/[^A-Za-z0-9:|_-]/g, '');
     const huellaTxt = t => { let a = 5381, b = 52711; for (const ch of String(t)) { const c = ch.charCodeAt(0); a = (a * 33 ^ c) >>> 0; b = (b * 31 + c) >>> 0; } return a.toString(36) + b.toString(36); };
     const urlSegura = u => /^https:\/\/[^\s'"<>`\\]+$/.test(String(u || '')) ? String(u) : '';
+    // COSTO: en VSB el costo de cada variante está cargado en «SKU» (columna SKU_costo), en dólares.
+    // Vale como costo solo si es un número (14.89, 3,1, 44). Un código con letras o de 4 cifras o más no es un costo.
+    const costoUsd = sku => {
+        const t = String(sku == null ? '' : sku).trim();
+        if (!/^\d{1,3}([.,]\d+)?$/.test(t) && !/^[.,]\d+$/.test(t)) return 0;
+        const n = parseFloat(t.replace(',', '.'));
+        return n > 0 && n < 1000 ? n : 0;
+    };
     const sinHash = u => String(u || '').split('#')[0];
     const fallo = (r, txt) => { throw new Error((r && r.error && r.error !== 'auth' ? r.error : '') || txt || 'No se pudo guardar'); };
     async function ok(params, txt) { const r = await vsb(params); if (!r || r.ok === false) fallo(r, txt); return r; }
@@ -44,7 +52,14 @@
         const q = +m[1] || 1;
         return JSON.stringify([{ n: m[2], q, u: Math.round(plata(total) / q) }]);
     }
+    // Pedidos viejos guardaban el detalle como lista JSON: se pasa al texto de siempre («2x Producto · Variante»)
+    function detalleTxt(t) {
+        t = String(t || '').trim(); if (t.charAt(0) !== '[') return t;
+        try { return JSON.parse(t).map(i => (parseInt(i.qty || i.cantidad || 1, 10) || 1) + 'x ' + [i.nombre, i.color, i.talle].map(x => String(x || '').trim()).filter(Boolean).join(' · ')).join(', '); }
+        catch (e) { return t; }
+    }
     function aPedido(r) {
+        r = { ...r, productos: detalleTxt(r.productos) };
         const web = r.fuente !== 'mp';
         const id = idSeguro(web ? 'row:' + r._row + '|' + (r.orderNumber || '') : 'mp:' + r._mpId);
         const est = String(r.estado || 'Pendiente').trim();
@@ -65,7 +80,11 @@
             items: itemsDe(r.productos, r.total), comprobante: comp, mpid: '', factura: '', costo: '',
             utmsource: utmDe(r.utm, 'utm_source'), utmmedium: utmDe(r.utm, 'utm_medium'), utmcampaign: utmDe(r.utm, 'utm_campaign'),
             conocio: r.conocio || '', clienteid: '', seguimiento: r.seguimiento || '',
-            _v: { fuente: web ? 'web' : 'mp', row: r._row, orden: r.orderNumber || '', mpId: r._mpId, est,
+            _v: { base: (() => {
+                    const total = plata(r.total), dev = plata(r.reembolsoParcial), sub = plata(r.subtotal);
+                    return sub > 0 ? Math.max(0, Math.min(total, sub - plata(r.descuento)) - dev) : Math.max(0, total - plata(r.envio) - dev);
+                  })(),
+                  fuente: web ? 'web' : 'mp', row: r._row, orden: r.orderNumber || '', mpId: r._mpId, est,
                   nombre: r.nombre || '', apellido: r.apellido || '', calle: r.calle || '', numero: r.numeroCalle || '', piso: r.piso || '',
                   localidad: r.localidad || '', provincia: r.provincia || '', cp: r.cp || '', entrega: retiro ? 'Retira en el depósito' : entrega,
                   nota: r.observaciones || r.obs || '', direccion: dir }
@@ -134,7 +153,7 @@
             const fs = grupos.get(cp.id).filas, f0 = fs[0];
             const conStock = fs.some(f => f.stock === true || f.stock === 'true' || f.stock === 'TRUE');
             return { nombre: cp.name, precio: plata(f0.precio), stock: conStock, ml: '', destacado: !!f0.destacado && f0.destacado !== 'false',
-                     costousd: '', cantidad: fs.length === 1 && f0.cantidad !== '' && f0.cantidad != null ? num(f0.cantidad) : '', sku: f0.sku || '' };
+                     costousd: (c => c ? String(c) : '')(costoUsd(f0.sku) || costoUsd((fs.find(f => costoUsd(f.sku)) || {}).sku)), cantidad: fs.length === 1 && f0.cantidad !== '' && f0.cantidad != null ? num(f0.cantidad) : '', sku: f0.sku || '' };
         });
     }
     const grupoPorNombre = n => { for (const [id, g] of grupos) if (norm(g.nombre) === norm(n)) return { id, ...g }; return null; };
@@ -153,7 +172,10 @@
             if (!on) { for (const f of g.filas) if (esStock(f)) { await campoFila(f, 'stock', false); f.stock = false; } }
             else if (!g.filas.some(esStock)) { await campoFila(f0, 'stock', true); f0.stock = true; }
         } else if (campo === 'cantidad') { await campoFila(f0, 'cantidad', String(valor).replace(/[^\d]/g, '')); f0.cantidad = valor; }
-        else if (campo === 'sku') { await campoFila(f0, 'sku_costo', valor); f0.sku = valor; }
+        else if (campo === 'sku') {
+            await campoFila(f0, 'sku_costo', valor); f0.sku = valor;
+            try { const fila = productos.find(x => norm(x.nombre) === norm(nombre)); if (fila) fila.costousd = costoUsd(valor) ? String(costoUsd(valor)) : ''; } catch (e) {}
+        }
         else if (campo === 'destacado') { await campoFila(f0, 'destacado', valor ? 'true' : 'false'); }
         else if (campo === 'nombre') { await campoFila(f0, 'nombre', valor); g.filas.forEach(f => f.nombre = valor); }
         else fallo(null, 'Ese dato todavía no se puede guardar desde este CRM.');
@@ -348,6 +370,40 @@
         };
     }
 
+    // ═════════════ GANANCIA ═════════════
+    // Costo en dólares de un ítem de un pedido («Producto · Variante»): el de esa variante; si no tiene, el de otra del mismo producto.
+    function costoUsdItem(nombreItem) {
+        const [prod, ...resto] = String(nombreItem || '').split(' · '), vari = norm(resto.join(' · '));
+        const g = grupoPorNombre(prod) || grupoPorNombre(nombreItem); if (!g) return 0;
+        const etiqueta = f => norm([f.color, f.talle].map(x => String(x || '').trim()).filter(Boolean).join(' · '));
+        const f = (vari && g.filas.find(x => etiqueta(x) === vari)) || g.filas[0];
+        const c = costoUsd(f.sku) || costoUsd((g.filas.find(x => costoUsd(x.sku)) || {}).sku);
+        const dv = typeof dolarValor === 'function' ? dolarValor() : 0, precio = plata(f.precio);
+        return c && dv && precio && c * dv > precio * 1.5 ? 0 : c;   // más caro que el precio de venta: es un código, no un costo
+    }
+    function engancharGanancia() {
+        // «1x Pileta 1,68 m · Azul, 2x Otro, Envío GBA 3» → ítems (las comas de las medidas no cortan; el envío no es un producto)
+        window.parseDetalle = function (det) {
+            const t = String(det || '').trim(); if (!t) return [];
+            if (t.charAt(0) === '[') { try { return JSON.parse(t).map(i => ({ nombre: String(i.nombre || i.name || '').trim(), cantidad: parseInt(i.cantidad || i.qty || 1, 10) || 1 })).filter(i => i.nombre); } catch (e) {} }
+            return t.split(/,\s+(?=\d+\s*x\s)/i).map(s => {
+                const m = s.trim().replace(/,\s*Env[ií]o\b.*$/i, '').match(/^(\d+)\s*x\s+(.+)$/i); if (!m) return null;
+                return { nombre: m[2].replace(/\s*\((?:RESERVA|Reserva|reserva)[^)]*\)\s*$/, '').trim(), cantidad: parseInt(m[1], 10) };
+            }).filter(Boolean);
+        };
+        window.costoUsdDe = costoUsdItem;
+        window.congelarCostos = async function () {};   // VSB no guarda el costo por pedido: se calcula con el dólar del día
+        // Ganancia de un pedido = lo que pagó por los productos (sin envío ni devoluciones) − costo (SKU en dólares × dólar × cantidad)
+        window.gananciaPedido = function (p) {
+            const dv = dolarValor(), items = parseDetalle(p.detalle);
+            let costo = 0, medible = items.length > 0 && dv > 0;
+            items.forEach(it => { const c = costoUsdItem(it.nombre); if (!c) medible = false; costo += c * dv * (it.cantidad || 1); });
+            costo = Math.round(costo);
+            const venta = p._v ? p._v.base : numAR(p.monto), gan = venta - costo;
+            return { costo, ganancia: gan, pct: venta > 0 ? Math.round(gan / venta * 100) : 0, medible, venta };
+        };
+    }
+
     // ═════════════ AJUSTES DE LA INTERFAZ PARA VSB ═════════════
     function ajustarInterfaz() {
         // Datos para la mensajería: un dato por renglón, sin los productos (igual que el CRM anterior)
@@ -397,7 +453,7 @@
         await cargar(BASE + 'editor-producto.js?v=3');
         window.crm = leer;
         window.crmW = async p => { const r = await escribir(p); if (r && r.ok === false) fallo(r); return r; };
-        ajustarInterfaz(); engancharEditor();
+        ajustarInterfaz(); engancharEditor(); engancharGanancia();
         await cargar(BASE + 'panel-mejoras.js?v=1');
         document.dispatchEvent(new Event('DOMContentLoaded'));
         try { pintarBotonNoti(); } catch (e) {}

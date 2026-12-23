@@ -47,11 +47,13 @@ function fmtPrecioSheet(v) {
 }
 
 // Una foto recién subida tarda 1-2 min en publicarse en la tienda: mientras tanto se muestra desde GitHub
+// (ya no desde GitHub: el repositorio es privado) → se reintenta la misma dirección sin caché cada 20 s, hasta 4 veces
 function fotoRespaldo(img) {
-  const m = /^https:\/\/virtualshopbaires\.com\.ar\/(img\/.+)$/.exec(img.getAttribute('src') || '');
-  if (!m || img.dataset.respaldo) return false;
-  img.dataset.respaldo = '1';
-  img.src = 'https://raw.githubusercontent.com/nicoberra/VirtualShopBaires/main/' + m[1];
+  const m = /^(https:\/\/virtualshopbaires\.com\.ar\/img\/[^?#]+)/.exec(img.getAttribute('src') || '');
+  const n = +(img.dataset.reintentos || 0);
+  if (!m || n >= 4) return false;
+  img.dataset.reintentos = n + 1;
+  setTimeout(() => { img.src = m[1] + '?r=' + Date.now(); }, 20000);
   return true;
 }
 
@@ -1532,13 +1534,9 @@ function _activarArrastreFotos(grid) {
 
 // ─── COPIAR FOTOS (para pegarlas en WhatsApp, Mercado Libre, etc.) ───
 // Copia la imagen al portapapeles como PNG; si el navegador no lo permite, la descarga.
-function _fotoRaw(src) {
-  const m = /^https:\/\/virtualshopbaires\.com\.ar\/(img\/.+)$/.exec(src);
-  return m ? 'https://raw.githubusercontent.com/nicoberra/VirtualShopBaires/main/' + m[1] : null;
-}
 function _fotoBlob(src) {
   const traer = u => fetch(u, { mode: 'cors' }).then(r => { if (!r.ok) throw new Error('foto'); return r.blob(); });
-  return traer(src).catch(e => { const raw = _fotoRaw(src); if (raw) return traer(raw); throw e; });
+  return traer(src).catch(() => traer(src.split('?')[0] + '?r=' + Date.now()));   // sin caché, por si recién se publicó
 }
 function _fotoPng(src) {
   return _fotoBlob(src)
@@ -1575,13 +1573,9 @@ async function copiarFoto(url, btn) {
 
 // ─── ENCUADRE DE FOTOS (cómo se ve en la tarjeta de la tienda) ───────
 // Se guarda en la propia URL: "foto.jpg#vsb=x,y,zoom". Sin eso, la tienda muestra la foto entera.
-// Igual que la tienda: una foto recién subida (hora en el nombre) se muestra desde GitHub sus primeros 30 min,
-// así el CRM no la pide al sitio antes de que se publique (Cloudflare guardaría el "no encontrado" 4 horas)
-function fotoSrcCRM(url) {
-  const u = String(url || '').split('#')[0];
-  const m = /^https:\/\/virtualshopbaires\.com\.ar\/(img\/productos\/.+-(\d{13})\.\w+)$/.exec(u);
-  return m && Date.now() - Number(m[2]) < 30 * 60 * 1000 ? 'https://raw.githubusercontent.com/nicoberra/VirtualShopBaires/main/' + m[1] : u;
-}
+// Igual que la tienda: siempre desde el sitio (el repositorio es privado); si una foto recién subida
+// todavía no se publicó, fotoRespaldo la vuelve a pedir sola.
+function fotoSrcCRM(url) { return String(url || '').split('#')[0]; }
 function _leerEncuadre(url) {
   const m = /#vsb=(\d+(?:\.\d+)?),(\d+(?:\.\d+)?),(\d+(?:\.\d+)?)/.exec(String(url || ''));
   return m ? { x: Math.min(100, +m[1]), y: Math.min(100, +m[2]), z: Math.min(4, Math.max(1, +m[3])) } : null;

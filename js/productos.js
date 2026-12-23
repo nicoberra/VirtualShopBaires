@@ -3,23 +3,20 @@ const WA_NUMBER = "5491149457266";
 
 // Encuadre de fotos elegido en el CRM: viaja en la URL como "#vsb=x,y,zoom"
 // (el navegador ignora lo que va después de #). Sin encuadre: la foto entera, sin recortes.
-// Foto recién subida desde el CRM (la hora va en el nombre: ...-1793710123262.jpg): la tienda tarda 1-2 min
-// en publicarla y, si alguien la pide antes, Cloudflare guarda el "no encontrado" por 4 horas.
-// Por eso, durante sus primeros 30 minutos se muestra directo desde GitHub.
-const _FOTO_RAW = "https://raw.githubusercontent.com/nicoberra/VirtualShopBaires/main/";
-function fotoSrc(url) {
-  const u = String(url || "").split("#")[0];
-  const m = /^https:\/\/virtualshopbaires\.com\.ar\/(img\/productos\/.+-(\d{13})\.\w+)$/.exec(u);
-  return m && Date.now() - Number(m[2]) < 30 * 60 * 1000 ? _FOTO_RAW + m[1] : u;
-}
+// Foto recién subida desde el CRM: la tienda tarda 1-2 min en publicarla. Ya no se muestra desde GitHub
+// (el repositorio es privado): si todavía no está, fotoRespaldo la vuelve a pedir sola.
+function fotoSrc(url) { return String(url || "").split("#")[0]; }
 // Si una foto de la tienda falla igual (p. ej. quedó guardado el "no encontrado"), se prueba la de GitHub
 // Tarjetas y grillas: miniatura WebP de 600 px (si no existe, vercel.json devuelve la original)
 function fotoChica(url) { return fotoSrc(typeof urlMiniatura === "function" ? urlMiniatura(url) : url); }
+// Si una foto de la tienda falla (recién subida y todavía sin publicar), se reintenta la misma dirección
+// sin caché cada 20 s, hasta 4 veces (cubre los 1-2 min que tarda en publicarse).
 function fotoRespaldo(img) {
-  const m = /^https:\/\/virtualshopbaires\.com\.ar\/(img\/.+)$/.exec(img.getAttribute("src") || "");
-  if (!m || img.dataset.respaldo === m[1]) return false;
-  img.dataset.respaldo = m[1];
-  img.src = _FOTO_RAW + m[1];
+  const m = /^(https:\/\/virtualshopbaires\.com\.ar\/img\/[^?#]+)/.exec(img.getAttribute("src") || "");
+  const n = +(img.dataset.reintentos || 0);
+  if (!m || n >= 4) return false;
+  img.dataset.reintentos = n + 1;
+  setTimeout(() => { img.src = m[1] + "?r=" + Date.now(); }, 20000);
   return true;
 }
 function fotoEstilo(url) {

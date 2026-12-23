@@ -23,7 +23,7 @@ BASE = r"G:\Mi unidad\Contenido AI HQ\VirtualShopBaires\Fotos de productos"
 EXCLUIR = {"Playa", "Salud", "Varios"}
 REGISTRO = os.path.join(BASE, "_fotos.json")
 TIENDA = "https://virtualshopbaires.com.ar/productos.html"
-RAW = "https://raw.githubusercontent.com/nicoberra/VirtualShopBaires/main/"
+REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))   # copia local del repo (es privado)
 EXT_FOTO = (".jpg", ".jpeg", ".png", ".webp")
 
 
@@ -62,11 +62,12 @@ def bajar(t):
         try:
             datos = leer(u)
         except Exception:
-            # Foto recién subida que todavía no se publicó en la tienda: se baja de GitHub
+            # Foto recién subida que todavía no se publicó en la tienda: se toma de la copia local del repo
             m = re.match(r"^https://virtualshopbaires\.com\.ar/(img/.+)$", u)
-            if not m:
+            if not m or not os.path.isfile(os.path.join(REPO, m.group(1))):
                 raise
-            datos = leer(RAW + m.group(1))
+            with open(os.path.join(REPO, m.group(1)), "rb") as f:
+                datos = f.read()
         if len(datos) < 1000:
             return "chica " + u
         with open(dest + ".part", "wb") as f:

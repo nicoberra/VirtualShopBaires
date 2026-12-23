@@ -25,12 +25,13 @@
     const idSeguro = t => String(t == null ? '' : t).replace(/[^A-Za-z0-9:|_-]/g, '');
     const huellaTxt = t => { let a = 5381, b = 52711; for (const ch of String(t)) { const c = ch.charCodeAt(0); a = (a * 33 ^ c) >>> 0; b = (b * 31 + c) >>> 0; } return a.toString(36) + b.toString(36); };
     const urlSegura = u => /^https:\/\/[^\s'"<>`\\]+$/.test(String(u || '')) ? String(u) : '';
-    // COSTO: en VSB el costo de cada variante está cargado en «SKU» (columna SKU_costo), en dólares.
-    // Vale como costo solo si es un número (14.89, 3,1, 44). Un código con letras o de 4 cifras o más no es un costo.
+    // COSTO: en VSB el costo de cada variante está cargado en «SKU» (columna SKU_costo), en dólares (confirmado por el dueño, 23/12).
+    // Se usa el número del principio: «14.89» → 14,89 · «45vidrio» → 45 · «105 0ao» → 105 · «20,6segunda» → 20,6.
+    // Lo que empieza con letras («fd65y») o es un código largo de 4 cifras o más («9732») no es un costo.
     const costoUsd = sku => {
-        const t = String(sku == null ? '' : sku).trim();
-        if (!/^\d{1,3}([.,]\d+)?$/.test(t) && !/^[.,]\d+$/.test(t)) return 0;
-        const n = parseFloat(t.replace(',', '.'));
+        const m = String(sku == null ? '' : sku).trim().match(/^(\d+(?:[.,]\d+)?|[.,]\d+)/);
+        if (!m) return 0;
+        const n = parseFloat(m[1].replace(',', '.'));
         return n > 0 && n < 1000 ? n : 0;
     };
     const sinHash = u => String(u || '').split('#')[0];

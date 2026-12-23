@@ -64,9 +64,15 @@ def bajar(t):
         except Exception:
             # Foto recién subida que todavía no se publicó en la tienda: se toma de la copia local del repo
             m = re.match(r"^https://virtualshopbaires\.com\.ar/(img/.+)$", u)
-            if not m or not os.path.isfile(os.path.join(REPO, m.group(1))):
+            raiz = os.path.realpath(os.path.join(REPO, "img"))
+            ruta = os.path.realpath(os.path.join(REPO, m.group(1))) if m else ""
+            try:
+                dentro = bool(ruta) and os.path.commonpath([raiz, ruta]) == raiz
+            except ValueError:
+                dentro = False
+            if not (dentro and ruta.lower().endswith(EXT_FOTO) and os.path.isfile(ruta)):
                 raise
-            with open(os.path.join(REPO, m.group(1)), "rb") as f:
+            with open(ruta, "rb") as f:
                 datos = f.read()
         if len(datos) < 1000:
             return "chica " + u

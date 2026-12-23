@@ -118,6 +118,7 @@ function _bandejaAbrirPedido(clave, num) {
   const est = document.getElementById('ped-estado-fil');
   if (est) est.value = '';
   if (typeof _pedAbiertos !== 'undefined' && _pedAbiertos.add) _pedAbiertos.add(clave + '|' + num);
+  if (typeof _pedFoco !== 'undefined') _pedFoco = clave + '|' + num;
   goTo('pedidos');
   if (typeof setPedPeriodo === 'function') setPedPeriodo('todos');
   else if (typeof filtrarPedidos === 'function' && typeof _pedidos !== 'undefined' && _pedidos.length) filtrarPedidos();

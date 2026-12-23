@@ -788,6 +788,7 @@ async function loadPedidos(force=false, silent=false) {
 }
 
 const _pedAbiertos = new Set();
+let _pedFoco = '';   // pedido que se tocó en otra lista (Inicio, bandeja): se abre, se centra y se resalta
 function filtrarPedidos() {
   const q   = val('ped-search').toLowerCase();
   const est = val('ped-estado-fil');
@@ -907,32 +908,47 @@ function renderPedidos(list) {
       if (si) _pedAbiertos.add(claveAb); else _pedAbiertos.delete(claveAb);
     };
     if (_pedAbiertos.has(claveAb)) abrir(true);
+    if (_pedFoco && claveAb === _pedFoco) { abrir(true); tr.dataset.foco = '1'; }
     tr.addEventListener('click', () => abrir(dr.style.display === 'none'));
   });
 
   el.innerHTML = '';
   el.appendChild(t);
+  const foco = _pedFoco && el.querySelector('tr[data-foco]');
+  if (foco) {
+    _pedFoco = '';
+    requestAnimationFrame(() => {
+      foco.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'center' });
+      foco.classList.add('ped-foco'); setTimeout(() => foco.classList.remove('ped-foco'), 2200);
+    });
+  }
   if (typeof botonMasPedidosHTML === 'function') el.insertAdjacentHTML('beforeend', botonMasPedidosHTML());
 }
 
 async function cambiarEstadoPedido(sel, clave) {
   const p0 = _buscarPedido(clave);
   const anterior = p0 ? (p0.estado || 'Pendiente') : null;
-  if (await _guardarEstado(clave, sel.value)) { _refrescarTrasEstado(); _ofrecerDeshacer(clave, sel.value, anterior); }
-  else if (anterior) sel.value = anterior;
+  const nuevo = sel.value;
+  if (!(await _guardarEstado(clave, nuevo, () => _ofrecerDeshacer(clave, nuevo, anterior))) && anterior) sel.value = anterior;
 }
 function _buscarPedido(clave) {
   const m = String(clave).match(/^(mp|row):(.*)$/);
   const tipo = m ? m[1] : 'row', ref = m ? m[2] : String(clave);
   return _pedTodos().find(x => tipo === 'mp' ? String(x._mpId) === ref : String(x._row) === ref);
 }
-async function _guardarEstado(clave, estado) {
+async function _guardarEstado(clave, estado, alAplicar) {
   const m = String(clave).match(/^(mp|row):(.*)$/);
   const tipo = m ? m[1] : 'row', ref = m ? m[2] : String(clave);
   const p = _buscarPedido(clave);
   // Transferencia sin comprobante: no se puede marcar pagada
   // (si ya estaba cobrado, p. ej. «Deshacer» de entregado, no se pide: el servidor tampoco lo pide)
   if (estado === 'Confirmado' && p && !['Confirmado', 'En camino', 'Entregado'].includes(p.estado || 'Pendiente') && typeof faltaComprobante === 'function' && faltaComprobante(p)) { toast('Falta el comprobante de la transferencia. Adjuntalo primero.', 'err'); return false; }
+  // Al instante (pedido del dueño 23/12): el cambio se ve ya y el servidor se actualiza por detrás;
+  // si el servidor falla, el pedido vuelve como estaba y se avisa.
+  const previo = p ? p.estado : undefined;
+  if (p) { p.estado = estado; lsGuardar('pedidos', _pedidos); }
+  _refrescarTrasEstado();
+  if (typeof alAplicar === 'function') alAplicar();
   try {
     if (tipo === 'mp') {
       const r = await crmOk({ action: 'update', tab: 'Pedidos', id: ref, estado });
@@ -940,11 +956,10 @@ async function _guardarEstado(clave, estado) {
     } else {
       await crmOk({ action: 'ext_pedido_update', row: ref, campo: 'estado', valor: estado, orderNumber: (p && p.orderNumber) || '' });
     }
-    if (p) p.estado = estado;
-    lsGuardar('pedidos', _pedidos);
     return true;
   } catch(e) {
-    if (e.message !== 'auth') toast('Error: ' + e.message, 'err');
+    if (p) { p.estado = previo; lsGuardar('pedidos', _pedidos); _refrescarTrasEstado(); }
+    if (e.message !== 'auth') toast('No se pudo guardar, quedó como estaba: ' + e.message, 'err');
     return false;
   }
 }
@@ -958,11 +973,8 @@ function _refrescarTrasEstado() {
 function _ofrecerDeshacer(clave, estado, anterior) {
   const txt = estado === 'Confirmado' ? 'Marcado como pagado ✓' : estado === 'Entregado' ? 'Marcado como entregado ✓' : 'Estado actualizado ✓';
   if (!anterior || anterior === estado || !['Confirmado', 'Entregado'].includes(estado) || typeof avisoDeshacer !== 'function') { toast(txt); return; }
-  avisoDeshacer(txt, async () => {
-    if (!(await _guardarEstado(clave, anterior))) return;
-    _refrescarTrasEstado();
-    toast(estado === 'Confirmado' ? 'Listo, volvió a «' + anterior + '» (el stock se repone solo)' : 'Listo, volvió a «' + anterior + '»');
-  });
+  avisoDeshacer(txt, () => _guardarEstado(clave, anterior, () =>
+    toast(estado === 'Confirmado' ? 'Listo, volvió a «' + anterior + '» (el stock se repone solo)' : 'Listo, volvió a «' + anterior + '»')));
 }
 
 let _mostrarNuevoCli = false;

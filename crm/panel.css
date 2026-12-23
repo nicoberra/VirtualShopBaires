@@ -2284,3 +2284,11 @@ html.arrastrando-foto, html.arrastrando-foto * { cursor: grabbing !important; us
 .conocio-pct { color: var(--text2); font-size: .78em; font-variant-numeric: tabular-nums; }
 .conocio-det { color: var(--text2); font-size: .82em; }
 .conocio-sin { opacity: .75; }
+
+/* Pedido tocado desde otra lista (Inicio, «Pagados sin enviar»…): se resalta un momento al llegar */
+tr.ped-foco > td { background: rgba(204, 18, 18, .12); transition: background .6s ease; }
+@media (prefers-reduced-motion: reduce) { tr.ped-foco > td { transition: none; } }
+/* Compras del cliente: cada una abre su pedido */
+.ped-link { display: flex; align-items: center; gap: 6px; width: 100%; text-align: left; background: none; border: 0; padding: 6px 0; color: inherit; font: inherit; cursor: pointer; border-radius: 6px; }
+.ped-link:hover, .ped-link:focus-visible { color: var(--text1, #fff); }
+.ped-link .fa-chevron-right { margin-left: auto; font-size: .7rem; opacity: .6; }

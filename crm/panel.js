@@ -489,7 +489,7 @@ function _detalleClienteHTML(c) {
     ${c.telefono ? `<div><span class="ped-label">Teléfono:</span> ${hx(c.telefono)}${tel ? ` · <a href="https://wa.me/${tel.length <= 10 ? '549' + tel : tel}" target="_blank" rel="noopener">WhatsApp</a>` : ''}</div>` : ''}
     ${c.direccion || c.ciudad ? `<div><span class="ped-label">Dirección:</span> ${hx([c.direccion, c.ciudad].filter(Boolean).join(' · '))}</div>` : ''}
     <div><span class="ped-label">Compras:</span> ${ped.length}${gastado ? ` · ${fmtMoney(gastado)} pagado` : ''}</div>
-    ${ped.slice(0, 3).map(p => `<div class="panel-rec-sub">${fmtFecha(p.timestamp || p.fecha || '')} · ${hx(textoProductos(p))} · ${badgeEstado(p.estado || 'Pendiente')}</div>`).join('')}
+    ${ped.slice(0, 3).map(p => `<button type="button" class="panel-rec-sub ped-link" onclick="irAPedidos('todos','','${hx(_claveDe(p) + '|' + (p.orderNumber || ''))}')">${fmtFecha(p.timestamp || p.fecha || '')} · ${hx(textoProductos(p))} · ${badgeEstado(p.estado || 'Pendiente')} <i class="fa-solid fa-chevron-right" aria-hidden="true"></i></button>`).join('')}
     <div class="ped-rapidos"><button type="button" class="btn-secondary btn-sm" data-historial><i class="fa-solid fa-clock-rotate-left"></i> Ver todo el historial</button></div>
   </div>`;
 }
@@ -497,9 +497,7 @@ function _detalleClienteHTML(c) {
 // Marca pagado / entregado desde los botones y actualiza lo que está a la vista
 async function marcarEstado(clave, estado) {
   const p0 = _buscarPedido(clave), anterior = p0 ? (p0.estado || 'Pendiente') : '';
-  if (!(await _guardarEstado(clave, estado))) return;
-  _refrescarTrasEstado();
-  _ofrecerDeshacer(clave, estado, anterior);
+  await _guardarEstado(clave, estado, () => _ofrecerDeshacer(clave, estado, anterior));
 }
 function _refrescarTrasEstado() {
   if (currentSec === 'pedidos') filtrarPedidos();
@@ -511,11 +509,8 @@ function _refrescarTrasEstado() {
 function _ofrecerDeshacer(clave, estado, anterior) {
   const txt = estado === 'Confirmado' ? 'Marcado como pagado ✓' : estado === 'Entregado' ? 'Marcado como entregado ✓' : 'Estado actualizado ✓';
   if (!anterior || anterior === estado || !['Confirmado', 'Entregado'].includes(estado) || typeof avisoDeshacer !== 'function') { toast(txt); return; }
-  avisoDeshacer(txt, async () => {
-    if (!(await _guardarEstado(clave, anterior))) return;
-    _refrescarTrasEstado();
-    toast(estado === 'Confirmado' ? 'Listo, volvió a «' + anterior + '» (el stock se repone solo)' : 'Listo, volvió a «' + anterior + '»');
-  });
+  avisoDeshacer(txt, () => _guardarEstado(clave, anterior, () =>
+    toast(estado === 'Confirmado' ? 'Listo, volvió a «' + anterior + '» (el stock se repone solo)' : 'Listo, volvió a «' + anterior + '»')));
 }
 
 const _ESTADO_SIMPLE = { Pendiente: 'Falta pagar', Confirmado: 'Pagado', 'En camino': 'En camino', Entregado: 'Entregado', Cancelado: 'Cancelado' };
@@ -1212,7 +1207,7 @@ function irAPedidos(periodo, estado, claveAbierta) {
   document.querySelectorAll('#ped-periodo-chips .cat-chip').forEach(b => b.classList.toggle('cat-chip-sel', b.dataset.p === _pedPeriodo));
   if ($('ped-estado-fil')) $('ped-estado-fil').value = estado || '';
   if ($('ped-search')) $('ped-search').value = '';
-  if (claveAbierta) _pedAbiertos.add(claveAbierta);
+  if (claveAbierta) { _pedAbiertos.add(claveAbierta); _pedFoco = claveAbierta; }
   goTo('pedidos');
   if (_pedidos.length) filtrarPedidos();
 }
@@ -1293,6 +1288,7 @@ async function loadPedidos(force=false, silent=false) {
 }
 
 const _pedAbiertos = new Set();
+let _pedFoco = '';   // pedido que se tocó en otra lista (Inicio, bandeja): se abre, se centra y se resalta
 function filtrarPedidos() {
   const q   = val('ped-search').toLowerCase();
   const est = val('ped-estado-fil');
@@ -1428,11 +1424,20 @@ function renderPedidos(list) {
       if (si) _pedAbiertos.add(claveAb); else _pedAbiertos.delete(claveAb);
     };
     if (_pedAbiertos.has(claveAb)) abrir(true);
+    if (_pedFoco && claveAb === _pedFoco) { abrir(true); tr.dataset.foco = '1'; }
     tr.addEventListener('click', () => abrir(dr.style.display === 'none'));
   });
 
   el.innerHTML = '';
   el.appendChild(t);
+  const foco = _pedFoco && el.querySelector('tr[data-foco]');
+  if (foco) {
+    _pedFoco = '';
+    requestAnimationFrame(() => {
+      foco.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'center' });
+      foco.classList.add('ped-foco'); setTimeout(() => foco.classList.remove('ped-foco'), 2200);
+    });
+  }
   if (typeof botonMasPedidosHTML === 'function') el.insertAdjacentHTML('beforeend', botonMasPedidosHTML());
 }
 
@@ -1444,41 +1449,56 @@ function eliminarPedido(clave) {
   if (!p) { toast('No se encontró el pedido. Tocá actualizar y probá de nuevo.', 'err'); return; }
   const nombre = [p.nombre, p.apellido].filter(Boolean).join(' ') || p.cliente || 'sin nombre';
   const total = p.total || p.monto ? ' por $' + Number(p.total || p.monto).toLocaleString('es-AR') : '';
-  confirmar(`¿Seguro que querés eliminar el pedido de ${nombre}${total}? Va a dejar de aparecer en el CRM.`, () => unaVez('eliminar-ped-' + clave, async () => {
-    try {
-      if (tipo === 'mp') {
-        const r = await crmOk({ action: 'update', tab: 'Pedidos', id: ref, estado: 'Eliminado' });
-        if (r.updated === false) throw new Error('No se encontró el pedido');
-      } else {
-        await crmOk({ action: 'ext_pedido_update', row: ref, campo: 'estado', valor: 'Eliminado', orderNumber: p.orderNumber || '' });
+  confirmar(`¿Seguro que querés eliminar el pedido de ${nombre}${total}? Va a dejar de aparecer en el CRM.`, () => {
+    // Al instante (pedido del dueño 23/12): desaparece ya y el servidor se actualiza por detrás;
+    // si el servidor falla, el pedido vuelve a la lista y se avisa.
+    const i1 = _pedidos.indexOf(p), i2 = typeof _pedMas !== 'undefined' ? _pedMas.indexOf(p) : -1;
+    const repintar = () => { lsGuardar('pedidos', _pedidos); filtrarPedidos(); if (currentSec === 'panel') loadPanel(); else if (typeof pintarBandejaHoy === 'function') pintarBandejaHoy(); };
+    _pedidos = _pedidos.filter(x => x !== p); if (typeof _pedMas !== 'undefined') _pedMas = _pedMas.filter(x => x !== p);
+    repintar();
+    toast('Pedido eliminado');
+    unaVez('eliminar-ped-' + clave, async () => {
+      try {
+        if (tipo === 'mp') {
+          const r = await crmOk({ action: 'update', tab: 'Pedidos', id: ref, estado: 'Eliminado' });
+          if (r.updated === false) throw new Error('No se encontró el pedido');
+        } else {
+          await crmOk({ action: 'ext_pedido_update', row: ref, campo: 'estado', valor: 'Eliminado', orderNumber: p.orderNumber || '' });
+        }
+      } catch(e) {
+        if (i1 >= 0) _pedidos.splice(Math.min(i1, _pedidos.length), 0, p);
+        if (i2 >= 0 && typeof _pedMas !== 'undefined') _pedMas.splice(Math.min(i2, _pedMas.length), 0, p);
+        repintar();
+        toast('No se pudo eliminar, el pedido volvió a la lista: ' + e.message, 'err');
       }
-      _pedidos = _pedidos.filter(x => x !== p); if (typeof _pedMas !== 'undefined') _pedMas = _pedMas.filter(x => x !== p);
-      lsGuardar('pedidos', _pedidos);
-      filtrarPedidos();
-      if (currentSec === 'panel') loadPanel();
-      toast('Pedido eliminado');
-    } catch(e) { toast('Error al eliminar: ' + e.message, 'err'); }
-  }));
+    });
+  });
 }
 
 async function cambiarEstadoPedido(sel, clave) {
   const p0 = _buscarPedido(clave);
   const anterior = p0 ? (p0.estado || 'Pendiente') : null;
-  if (await _guardarEstado(clave, sel.value)) { _refrescarTrasEstado(); _ofrecerDeshacer(clave, sel.value, anterior); }
-  else if (anterior) sel.value = anterior;
+  const nuevo = sel.value;
+  if (!(await _guardarEstado(clave, nuevo, () => _ofrecerDeshacer(clave, nuevo, anterior))) && anterior) sel.value = anterior;
 }
 function _buscarPedido(clave) {
   const m = String(clave).match(/^(mp|row):(.*)$/);
   const tipo = m ? m[1] : 'row', ref = m ? m[2] : String(clave);
   return _pedTodos().find(x => tipo === 'mp' ? String(x._mpId) === ref : String(x._row) === ref);
 }
-async function _guardarEstado(clave, estado) {
+async function _guardarEstado(clave, estado, alAplicar) {
   const m = String(clave).match(/^(mp|row):(.*)$/);
   const tipo = m ? m[1] : 'row', ref = m ? m[2] : String(clave);
   const p = _buscarPedido(clave);
   // Transferencia sin comprobante: no se puede marcar pagada
   // (si ya estaba cobrado, p. ej. «Deshacer» de entregado, no se pide: el servidor tampoco lo pide)
   if (estado === 'Confirmado' && p && !['Confirmado', 'En camino', 'Entregado'].includes(p.estado || 'Pendiente') && typeof faltaComprobante === 'function' && faltaComprobante(p)) { toast('Falta el comprobante de la transferencia. Adjuntalo primero.', 'err'); return false; }
+  // Al instante (pedido del dueño 23/12): el cambio se ve ya y el servidor se actualiza por detrás;
+  // si el servidor falla, el pedido vuelve como estaba y se avisa.
+  const previo = p ? p.estado : undefined;
+  if (p) { p.estado = estado; lsGuardar('pedidos', _pedidos); }
+  _refrescarTrasEstado();
+  if (typeof alAplicar === 'function') alAplicar();
   try {
     if (tipo === 'mp') {
       const r = await crmOk({ action: 'update', tab: 'Pedidos', id: ref, estado });
@@ -1486,11 +1506,10 @@ async function _guardarEstado(clave, estado) {
     } else {
       await crmOk({ action: 'ext_pedido_update', row: ref, campo: 'estado', valor: estado, orderNumber: (p && p.orderNumber) || '' });
     }
-    if (p) p.estado = estado;
-    lsGuardar('pedidos', _pedidos);
     return true;
   } catch(e) {
-    toast('Error: ' + e.message, 'err');
+    if (p) { p.estado = previo; lsGuardar('pedidos', _pedidos); _refrescarTrasEstado(); }
+    toast('No se pudo guardar, quedó como estaba: ' + e.message, 'err');
     return false;
   }
 }

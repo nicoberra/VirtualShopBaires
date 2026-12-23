@@ -1865,6 +1865,8 @@ html.arrastrando-foto, html.arrastrando-foto * { cursor: grabbing !important; us
 .pc-btn:active { transform: scale(.97); }
 .pc-wa { background: #1fa855; border-color: #1fa855; color: #fff; }
 .pc-wa i { font-size: 1.15rem; }
+.pc-mensajeria { background: var(--red, #CC1212); border-color: var(--red, #CC1212); color: #fff; }
+.pc-mensajeria i { font-size: 1.05rem; }
 .pc-btn.pc-ok { background: #e7f6ec; border-color: #1fa855; color: #11733a; }
 .pc-aviso { margin: 0; padding: 8px 10px; border-radius: 8px; background: #fff6e5; color: #7a4b00; font-size: .8rem; line-height: 1.4; }
 .pc-lista { display: flex; flex-direction: column; }

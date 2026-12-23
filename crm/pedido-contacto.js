@@ -50,6 +50,26 @@ function _textoPedido(p) {
     .join('\n');
 }
 
+// Texto para la mensajería (pedido del dueño 23/12): solo datos de la persona y de la dirección, sin lo que compró.
+// Un dato por renglón, en el orden en que lo piden las mensajerías.
+function _textoMensajeria(p) {
+  const nombre = [p.nombre, p.apellido].filter(Boolean).join(' ') || p.cliente || '';
+  const dir = p.calle ? (p.calle + (p.numeroCalle ? ' ' + p.numeroCalle : '')) : String(p.direccion || '');
+  return [
+    ['Nombre y apellido', nombre],
+    ['DNI', p.dni],
+    ['Teléfono', p.telefono],
+    ['Email', p.email],
+    ['Dirección', dir],
+    ['Piso / depto', p.piso],
+    ['Localidad', p.localidad],
+    ['Provincia', p.provincia],
+    ['Código postal', p.cp],
+    ['Entrega', p.metodoEntrega],
+    ['Nota del cliente', p.obs],
+  ].filter(c => String(c[1] == null ? '' : c[1]).trim()).map(c => c[0] + ': ' + String(c[1]).trim()).join('\n');
+}
+
 function pedidoContactoHTML(p) {
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const d = _datosPedido(p);
@@ -67,6 +87,7 @@ function pedidoContactoHTML(p) {
   return `<div class="pc-bloque" onclick="event.stopPropagation()">
       <div class="pc-acciones">
         ${wa ? `<a class="pc-btn pc-wa" href="https://wa.me/${wa}?text=${encodeURIComponent(msg)}" target="_blank" rel="noopener"><i class="fa-brands fa-whatsapp" aria-hidden="true"></i> Escribirle por WhatsApp</a>` : ''}
+        <button type="button" class="pc-btn pc-todo pc-mensajeria" data-copiar="${esc(_textoMensajeria(p))}"><i class="fa-solid fa-truck-fast" aria-hidden="true"></i> Copiar para mensajería</button>
         <button type="button" class="pc-btn pc-todo" data-copiar="${esc(_textoPedido(p))}"><i class="fa-regular fa-clipboard" aria-hidden="true"></i> Copiar todo</button>
       </div>
       ${p.direccionDeFicha ? '<p class="pc-aviso">Esta dirección la sacamos de su ficha. Confirmala con el cliente antes de enviar.</p>' : ''}
@@ -91,7 +112,7 @@ document.addEventListener('click', async e => {
   if (!b) return;
   e.preventDefault();
   const ok = await _copiarTexto(b.dataset.copiar);
-  if (typeof toast === 'function') toast(ok ? (b.classList.contains('pc-todo') ? 'Copiado todo ✓ Ya lo podés pegar' : 'Copiado ✓') : 'No se pudo copiar', ok ? 'ok' : 'err');
+  if (typeof toast === 'function') toast(ok ? (b.classList.contains('pc-mensajeria') ? 'Datos para la mensajería copiados ✓ Ya los podés pegar' : b.classList.contains('pc-todo') ? 'Copiado todo ✓ Ya lo podés pegar' : 'Copiado ✓') : 'No se pudo copiar', ok ? 'ok' : 'err');
   if (ok) {
     // El botón dice "Copiado" un ratito: se ve qué se copió
     const txt = b.querySelector('span'), antes = txt ? txt.textContent : '';

@@ -531,10 +531,11 @@ def migas_html(items):
     partes.append(f'<span aria-current="page">{esc(items[-1][0])}</span>')
     return '<nav class="seo-crumbs" aria-label="Migas de pan">' + ' <span aria-hidden="true">›</span> '.join(partes) + "</nav>"
 
-def tarjeta(p):
+def tarjeta(p, diferir=False):
     img = url_miniatura(p["imagenes"][0]) if p["imagenes"] else "logo.png"
     desde = "Desde " if p["precio_max"] > p["precio_min"] else ""
-    return (f'<a class="seo-card" href="producto/{p["slug"]}/"><img src="{esc(img)}" alt="{esc(nombre_visible(p["nombre"]))}" loading="lazy" decoding="async" width="300" height="375" />'
+    attr = "data-src" if diferir else "src"   # diferir: la ficha la carga recién cuando terminó la foto principal
+    return (f'<a class="seo-card" href="producto/{p["slug"]}/"><img {attr}="{esc(img)}" alt="{esc(nombre_visible(p["nombre"]))}" loading="lazy" decoding="async" width="300" height="375" />'
             f'<span>{esc(nombre_visible(p["nombre"]))}</span><b>{desde}{precio_txt(precio_mp(p["precio_min"]))}</b></a>')
 
 
@@ -649,7 +650,8 @@ SCRIPT_PDP = r"""<script>
   function ponerFoto(u) {
     if (!u) return;
     const src = typeof fotoSrc === "function" ? fotoSrc(u) : String(u).split("#")[0], img = $("pdp-main");
-    if (img.getAttribute("src") === src) return;
+    if (img.getAttribute("src") === src || img.dataset.hd === src) return;
+    img.dataset.hd = src;
     img.src = src;
     $("pdp-caja").style.setProperty("--fondo", `url("${src.replace(/"/g, "%22")}")`);
     document.querySelectorAll(".pdp-thumbs button").forEach(b => b.setAttribute("aria-current", String(b.dataset.full === String(u).split("#")[0])));
@@ -681,6 +683,27 @@ SCRIPT_PDP = r"""<script>
   });
   document.querySelectorAll(".pdp-thumbs button").forEach(b => b.addEventListener("click", () => ponerFoto(b.dataset.full)));
   autoElegir(); pintarOpciones(); pintarPrecio();
+  // Velocidad en el celular: las miniaturas y los relacionados esperan a la foto principal (no le roban conexión);
+  // después, con la página ya cargada, la principal pasa a la foto original en alta.
+  (function () {
+    const m = $("pdp-main");
+    let hecho = false;
+    const diferidas = () => {
+      if (hecho) return; hecho = true;
+      document.querySelectorAll("img[data-src]").forEach(i => { i.src = i.dataset.src; i.removeAttribute("data-src"); });
+    };
+    const alta = () => {
+      const hd = m.dataset.hd, con = navigator.connection;
+      if (!hd || m.getAttribute("src") === hd || (con && con.saveData)) return;
+      const pre = new Image();
+      pre.onload = () => { if (m.dataset.hd === hd) { m.src = hd; $("pdp-caja").style.setProperty("--fondo", `url("${hd.replace(/"/g, "%22")}")`); } };
+      pre.src = hd;
+    };
+    if (m.complete) diferidas(); else { m.addEventListener("load", diferidas, { once: true }); m.addEventListener("error", diferidas, { once: true }); }
+    setTimeout(diferidas, 6000);
+    const tras = () => setTimeout(alta, 300);
+    if (document.readyState === "complete") tras(); else window.addEventListener("load", tras, { once: true });
+  })();
   if (typeof vsbVista === "function") vsbVista(D.cat, D.nombre);
   if (typeof vsbPixel === "function") vsbPixel("ViewContent", { content_name: D.nombre, content_category: D.cat, content_type: "product", value: vars[0] ? vars[0].precio : 0 });
 
@@ -770,8 +793,12 @@ def ficha(p, head, footer, por_cat, envio):
     # ── cuerpo: categoría → nombre → precio → transferencia → opciones → botones → descripción → beneficios
     imgs = p["imagenes"][:8]
     principal = imgs[0] if imgs else "logo.png"
+    # Foto principal: primero la WebP de 600 px (carga rápido en el celular) y, cuando terminó la página,
+    # se cambia sola por la original en alta (data-hd), así no se pierde calidad.
+    principal_hd = principal.split("#")[0]
+    principal_min = url_miniatura(principal) if imgs else principal
     thumbs = "".join(f'<button type="button" data-full="{esc(i)}" aria-label="Ver foto {n + 1}" aria-current="{str(n == 0).lower()}">'
-                     f'<img src="{esc(url_miniatura(i))}" alt="" loading="lazy" decoding="async" width="64" height="64" /></button>'
+                     f'<img data-src="{esc(url_miniatura(i))}" alt="" loading="lazy" decoding="async" width="64" height="64" /></button>'
                      for n, i in enumerate(imgs)) if len(imgs) > 1 else ""
     etq = etiquetas(p)
     v_min = next(v for v in p["variantes"] if v["precio"] == p["precio_min"])
@@ -786,7 +813,7 @@ def ficha(p, head, footer, por_cat, envio):
   {migas_html(items_migas)}
   <div class="pdp">
     <div class="pdp-galeria">
-      <div class="pdp-img" id="pdp-caja" style="--fondo:url('{esc(principal)}')"><img id="pdp-main" src="{esc(principal)}" alt="{esc(nom)}" width="600" height="750" fetchpriority="high" onerror="typeof fotoRespaldo==='function'&&fotoRespaldo(this)" /></div>
+      <div class="pdp-img" id="pdp-caja" style="--fondo:url('{esc(principal_min)}')"><img id="pdp-main" src="{esc(principal_min)}" data-hd="{esc(principal_hd)}" alt="{esc(nom)}" width="600" height="750" fetchpriority="high" onerror="typeof fotoRespaldo==='function'&&fotoRespaldo(this)" /></div>
       <div class="pdp-thumbs">{thumbs}</div>
     </div>
     <div class="modal-info pdp-info">
@@ -806,7 +833,7 @@ def ficha(p, head, footer, por_cat, envio):
     </div>
   </div>
   {aviso_guias(guias_de(p))}
-  {'<h2 class="seo-h2">Más ' + esc(cat_nombre.lower()) + '</h2><div class="seo-grid">' + ''.join(tarjeta(x) for x in relacionados) + '</div><a class="seo-ver-todo" href="' + esc(cat_url.replace(SITIO + '/', '')) + '">Ver todo en ' + esc(cat_nombre) + ' →</a>' if relacionados else ''}
+  {'<h2 class="seo-h2">Más ' + esc(cat_nombre.lower()) + '</h2><div class="seo-grid">' + ''.join(tarjeta(x, True) for x in relacionados) + '</div><a class="seo-ver-todo" href="' + esc(cat_url.replace(SITIO + '/', '')) + '">Ver todo en ' + esc(cat_nombre) + ' →</a>' if relacionados else ''}
 </main>
 """
     datos = {"nombre": p["nombre"], "cat": p["categoria"], "tab": p["tab"], "wa": WA_NUMERO,

@@ -1,5 +1,5 @@
 /* Service Worker — Virtual Shop Baires (Tienda) */
-const CACHE_NAME = 'vsb-store-v55';
+const CACHE_NAME = 'vsb-store-v56';
 const CACHE_FOTOS = 'vsb-fotos-v1';     // imágenes aparte, con tope de entradas
 const MAX_FOTOS = 150;
 
@@ -31,9 +31,9 @@ async function recursosDeLaPagina() {
   try {
     const html = await (await fetch(PAGINA_MOLDE, { cache: 'no-cache' })).text();
     const urls = [...html.matchAll(/(?:src|href)="\/?((?:js|css)\/[^"?#]+\.(?:js|css)\?v=[^"#]+)"/g)].map(m => '/' + m[1]);
-    // logo.png también va con ?v= en las páginas; js/mejoras-ui.js lo cambia por logo.webp con el mismo ?v=
-    const logo = html.match(/src="\/?(logo\.png\?v=[^"#]+)"/);
-    if (logo) urls.push('/' + logo[1], '/' + logo[1].replace('logo.png', 'logo.webp'));
+    // El logo va directo en WebP con ?v= en las páginas (antes logo.png que mejoras-ui.js cambiaba por WebP)
+    const logo = html.match(/src="\/?(logo\.(?:png|webp)\?v=[^"#]+)"/);
+    if (logo) urls.push('/' + logo[1]);
     return [...new Set(urls)];
   } catch (e) {
     return [];

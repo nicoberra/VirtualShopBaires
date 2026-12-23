@@ -1,6 +1,6 @@
 {
  "_formato": "slug de /producto/<slug>/ → datos. activo=true: la ficha existe (la sirve el archivo). activo=false: ya no está; responder 301 a 'destino' (ficha nueva si se renombró, si no su categoría o /productos.html). Lo actualiza tools/generar_seo.py en cada corrida; nunca se borran slugs.",
- "actualizado": "2026-12-22",
+ "actualizado": "2026-12-23",
  "slugs": {
   "124-motormax-lamborghini-gallardo-lp5604-color-gris-super-trofeo": {
    "nombre": "1:24 Motormax Lamborghini Gallardo Lp560-4 Color Gris Super Trofeo",
@@ -197,7 +197,7 @@
    "categoria": "inflables",
    "redirige_a": "pileta-inflable-para-bebes-bestway-52638-de-104-m",
    "renombrado_a": "Pileta inflable para bebés Bestway 52638 de 1,04 m",
-   "destino": "/producto/pileta-inflable-para-bebes-bestway-52638-de-104-m/",
+   "destino": "/inflables/",
    "activo": false
   },
   "alicate-corta-unas-tijera-perros-peluqueria-ctope-gatos": {
@@ -4338,8 +4338,8 @@
    "nombre": "Pileta inflable para bebés Bestway 52638 de 1,04 m",
    "tab": "Inflables",
    "categoria": "inflables",
-   "destino": "/producto/pileta-inflable-para-bebes-bestway-52638-de-104-m/",
-   "activo": true
+   "destino": "/inflables/",
+   "activo": false
   },
   "pileta-inflable-para-bebes-con-techo-bestway-safari-52559": {
    "nombre": "Pileta inflable para bebés con techo Bestway Safari 52559",

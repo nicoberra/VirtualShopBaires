@@ -1,0 +1,383 @@
+// ============================================================
+//  CRM VSB — datos reales para la interfaz nueva (23/12/2026)
+//  La interfaz habla con crm()/crmW() en «su idioma» (inicio, update Pedidos, productos_save, fotos…).
+//  Acá se traduce cada pedido al servidor de VSB (Codigo.gs) y las respuestas al formato de la interfaz.
+//  Necesita vsb-conexion.js (vsb, vsbLogin, vsbSesionInicial, vsbSalir) y ../confianza.js.
+// ============================================================
+(function () {
+    // ?modo=ops → Operaciones: el mismo CRM sin facturación, ganancia ni dólar
+    window.MODO_OPS = new URLSearchParams(location.search).get('modo') === 'ops';
+    if (window.MODO_OPS) document.documentElement.classList.add('modo-ops');
+
+    const slug = s => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+    const num = v => parseInt(String(v == null ? '' : v).replace(/[^\d]/g, ''), 10) || 0;
+    const sinHash = u => String(u || '').split('#')[0];
+    const fallo = (r, txt) => { throw new Error((r && r.error && r.error !== 'auth' ? r.error : '') || txt || 'No se pudo guardar'); };
+    async function ok(params, txt) { const r = await vsb(params); if (!r || r.ok === false) fallo(r, txt); return r; }
+
+    // ═════════════ PEDIDOS ═════════════
+    const COBRADO = /^(confirmado|en camino|entregado)$/i;
+    function pagoTxt(m) {
+        const s = String(m || '').toLowerCase();
+        return /mercado ?pago/.test(s) ? 'Mercado Pago' : /transfer/.test(s) ? 'Transferencia' : /efectivo/.test(s) ? 'Efectivo' : /mano/.test(s) ? 'Cargado a mano' : (m || '');
+    }
+    function utmDe(u, k) { const m = String(u || '').match(new RegExp('(?:^|[&?])' + k + '=([^&]*)')); return m ? decodeURIComponent(m[1]) : ''; }
+    // «1x Producto · Variante, 2x Otro, Envío GBA 3» → ítems (solo si hay uno, con su precio real)
+    function itemsDe(txt, total) {
+        const partes = String(txt || '').split(/,\s(?=\d+\s*x\s)/i).map(s => s.replace(/,\s*Env[ií]o.*$/i, '').trim()).filter(Boolean);
+        if (partes.length !== 1) return '';
+        const m = partes[0].match(/^(\d+)\s*x\s*(.+)$/i); if (!m) return '';
+        const q = +m[1] || 1;
+        return JSON.stringify([{ n: m[2], q, u: Math.round((num(total) || 0) / q) }]);
+    }
+    function aPedido(r) {
+        const web = r.fuente !== 'mp';
+        const id = web ? 'row:' + r._row + '|' + (r.orderNumber || '') : 'mp:' + r._mpId;
+        const est = String(r.estado || 'Pendiente').trim();
+        const entrega = String(r.metodoEntrega || '').trim();
+        const retiro = !entrega || /retir/i.test(entrega);
+        const cliente = web ? [r.nombre, r.apellido].filter(Boolean).join(' ').trim() : String(r.nombre || '').trim();
+        const dir = web
+            ? [[r.calle, r.numeroCalle].filter(Boolean).join(' ') + (r.piso ? ', ' + r.piso : ''), r.localidad].filter(Boolean).join(', ') + (r.cp ? ' (CP ' + r.cp + ')' : '')
+            : String(r.direccion || '');
+        const comp = r['URL Comprobante'] || r.comprobante || '';
+        const pago = pagoTxt(web ? r.metodoPago : (r.manual === true || r.manual === 'true' ? 'Cargado a mano' : r.metodoPago));
+        return {
+            id, fecha: r.timestamp || r.Fecha || '', cliente, telefono: String(r.telefono || ''), email: String(r.email || ''), dni: String(r.dni || ''),
+            detalle: r.productos || '', monto: String(num(r.total)), estado: /entreg/i.test(est) ? 'Entregado' : /cancel/i.test(est) ? 'Cancelado' : 'Pendiente',
+            notas: String(r.observaciones || r.obs || ''), envio: retiro ? 'No' : 'Sí', entrega: retiro ? 'Retira' : entrega, enviocobrado: '',
+            enviomonto: web ? '' : String(num(r.envio) || ''), direccion: retiro ? '' : dir,
+            origen: 'web', pago, pagoestado: COBRADO.test(est) ? 'Pagado' : (comp ? 'Comprobante recibido' : ''), pagodet: est !== 'Pendiente' && !COBRADO.test(est) && !/cancel/i.test(est) ? 'Estado: ' + est : '',
+            items: itemsDe(r.productos, r.total), comprobante: comp, mpid: '', factura: '', costo: '',
+            utmsource: utmDe(r.utm, 'utm_source'), utmmedium: utmDe(r.utm, 'utm_medium'), utmcampaign: utmDe(r.utm, 'utm_campaign'),
+            conocio: r.conocio || '', clienteid: '', seguimiento: r.seguimiento || '',
+            _v: { fuente: web ? 'web' : 'mp', row: r._row, orden: r.orderNumber || '', mpId: r._mpId, est,
+                  nombre: r.nombre || '', apellido: r.apellido || '', calle: r.calle || '', numero: r.numeroCalle || '', piso: r.piso || '',
+                  localidad: r.localidad || '', provincia: r.provincia || '', cp: r.cp || '', entrega: retiro ? 'Retira en el depósito' : entrega,
+                  nota: r.observaciones || r.obs || '', direccion: dir }
+        };
+    }
+    const pedidoPorId = id => (window.pedidos || (typeof pedidos !== 'undefined' ? pedidos : [])).find(p => String(p.id) === String(id));
+    // Estado de la interfaz (Pendiente / Entregado / Cancelado + pago) → estado de VSB
+    function estadoVsb(p, cambios) {
+        if ('estado' in cambios) {
+            const e = cambios.estado;
+            if (e === 'Entregado') return 'Entregado';
+            if (e === 'Cancelado') return 'Cancelado';
+            return (p && p.pagoestado === 'Pagado') ? 'Confirmado' : 'Pendiente';
+        }
+        if ('pagoestado' in cambios) return cambios.pagoestado === 'Pagado' ? 'Confirmado' : 'Pendiente';
+        return null;
+    }
+    async function guardarEstado(p, est) {
+        const v = p._v;
+        if (v.fuente === 'mp') await ok({ action: 'update', tab: 'Pedidos', id: v.mpId, estado: est });
+        else await ok({ action: 'ext_pedido_update', row: String(v.row), campo: 'estado', valor: est, orderNumber: v.orden });
+        v.est = est;
+    }
+
+    // ═════════════ CLIENTES ═════════════
+    const norm = s => String(s || '').trim().toLowerCase();
+    const tel = s => String(s || '').replace(/\D/g, '').slice(-8);
+    function unirClientes(fichas, peds) {
+        const lista = fichas.map(c => ({ empresa: '', tipo: '', ...c }));
+        const buscar = p => lista.find(c => (p.email && norm(c.email) === norm(p.email)) || (tel(p.telefono) && tel(c.telefono) === tel(p.telefono))
+            || (!c.email && !c.telefono && p.cliente && norm(c.nombre) === norm(p.cliente)));
+        peds.forEach(p => {
+            let c = buscar(p);
+            if (!c && (p.email || p.telefono || p.cliente)) {
+                c = { id: 'ped:' + (norm(p.email) || tel(p.telefono) || norm(p.cliente)), fecha: p.fecha, nombre: p.cliente, telefono: p.telefono, email: p.email,
+                      empresa: '', ciudad: p._v.localidad || '', notas: '', origen: 'web', tipo: '', _dePedidos: true };
+                lista.push(c);
+            }
+            if (c) p.clienteid = c.id;
+        });
+        return lista;
+    }
+
+    // ═════════════ PRODUCTOS ═════════════
+    // Cada producto de la interfaz guarda sus variantes con la fila real del servidor (_sheet/_row)
+    const grupos = new Map();   // id de la interfaz → { cat, nombre, filas: [...] }
+    function armarProductos(filas, publicos) {
+        const porClave = new Map();
+        filas.forEach(f => { const k = f._sheet + '|' + String(f.nombre).trim(); if (!porClave.has(k)) porClave.set(k, []); porClave.get(k).push(f); });
+        const pub = new Map((publicos || []).map(p => [norm(p.categoria) + '|' + norm(p.nombre), p]));
+        const cats = {}; let id = 0; grupos.clear();
+        const lista = [...porClave.values()].map(fs => {
+            const f0 = fs[0], cat = f0._sheet, nombre = String(f0.nombre).trim(), k = slug(cat); cats[k] = cat;
+            const p = pub.get(norm(cat) + '|' + norm(nombre));
+            const fotosVar = f => (f.imagenes && f.imagenes.length ? f.imagenes : (f.imagen ? [f.imagen] : [])).map(sinHash);
+            const imgs = (p && p.imagenes && p.imagenes.length ? p.imagenes : fotosVar(f0)).map(sinHash);
+            id++; grupos.set(id, { cat, nombre, filas: fs });
+            return { id, name: nombre, category: k, price: num(f0.precio), icon: 'fa-box', badge: '', imgs, folder: nombre, catFolder: cat,
+                desc: f0.descripcion || (p && p.descripcion) || '',
+                variantes: fs.length === 1 && !String(f0.color || '').trim() && !String(f0.talle || '').trim() ? [] : fs.map(f => ({
+                    nombre: [f.color, f.talle].map(x => String(x || '').trim()).filter(Boolean).join(' · '),
+                    precio: num(f.precio), stock: f.stock === true || f.stock === 'true' || f.stock === 'TRUE', fotos: fotosVar(f), _f: f })) };
+        });
+        window.SANOU_PRODUCTOS = lista; window.SANOU_CAT_NAMES = cats; window.SANOU_EXTRA = { categorias: [], productos: [] };
+        return lista.map(cp => {
+            const fs = grupos.get(cp.id).filas, f0 = fs[0];
+            const conStock = fs.some(f => f.stock === true || f.stock === 'true' || f.stock === 'TRUE');
+            return { nombre: cp.name, precio: num(f0.precio), stock: conStock, ml: '', destacado: !!f0.destacado && f0.destacado !== 'false',
+                     costousd: '', cantidad: fs.length === 1 && f0.cantidad !== '' && f0.cantidad != null ? num(f0.cantidad) : '', sku: f0.sku || '' };
+        });
+    }
+    const grupoPorNombre = n => { for (const [id, g] of grupos) if (norm(g.nombre) === norm(n)) return { id, ...g }; return null; };
+    const campoFila = (f, campo, valor) => ok({ action: 'ext_producto_update', sheet: f._sheet, row: String(f._row), campo, valor: String(valor) });
+    const esStock = f => f.stock === true || f.stock === 'true' || f.stock === 'TRUE';
+
+    async function guardarCampoProducto(p) {
+        const nombre = p.nombre, g = grupoPorNombre(nombre); if (!g) fallo(null, 'No encontré el producto: tocá actualizar.');
+        const campo = Object.keys(p).find(k => !['action', 'tab', 'nombre'].includes(k)), valor = p[campo], f0 = g.filas[0];
+        if (campo === 'precio') {
+            const nuevo = num(valor); if (!nuevo) fallo(null, 'El precio tiene que ser mayor a $0');
+            const viejo = num(f0.precio);   // cambian las variantes que tenían el mismo precio que la principal
+            for (const f of g.filas) if (num(f.precio) === viejo) { await campoFila(f, 'precio', nuevo); f.precio = nuevo; }
+        } else if (campo === 'stock') {
+            const on = valor === true || valor === 'true';
+            if (!on) { for (const f of g.filas) if (esStock(f)) { await campoFila(f, 'stock', false); f.stock = false; } }
+            else if (!g.filas.some(esStock)) { await campoFila(f0, 'stock', true); f0.stock = true; }
+        } else if (campo === 'cantidad') { await campoFila(f0, 'cantidad', String(valor).replace(/[^\d]/g, '')); f0.cantidad = valor; }
+        else if (campo === 'sku') { await campoFila(f0, 'sku_costo', valor); f0.sku = valor; }
+        else if (campo === 'destacado') { await campoFila(f0, 'destacado', valor ? 'true' : 'false'); }
+        else if (campo === 'nombre') { await campoFila(f0, 'nombre', valor); g.filas.forEach(f => f.nombre = valor); }
+        return { ok: true };
+    }
+
+    // ═════════════ FOTOS DEL PRODUCTO ═════════════
+    const cpPorFolder = (cf, fo) => (window.SANOU_PRODUCTOS || []).find(x => x.folder === fo && (!cf || x.catFolder === cf));
+    async function fotosSet(cp, urls) {
+        const r = await ok({ action: 'producto_fotos_set', categoria: cp.catFolder, nombre: cp.folder, urls: JSON.stringify(urls) }, 'No se pudieron guardar las fotos');
+        cp.imgs = (r.fotos || urls).map(sinHash); return r;
+    }
+    // La interfaz llama a esta función al subir (antes, en la maqueta, quedaba en memoria)
+    window.maqFotoAgregar = async function (folder, dataUrl) {
+        const cp = cpPorFolder(_fotosProd && _fotosProd.cf, folder); if (!cp) throw new Error('No encontré el producto');
+        const r = await ok({ action: 'producto_foto_subir', categoria: cp.catFolder, nombre: cp.folder, data: dataUrl }, 'No se pudo subir la foto');
+        cp.imgs = (r.fotos || cp.imgs.concat(r.url ? [r.url] : [])).map(sinHash);
+    };
+
+    // ═════════════ TRADUCTOR ═════════════
+    let _borrados = [];   // productos sacados de la web (papelera de 3 días)
+    async function leer(p) {
+        const a = p && p.action;
+        if (a === 'inicio') {
+            const [rp, rc, rx] = await Promise.all([
+                vsb({ action: 'ext_pedidos_listar', todos: 1 }),
+                vsb({ action: 'list', tab: 'Clientes' }),
+                vsb({ action: 'ext_productos_list' })]);
+            if (!Array.isArray(rp)) return { ok: false, error: (rp && rp.error) || 'No se pudieron leer los pedidos' };
+            const peds = rp.filter(r => String(r.estado || '').trim() !== 'Eliminado').map(aPedido)
+                .sort((x, y) => String(y.fecha).localeCompare(String(x.fecha)));
+            const clis = unirClientes((rc && rc.rows) || [], peds);
+            let prods = [];
+            if (rx && rx.rows) { try { await cargarProductos(); } catch (e) {} prods = armarProductos(rx.rows, typeof PRODUCTOS !== 'undefined' ? PRODUCTOS : []); }
+            return { ok: true, datos: { Pedidos: peds, Clientes: clis, Seguimientos: [], Cotizaciones: [], Leads: [], productos: prods } };
+        }
+        if (a === 'list') {
+            if (p.tab === 'Pedidos') { const r = await leer({ action: 'inicio' }); return { ok: r.ok, rows: r.ok ? r.datos.Pedidos : [] }; }
+            if (p.tab === 'Clientes') { const r = await leer({ action: 'inicio' }); return { ok: r.ok, rows: r.ok ? r.datos.Clientes : [] }; }
+            return { ok: true, rows: [] };
+        }
+        if (a === 'productos_list') {
+            const rx = await vsb({ action: 'ext_productos_list' }); if (!rx || !rx.rows) return { ok: false, rows: [] };
+            return { ok: true, rows: armarProductos(rx.rows, typeof PRODUCTOS !== 'undefined' ? PRODUCTOS : []) };
+        }
+        if (a === 'fotos_list') { const cp = cpPorFolder(p.catFolder, p.folder); return { ok: true, fotos: cp ? cp.imgs.slice() : [] }; }
+        if (a === 'panel_login') return vsbLogin(p.h);
+        if (a === 'panel_logout') { await vsbSalir(); return { ok: true }; }
+        if (a === 'push_token') return { ok: true, pt: '' };
+        if (a === 'push_baja') return vsb({ action: 'push_desuscribir', endpoint: p.endpoint });
+        if (a === 'comprobante_ver') return { ok: false, error: 'abrir' };
+        return { ok: true, rows: [] };   // secciones que VSB no usa (cotizaciones, leads, mayorista…)
+    }
+
+    async function escribir(p) {
+        const a = p && p.action, tab = p && p.tab;
+        // ── Pedidos ──
+        if (tab === 'Pedidos' && a === 'update') {
+            const ped = pedidoPorId(p.id); if (!ped) fallo(null, 'No encontré la compra: tocá actualizar.');
+            const est = estadoVsb(ped, p);
+            if (est && est !== ped._v.est) await guardarEstado(ped, est);
+            const otros = Object.keys(p).filter(k => !['action', 'tab', 'id', 'estado', 'pagoestado', 'costo'].includes(k));
+            if (otros.length && ped._v.fuente === 'mp') {   // venta cargada a mano: el resto de los datos se guarda igual
+                const datos = {}; otros.forEach(k => datos[k] = p[k]);
+                await ok({ action: 'update', tab: 'Pedidos', id: ped._v.mpId, ...datos });
+            }
+            return { ok: true, updated: true };
+        }
+        if (tab === 'Pedidos' && a === 'delete') {
+            const ped = pedidoPorId(p.id); if (!ped) return { ok: true, deleted: true };
+            await guardarEstado(ped, 'Eliminado'); return { ok: true, deleted: true };
+        }
+        if (tab === 'Pedidos' && a === 'add') {
+            const est = p.estado === 'Entregado' ? 'Entregado' : p.estado === 'Cancelado' ? 'Cancelado' : (p.pagoestado === 'Pagado' || !p.pagoestado) ? 'Confirmado' : 'Pendiente';
+            const r = await ok({ action: 'add', tab: 'Pedidos', cliente: p.cliente || '', telefono: p.telefono || '', detalle: p.detalle || '', monto: p.monto || '',
+                estado: est, notas: p.notas || '', ...(p.conocio ? { conocio: p.conocio } : {}), ...(p.clienteid && !/^ped:/.test(p.clienteid) ? { clienteid: p.clienteid } : {}) });
+            return { ok: true, id: 'mp:' + r.id };
+        }
+        // ── Clientes ──
+        if (tab === 'Clientes' && (a === 'add' || a === 'update' || a === 'delete')) {
+            const { action, tab: _t, id, ...datos } = p;
+            if (a === 'delete') { if (/^ped:/.test(id)) return { ok: true, deleted: true }; return ok({ action: 'delete', tab: 'Clientes', id }); }
+            if (a === 'update' && !/^ped:/.test(id)) return ok({ action: 'update', tab: 'Clientes', id, ...datos });
+            delete datos.cid;
+            return ok({ action: 'add', tab: 'Clientes', ...datos });
+        }
+        // ── Productos ──
+        if (a === 'productos_save') return guardarCampoProducto(p);
+        if (a === 'prod_editar') {
+            const g = grupos.get(Number(p.id)); if (!g) fallo(null, 'No encontré el producto');
+            if (p.desc != null) await campoFila(g.filas[0], 'descripcion', p.desc);
+            return { ok: true };
+        }
+        if (a === 'prod_agregar') {
+            const cat = (window.SANOU_CAT_NAMES || {})[p.categoria] || p.categoria;
+            const r = await ok({ action: 'ext_producto_agregar', sheet: cat, nombre: p.nombre, precio: p.precio, stock: 1 });
+            return { ok: true, id: r.id };
+        }
+        if (a === 'prod_borrar') {   // va a la papelera: se puede recuperar 3 días
+            const g = grupos.get(Number(p.id)); if (!g) fallo(null, 'No encontré el producto');
+            for (const f of g.filas) await ok({ action: 'ext_producto_eliminar', sheet: f._sheet, row: String(f._row), nombre: g.nombre });
+            _borrados.push(g.nombre); return { ok: true };
+        }
+        if (a === 'prod_restaurar') {
+            const cp = (window.SANOU_BORRADOS || []).find(x => String(x.id) === String(p.id));
+            const pap = await ok({ action: 'ext_productos_papelera' });
+            const ids = (pap.items || []).filter(it => cp && norm(it.nombre) === norm(cp.name)).map(it => it.id);
+            if (!ids.length) fallo(null, 'Ya no está en la papelera (pasaron más de 3 días)');
+            await ok({ action: 'ext_producto_restaurar', ids: ids.join(',') }); return { ok: true };
+        }
+        if (a === 'cat_agregar') { await ok({ action: 'ext_categoria_agregar', nombre: p.nombre }); return { ok: true, id: slug(p.nombre) }; }
+        if (a === 'fotos_orden') { const cp = cpPorFolder(p.catFolder, p.folder); if (!cp) fallo(); return fotosSet(cp, String(p.orden).split(',').filter(Boolean)); }
+        if (a === 'foto_borrar') { const cp = cpPorFolder(p.catFolder, p.folder); if (!cp) fallo(); return fotosSet(cp, cp.imgs.filter(u => u !== p.filename)); }
+        // ── Notificaciones ──
+        if (a === 'push_clave') { const r = await ok({ action: 'push_clave' }); return { ok: true, pub: r.clave }; }
+        if (a === 'push_suscribir') {
+            const r = await ok({ action: 'push_suscribir', endpoint: p.endpoint, panel: window.MODO_OPS ? 'ops' : 'crm', navegador: p.nombre || '' });
+            try { if (r.secreto) await (await caches.open('vsb-push-estado')).put('/secreto', new Response(r.secreto)); } catch (e) {}
+            return { ok: true, pt: '' };
+        }
+        if (a === 'push_probar') return ok({ action: 'push_probar' });
+        return { ok: true };
+    }
+
+    // ═════════════ VARIANTES Y DESCRIPCIÓN (editor-producto.js) ═════════════
+    // El editor cambia en pantalla al instante; acá se guarda y, si falla, vuelve como estaba.
+    function engancharEditor() {
+        const aviso = (t) => { try { avisoMaq(t); } catch (e) { alert(t); } };
+        const partes = n => { const [c, ...t] = String(n || '').split(' · '); return { color: c.trim(), talle: t.join(' · ').trim() }; };
+        const filaDe = (id, k) => { const cp = _prodPorId(id); return cp && cp.variantes[k]; };
+        const _cambiar = window.varCambiar;
+        window.varCambiar = async function (id, k, campo, valor) {
+            const v = filaDe(id, k); if (!v) return;
+            const antes = { ...v }; _cambiar(id, k, campo, valor);
+            try {
+                if (!v._f) {   // variante nueva: se crea en el servidor cuando tiene nombre
+                    if (campo !== 'nombre' || !v.nombre) return;
+                    const g = grupos.get(Number(id)), f0 = g.filas[0];
+                    const r = await ok({ action: 'ext_variante_agregar', sheet: f0._sheet, row: String(f0._row), nombre: g.nombre, color: v.nombre, precio: String(v.precio || num(f0.precio)), sku: '' });
+                    v._f = { _sheet: f0._sheet, _row: '', nombre: g.nombre, color: v.nombre, precio: v.precio, stock: true };
+                    aviso('Variante creada. Tocá actualizar para editarla más.');
+                    return r;
+                }
+                if (campo === 'precio') { await campoFila(v._f, 'precio', v.precio); v._f.precio = v.precio; }
+                else if (campo === 'stock') { await campoFila(v._f, 'stock', !!valor); v._f.stock = !!valor; }
+                else if (campo === 'nombre') { const n = partes(v.nombre); await campoFila(v._f, 'color', n.color); if (n.talle !== String(v._f.talle || '').trim()) await campoFila(v._f, 'talle', n.talle); v._f.color = n.color; v._f.talle = n.talle; }
+            } catch (e) { Object.assign(v, antes); varRepintar(id); aviso('No se guardó: ' + e.message); }
+        };
+        const _borrar = window.varBorrar;
+        window.varBorrar = function (id, k) {
+            const cp = _prodPorId(id), v = cp && cp.variantes[k]; if (!v) return;
+            _borrar(id, k);   // se va de la pantalla con «Deshacer» por 5 s; recién ahí se borra (va a la papelera 3 días)
+            setTimeout(async () => {
+                if (cp.variantes.includes(v) || !v._f || !v._f._row) return;   // la recuperó con «Deshacer» o nunca se guardó
+                try { await ok({ action: 'ext_producto_eliminar', sheet: v._f._sheet, row: String(v._f._row), nombre: cp.name }); }
+                catch (e) { cp.variantes.splice(Math.min(k, cp.variantes.length), 0, v); varRepintar(id); aviso('No se borró: ' + e.message); }
+            }, 5200);
+        };
+        const _precioTodas = window.varPrecioTodas;
+        window.varPrecioTodas = function (id, btn) {
+            _precioTodas(id, btn);
+            const caja = btn.closest('.var-blk').querySelector('.var-todas'); if (!caja) return;
+            const okBtn = caja.querySelector('.var-todas-ok'), aplicar = okBtn.onclick;
+            const guardar = async () => {
+                const cp = _prodPorId(id), antes = cp.variantes.map(v => v.precio); aplicar();
+                try { for (const v of cp.variantes) if (v._f && num(v._f.precio) !== v.precio) { await campoFila(v._f, 'precio', v.precio); v._f.precio = v.precio; } }
+                catch (e) { cp.variantes.forEach((v, i) => v.precio = antes[i]); varRepintar(id); aviso('No se guardó: ' + e.message); }
+            };
+            okBtn.onclick = guardar;
+            caja.querySelector('input').onkeydown = e => { if (e.key === 'Enter') guardar(); if (e.key === 'Escape') caja.remove(); };
+        };
+        window.varFotoArchivo = async function (id, k, file) {
+            const cp = _prodPorId(id), v = cp && cp.variantes[k];
+            if (!v || !file || !/^image\//.test(file.type)) return;
+            if (!v._f || !v._f._row) { aviso('Tocá actualizar antes de ponerle foto a esta variante.'); return; }
+            aviso('Subiendo foto…');
+            try {
+                const data = await redimensionarImg(file, 1600, 0.88);
+                const r = await ok({ action: 'variante_foto_subir', sheet: v._f._sheet, row: String(v._f._row), color: v._f.color || '', data });
+                v.fotos = (r.fotos || [r.url].concat(v.fotos || [])).filter(Boolean).map(sinHash); varRepintar(id); aviso('Foto agregada');
+            } catch (e) { aviso('No se subió la foto: ' + e.message); }
+        };
+        const _descGuardar = window.descGuardar;
+        window.descGuardar = async function (id) {
+            const cp = _prodPorId(id); if (!cp) return;
+            const antes = cp.desc; _descGuardar(id);
+            try { await campoFila(grupos.get(Number(id)).filas[0], 'descripcion', cp.desc); }
+            catch (e) { cp.desc = antes; const el = document.getElementById('descblk-' + id); if (el) el.innerHTML = descVer(cp); aviso('No se guardó la descripción: ' + e.message); }
+        };
+    }
+
+    // ═════════════ AJUSTES DE LA INTERFAZ PARA VSB ═════════════
+    function ajustarInterfaz() {
+        // Datos para la mensajería: un dato por renglón, sin los productos (igual que el CRM anterior)
+        window.datosPedidoTxt = function (p) {
+            const v = p._v || {}, L = [], add = (k, x) => { if (x) L.push(k + ': ' + x); };
+            add('Nombre y apellido', p.cliente); add('DNI', p.dni); add('Teléfono', p.telefono); add('Email', p.email);
+            if (p.envio === 'Sí') {
+                add('Dirección', [v.calle, v.numero].filter(Boolean).join(' ') || v.direccion); add('Piso/Depto', v.piso);
+                add('Localidad', v.localidad); add('Provincia', v.provincia); add('Código postal', v.cp);
+            }
+            add('Entrega', v.entrega || (p.envio === 'Sí' ? p.entrega : 'Retira en el depósito')); add('Nota', v.nota);
+            return L.join('\n');
+        };
+        // Los comprobantes de VSB son links (Drive): se abren en otra pestaña
+        window.verComprobante = url => { if (/^https?:/.test(url)) window.open(url, '_blank', 'noopener'); };
+        window.cargarComprobantesMini = function (cont) {
+            (cont || document).querySelectorAll('.pw-comp-mini[data-comp]').forEach(el => {
+                const u = el.dataset.comp;
+                el.innerHTML = /^https?:/.test(u) ? `<a class="panel-btn-add" href="${u.replace(/"/g, '&quot;')}" target="_blank" rel="noopener"><i class="fas fa-receipt"></i> Abrir el comprobante</a>` : '';
+            });
+        };
+        window.copiarLinkProducto = function (id, btn) {
+            const cp = (window.SANOU_PRODUCTOS || []).find(x => x.id === id); if (!cp) return;
+            copiarLink('https://virtualshopbaires.com.ar/producto/' + slug(cp.name) + '/', btn);
+        };
+        // La clave se manda tal cual al servidor de VSB (que la compara con la suya); acá no se calcula nada
+        window.huella = async t => t;
+        const _salir = window.cerrarSesionPanel;
+        window.cerrarSesionPanel = async function () { try { await vsbSalir(); } catch (e) {} return _salir(); };
+    }
+
+    function cargar(src) { return new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = rej; document.body.appendChild(s); }); }
+    let arrancado = false;
+    async function arrancar() {
+        if (arrancado) return; arrancado = true;
+        // Sin sesión en esta pestaña ni dispositivo de confianza: aparece la clave
+        const hay = await vsbSesionInicial().catch(() => false);
+        try { if (hay) localStorage.setItem('sanou_panel_ok', String(Date.now() + 864e5)), localStorage.setItem('sanou_auth', 'vsb');
+              else localStorage.removeItem('sanou_panel_ok'); } catch (e) {}
+        await cargar('panel.js?v=1');
+        await cargar('editor-producto.js?v=3');
+        window.crm = leer;
+        window.crmW = async p => { const r = await escribir(p); if (r && r.ok === false) fallo(r); return r; };
+        ajustarInterfaz(); engancharEditor();
+        await cargar('panel-mejoras.js?v=1');
+        document.dispatchEvent(new Event('DOMContentLoaded'));
+        try { pintarBotonNoti(); } catch (e) {}
+        if ('serviceWorker' in navigator) navigator.serviceWorker.register('../sw.js', { scope: '../' }).catch(() => {});
+    }
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', arrancar, { once: true }); else arrancar();
+})();

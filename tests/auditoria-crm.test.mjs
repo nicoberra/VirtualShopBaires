@@ -178,7 +178,7 @@ const pedidos = gs => {
 {
   const { gs, db } = crearEntorno();
   const largo = (c, k) => c.repeat(k);
-  const r = gs.crearPedido({ nombre: largo("N", 500), apellido: largo("A", 500), email: "ana@test.local", telefono: largo("1", 200),
+  const r = gs.crearPedido({ conocio: "Mercado Libre", nombre: largo("N", 500), apellido: largo("A", 500), email: "ana@test.local", telefono: largo("1", 200),
     dni: largo("2", 100), metodoEntrega: largo("E", 500), metodoPago: "transferencia", provincia: largo("P", 300), localidad: largo("L", 300),
     calle: largo("C", 500), numeroCalle: largo("9", 100), piso: largo("X", 100), cp: largo("7", 100), observaciones: largo("o", 5000),
     productos: [silla("Azul")], envioZona: "" });

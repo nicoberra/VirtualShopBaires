@@ -82,7 +82,7 @@ const BASE = {
 
 let n = 0;
 const ok = (msg) => { n++; console.log("  ✓", msg); };
-const pedidoBase = (extra = {}) => ({
+const pedidoBase = (extra = {}) => ({ conocio: "Web / Google",
   action: "createOrder", nombre: "Ana", apellido: "Test", email: "ana@test.local", telefono: "11", dni: "1", metodoEntrega: "retiro",
   metodoPago: "transferencia", provincia: "CABA", localidad: "CABA", calle: "x", numeroCalle: "1", cp: "1000",
   productos: [{ nombre: "Silla Plegable Director", categoria: "Camping", qty: 1, precio: 1 }], envioZona: "", subtotal: 1, descuento: 0, total: 1, ...extra,

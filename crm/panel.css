@@ -2275,3 +2275,12 @@ html.arrastrando-foto, html.arrastrando-foto * { cursor: grabbing !important; us
 .ped-reembolso { flex-basis: 100%; color: var(--yellow); font-weight: 600; }
 .cli-recurrente { display: inline-block; margin-left: 6px; padding: 1px 8px; border-radius: 999px; background: rgba(22,163,74,.12); color: var(--green); font-size: .72rem; font-weight: 700; vertical-align: middle; }
 .ped-mas { display: flex; justify-content: center; padding: 14px; }
+
+/* «¿Cómo nos conoció?» (v44): campo de «Nueva venta» y resumen de ventas por canal */
+.form-group[hidden] { display: none; }
+#sec-pedidos .sec-header .btn-primary { margin-left: auto; }
+.conocio-chip { cursor: default; }
+.conocio-chip:hover { border-color: var(--border); color: inherit; }
+.conocio-pct { color: var(--text2); font-size: .78em; font-variant-numeric: tabular-nums; }
+.conocio-det { color: var(--text2); font-size: .82em; }
+.conocio-sin { opacity: .75; }

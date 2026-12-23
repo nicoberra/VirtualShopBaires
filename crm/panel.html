@@ -14,7 +14,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800&display=swap">
-  <link rel="stylesheet" href="panel.css?v=67">
+  <link rel="stylesheet" href="panel.css?v=68">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
 </head>
 <body>
@@ -176,6 +176,7 @@
     <section id="sec-pedidos" class="sec">
       <div class="sec-header">
         <h1 class="sec-title">Pedidos</h1>
+        <button class="btn-primary" onclick="abrirModalPedido()" title="Cargar una venta que no entró por la web"><i class="fa-solid fa-plus"></i> Nueva venta</button>
         <button class="btn-refresh" id="btn-refresh-ped" onclick="refreshPedidos()" title="Actualizar pedidos"><i class="fa-solid fa-rotate-right"></i></button>
       </div>
       <div class="toolbar">
@@ -205,6 +206,7 @@
         <button class="cat-chip"              data-p="todos"  onclick="setPedPeriodo('todos')">Todos</button>
       </div>
       <div id="ped-origen-resumen" style="padding:0 0 10px"></div>
+      <div id="ped-conocio-resumen" style="padding:0 0 10px"></div>
       <div class="card table-wrap"><div id="ped-table"></div></div>
     </section>
 
@@ -342,6 +344,25 @@
             <option>En camino</option><option>Entregado</option><option>Cancelado</option>
           </select>
         </div>
+      </div>
+      <div class="form-group">
+        <label for="mped-conocio">¿Cómo nos conoció? *</label>
+        <select id="mped-conocio" class="sel" onchange="conocioCampoCambio('mped-conocio')">
+          <option value="">Elegí una opción</option>
+          <option>Mercado Libre</option><option>Redes sociales</option><option>Web / Google</option>
+          <option>Facebook</option><option>Conocidos</option><option>Otros</option>
+        </select>
+      </div>
+      <div class="form-group" id="mped-conocio-red-wrap" hidden>
+        <label for="mped-conocio-red">¿En qué red? *</label>
+        <select id="mped-conocio-red" class="sel">
+          <option value="">Elegí la red</option>
+          <option>Instagram</option><option>TikTok</option><option>YouTube</option><option value="Otra">Otra</option>
+        </select>
+      </div>
+      <div class="form-group" id="mped-conocio-otro-wrap" hidden>
+        <label for="mped-conocio-otro">Contanos cómo *</label>
+        <input type="text" id="mped-conocio-otro" maxlength="80" placeholder="Ej: lo vio en el local, la radio…">
       </div>
       <div class="form-group"><label>Notas</label><textarea id="mped-notas" rows="2" placeholder="Observaciones…"></textarea></div>
       <!-- Comprobante de transferencia -->
@@ -552,7 +573,8 @@
 <script src="pedido-contacto.js?v=7"></script>
 <script src="bandeja-hoy.js?v=1"></script>
 <script src="origen-venta.js?v=2"></script>
-<script src="panel.js?v=47"></script>
+<script src="conocio.js?v=1"></script>
+<script src="panel.js?v=48"></script>
 <script src="version-crm.js?v=4"></script>
 <script src="orden-fotos.js?v=1"></script>
 <script src="productos-crm.js?v=47"></script>

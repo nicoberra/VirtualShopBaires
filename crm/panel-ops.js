@@ -881,6 +881,7 @@ function renderPedidos(list) {
       ${typeof productosPedidoHTML === 'function' ? productosPedidoHTML(p) : (p.productos ? `<div style="flex-basis:100%"><span class="ped-label">Productos:</span> ${hx(p.productos)}</div>` : '')}
       ${_comprobante(p) ? `<div><a href="${/^https?:\/\//i.test(_comprobante(p)) ? hx(_comprobante(p)) : '#'}" target="_blank" rel="noopener" class="btn-secondary btn-sm" style="text-decoration:none"><i class="fa-solid fa-receipt"></i> Ver comprobante de pago</a></div>` : ''}
       ${_notasSinComprobante(p) ? `<div><span class="ped-label">Notas:</span> ${hx(_notasSinComprobante(p))}</div>` : ''}
+      ${typeof conocioTexto === 'function' && conocioTexto(p.conocio) ? `<div><span class="ped-label">Cómo nos conoció:</span> ${hx(conocioTexto(p.conocio))}</div>` : ''}
       ${(p.subtotal && Number(p.descuento) > 0) ? `<div><span class="ped-label">Subtotal:</span> $${Number(p.subtotal).toLocaleString('es-AR')} · <span class="ped-label">Descuento:</span> -$${Number(p.descuento).toLocaleString('es-AR')}</div>` : ''}
       ${typeof avisoComprobanteHTML === 'function' && !['Confirmado', 'En camino', 'Entregado', 'Cancelado', 'Eliminado'].includes(p.estado || 'Pendiente') ? `<div style="flex-basis:100%">${avisoComprobanteHTML(p)}</div>` : ''}
       ${typeof reembolsoParcialHTML === 'function' ? reembolsoParcialHTML(p) : ''}

@@ -109,7 +109,9 @@ var TABS = {
     { k:'obs',         h:'Notas cliente' },
     // Agregadas al final (v38): costo del envío cobrado (no es ganancia) y número de seguimiento del correo
     { k:'envio',       h:'Envío'        },
-    { k:'seguimiento', h:'Seguimiento'  }
+    { k:'seguimiento', h:'Seguimiento'  },
+    // Agregada al final (v44): «¿Cómo nos conociste?» del checkout o del pedido cargado a mano en el CRM
+    { k:'conocio',     h:'Cómo nos conoció' }
   ],
   // Botón de arrepentimiento (ley de defensa del consumidor): un pedido por fila, con código ARR-…
   'Arrepentimientos': [
@@ -221,11 +223,12 @@ function manejar(e) {
     else if (accion === 'ext_pedido_comprobante') out = extPedidoComprobante(p);
     else if (accion === 'leads_list')           out = leadsListar();
     else if (accion === 'createOrder')          out = crearPedido(p);
+    else if (accion === 'conocio_consultar')    out = conocioConsultar(p);   // checkout: ¿le preguntamos «¿Cómo nos conociste?»?
     else if (accion === 'stock_revisar')        out = stockRevisarListar();
     else if (accion === 'stock_revisado')       out = stockMarcarRevisado(p);
     else if (accion === 'arrepentimiento')      out = arrepentimientoCrear(p);
     else if (accion === 'capi_probar')          out = _capiProbar(p);
-    else if (accion === 'version')              out = { ok:true, version: 'v43-precio-mp-push' };
+    else if (accion === 'version')              out = { ok:true, version: 'v44-como-nos-conociste' };
     else if (accion === 'aviso_stock')          out = avisoStockGuardar(p);
     else if (accion === 'loginPanel')           out = loginPanel(p);
     else if (accion === 'verifyPanel')          out = verifyPanel(p);
@@ -757,6 +760,7 @@ function agregar(tab, p, sinAviso) {
   var sh = hoja(tab);
   var cols = TABS[tab];
   if (p.telefono) p.telefono = limpiarTel(p.telefono);
+  if (tab === 'Pedidos' && p.conocio !== undefined) p.conocio = _conocioLimpio(p.conocio);
 
   // Clientes: deduplicar por email → teléfono → nombre
   if (tab === 'Clientes') {
@@ -810,6 +814,7 @@ function actualizar(tab, p) {
   var cols = TABS[tab];
   if (p.telefono) p.telefono = limpiarTel(p.telefono);
   if (tab === 'Pedidos' && p.seguimiento !== undefined) p.seguimiento = _limpiarSeguimiento(p.seguimiento);
+  if (tab === 'Pedidos' && p.conocio !== undefined) p.conocio = _conocioLimpio(p.conocio);
   var datos = sh.getDataRange().getValues();
 
   for (var i = 1; i < datos.length; i++) {
@@ -1559,6 +1564,94 @@ function _precioCatalogo(cache, categoria, nombre, color, talle) {
   return null;
 }
 
+// ─── ¿CÓMO NOS CONOCISTE? (v44) ──────────────────────────────
+// Pregunta obligatoria del checkout, solo en la primera compra de cada persona (por email o teléfono): si ya
+// respondió en un pedido anterior (web o cargado a mano en el CRM), se usa esa respuesta y no se pregunta.
+// Se guarda como «Mercado Libre», «Redes sociales · Instagram» u «Otros · <texto>».
+var CONOCIO_OPCIONES = ['Mercado Libre', 'Redes sociales', 'Web / Google', 'Facebook', 'Conocidos', 'Otros'];
+var CONOCIO_REDES = ['Instagram', 'TikTok', 'YouTube', 'Otra'];
+function _conocioLimpio(v) {
+  var s = String(v == null ? '' : v).replace(/[\u0000-\u001f<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 140);
+  if (!s) return '';
+  var i = s.indexOf(' · '), base = (i < 0 ? s : s.slice(0, i)).trim(), extra = i < 0 ? '' : s.slice(i + 3).trim();
+  var igual = function(a, b) { return String(a).toLowerCase() === String(b).toLowerCase(); };
+  var op = CONOCIO_OPCIONES.filter(function(o) { return igual(o, base); })[0];
+  if (!op) return '';
+  if (op === 'Redes sociales') {
+    var red = CONOCIO_REDES.filter(function(r) { return igual(r, extra); })[0];
+    return red ? op + ' · ' + red : '';
+  }
+  if (op === 'Otros') {
+    extra = extra.slice(0, 80).trim();
+    return extra.length >= 2 ? op + ' · ' + extra : '';
+  }
+  return op;
+}
+function _msFechaPedido(f) {
+  if (f instanceof Date) return f.getTime();
+  if (f && typeof f === 'object' && f.$d) f = f.$d;
+  var m = /^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2}))?/.exec(String(f || ''));
+  return m ? new Date(+m[1], +m[2] - 1, +m[3], +(m[4] || 0), +(m[5] || 0)).getTime() : 9e15;
+}
+// Respuesta más vieja que dio esta persona (por email o teléfono), o '' si nunca respondió.
+// Cuentan todos los pedidos menos los eliminados (pruebas y duplicados).
+function _conocioPrevio(email, telefono) {
+  var em = String(email || '').trim().toLowerCase(), tel = _soloDig(telefono).slice(-10);
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)) em = '';
+  if (tel.length < 8) tel = '';
+  if (!em && !tel) return '';
+  var coincide = function(e, t) {
+    return (em && String(e || '').trim().toLowerCase() === em) || (tel && _soloDig(t).slice(-10) === tel);
+  };
+  var borrado = function(est) { return /elimin/i.test(String(est || '')); };
+  var mejor = null;
+  var ver = function(valor, cuando) {
+    var v = _conocioLimpio(valor); if (!v) return;
+    var t = _msFechaPedido(cuando);
+    if (!mejor || t < mejor.t) mejor = { v: v, t: t };
+  };
+  var ssO = ss();
+  var sh = ssO.getSheetByName('Pedidos externos') || ssO.getSheetByName('Pedidos Externos');
+  if (sh && sh.getLastRow() >= 2) {
+    var d = sh.getDataRange().getValues(), ix = _mapaPedidos(d[0]);
+    if (ix.conocio !== undefined) {
+      var col = function(r, k) { return ix[k] === undefined ? '' : d[r][ix[k]]; };
+      for (var r = 1; r < d.length; r++)
+        if (!borrado(col(r, 'estado')) && coincide(col(r, 'email'), col(r, 'telefono'))) ver(col(r, 'conocio'), col(r, 'timestamp'));
+    }
+  }
+  var shM = ssO.getSheetByName('Pedidos');
+  if (shM && shM.getLastRow() >= 2) {
+    var cols = TABS['Pedidos'].map(function(c) { return c.k; });
+    var dm = shM.getDataRange().getValues();
+    var iN = cols.indexOf('notas'), iE = cols.indexOf('estado'), iT = cols.indexOf('telefono'), iC = cols.indexOf('conocio'), iF = cols.indexOf('fecha');
+    for (var m = 1; m < dm.length; m++) {
+      if (borrado(dm[m][iE]) || !dm[m][iC]) continue;
+      var emM = (String(dm[m][iN] || '').match(/email: ([^\s·]+)/) || [])[1] || '';
+      if (coincide(emM, dm[m][iT])) ver(dm[m][iC], dm[m][iF]);
+    }
+  }
+  return mejor ? mejor.v : '';
+}
+// Para el pedido: { valor } o { error } (el pedido no se crea y el checkout muestra la pregunta)
+function _conocioPedido(p) {
+  var previo = _conocioPrevio(p.email, p.telefono);
+  if (previo) return { valor: previo };
+  // Checkout viejo (abierto antes de la v44, no manda el campo): el pedido entra igual, sin el dato
+  if (p.conocio === undefined || p.conocio === null) return { valor: '' };
+  var v = _conocioLimpio(p.conocio);
+  if (!v) return { error: 'Contanos cómo nos conociste (está en «Tus datos») y volvé a tocar el botón.' };
+  return { valor: v };
+}
+// Pública: solo dice si hay que preguntar (sí/no), nunca la respuesta guardada. Ante cualquier duda o abuso, pregunta.
+function conocioConsultar(p) {
+  var em = String(p.email || '').trim().toLowerCase(), tel = _soloDig(p.telefono);
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em) && tel.length < 8) return { ok:true, pedir:true };
+  if (!_limite('conocio_' + _md5(em + '|' + tel.slice(-10)), 20, 600) || !_limite('conocio_todos', 600, 600)) return { ok:true, pedir:true };
+  try { return { ok:true, pedir: !_conocioPrevio(em, tel) }; }
+  catch (e) { return { ok:true, pedir:true }; }
+}
+
 // ─── CUPONES (v40) ───────────────────────────────────────────
 // GRACIAS10: va en la tarjeta de los paquetes de Mercado Libre. 10% en la PRIMERA compra en la web,
 // uno por persona (mail, teléfono o DNI) y se suma al 10% de transferencia (decisiones del dueño, 21/12).
@@ -1733,6 +1826,8 @@ function crearPreferencia(p) {
 
 function _crearPreferenciaCuerpo(p, items, cacheMP, idem) {
   // Precios y envío calculados en el servidor; el precio del navegador se ignora.
+  var conocio = _conocioPedido(p);
+  if (conocio.error) return { ok:false, error: conocio.error, conocio: 'falta' };
   var cupon = _cuponWeb(p);
   if (cupon.error) return { ok:false, error: cupon.error, cupon: 'rechazado' };
   var calc = _calcularPedidoServidor(items, p.envio, 0, true);   // Mercado Pago: contado + 10 %
@@ -1801,7 +1896,8 @@ function _crearPreferenciaCuerpo(p, items, cacheMP, idem) {
     dni:      String(p.dni || '').slice(0, 20),
     entrega:  String(p.entrega || '').slice(0, 120),
     obs:      String(p.obs || '').slice(0, 300),
-    envio:    calc.envio || ''   // el envío cobrado no es ganancia (facturación del CRM)
+    envio:    calc.envio || '',  // el envío cobrado no es ganancia (facturación del CRM)
+    conocio:  conocio.valor
   }, true);
 
   _stockAnotar(ref, calc.items);
@@ -2932,6 +3028,7 @@ var PED_ALIAS = {
   observaciones: ['observaciones'],
   estado:        ['estado', 'estadopedido'],
   utm:           ['utm'],
+  conocio:       ['conocio', 'comonosconocio'],
   seguimiento:   ['seguimiento', 'numeroseguimiento', 'nseguimiento', 'tracking']
 };
 function _normH(h) { return _normKey(h).replace(/\s+/g, ''); }
@@ -3016,8 +3113,11 @@ function extPedidosListar(p) {
         if (!id) continue;
         var notas = String(dm[m][cols.indexOf('notas')] || '');
         var f = dm[m][cols.indexOf('fecha')];
+        // Sin «MercadoPago» en las notas: venta cargada a mano en el CRM (WhatsApp, local, Mercado Libre…)
+        var aMano = !/MercadoPago/i.test(notas);
         result.push({
           fuente:        'mp',
+          manual:        aMano,
           _mpId:         String(id),
           orderNumber:   (notas.match(/ref: ([\w\-]+)/) || [])[1] || String(id),
           timestamp:     (f instanceof Date) ? Utilities.formatDate(f, 'GMT-3', 'yyyy-MM-dd HH:mm') : String(f || ''),
@@ -3026,7 +3126,7 @@ function extPedidosListar(p) {
           email:         (notas.match(/email: ([^\s·]+)/) || [])[1] || '',
           productos:     dm[m][cols.indexOf('detalle')],
           total:         dm[m][cols.indexOf('monto')],
-          metodoPago:    'mercadopago',
+          metodoPago:    aMano ? 'Cargado a mano' : 'mercadopago',
           estado:        dm[m][cols.indexOf('estado')] || 'Pendiente',
           observaciones: notas,
           comprobante:   dm[m][cols.indexOf('comprobante')],
@@ -3037,6 +3137,7 @@ function extPedidosListar(p) {
           obs:           dm[m][cols.indexOf('obs')] || '',
           envio:         _envioPedidoMP(dm[m][cols.indexOf('envio')], dm[m][cols.indexOf('detalle')]),
           seguimiento:   dm[m][cols.indexOf('seguimiento')] || '',
+          conocio:       dm[m][cols.indexOf('conocio')] || '',
           reembolsoParcial: _reembolsoParcialDeNotas(notas)
         });
         var ult = result[result.length - 1];
@@ -3082,7 +3183,7 @@ function crearPedido(p) {
   try {
     var COLS = ['timestamp','orderNumber','nombre','apellido','email','telefono','dni',
                 'metodoEntrega','metodoPago','provincia','localidad','calle','numeroCalle',
-                'piso','cp','productos','subtotal','descuento','total','observaciones','estado','utm'];
+                'piso','cp','productos','subtotal','descuento','total','observaciones','estado','utm','conocio'];
     _recortarPedido(p);   // nadie llena la planilla con textos gigantes (auditoría v37)
 
     var prodsIdem = [];
@@ -3124,6 +3225,8 @@ function crearPedido(p) {
     try { prods = (typeof p.productos === 'string') ? JSON.parse(p.productos) : p.productos; } catch(ex) { prods = []; }
     if (!Array.isArray(prods) || !prods.length) return { ok:false, error:'Carrito vacío' };
     var esTransf = ['transferencia','efectivo'].indexOf(String(p.metodoPago||'').toLowerCase()) >= 0;
+    var conocio = _conocioPedido(p);
+    if (conocio.error) return { ok:false, error: conocio.error, conocio: 'falta' };
     var cupon = _cuponWeb(p);
     if (cupon.error) return { ok:false, error: cupon.error, cupon: 'rechazado' };
     if (cupon.codigo) p.observaciones = ('Cupón ' + cupon.codigo + ' (' + cupon.pct + '%)' + (p.observaciones ? ' | ' + p.observaciones : '')).slice(0, 2000);
@@ -3147,6 +3250,7 @@ function crearPedido(p) {
       if (col === 'estado')      return 'Pendiente';
       if (col === 'productos')   return productosStr;
       if (col === 'utm')         return _utmLimpio(p.utm);
+      if (col === 'conocio')     return conocio.valor;
       return (p[col] !== undefined && p[col] !== null) ? p[col] : '';
     };
     // Escribir cada dato en la columna que corresponde según los encabezados reales

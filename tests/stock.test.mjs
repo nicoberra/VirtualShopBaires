@@ -158,7 +158,7 @@ const items = (q = 1) => [{ nombre: "Silla", categoria: "Camping", color: "Azul"
 {
   const { gs, mp } = crearEntorno();
   assert.equal(gs._fechaMP(Date.UTC(2026, 11, 10, 18, 0, 0)), "2026-12-10T15:00:00.000-03:00");
-  const r = gs.crearPreferencia({ items: JSON.stringify([{ nombre: "Silla", categoria: "Camping", color: "Azul", qty: 1 }]), email: "a@b.com", nombre: "Ana", ref: "vsb-777" });
+  const r = gs.crearPreferencia({ conocio: "Redes sociales · Instagram", items: JSON.stringify([{ nombre: "Silla", categoria: "Camping", color: "Azul", qty: 1 }]), email: "a@b.com", nombre: "Ana", ref: "vsb-777" });
   assert.equal(r.ok, true);
   const pref = JSON.parse(mp.find(x => x.url.includes("/checkout/preferences")).opt.payload);
   assert.equal(pref.expires, true);
@@ -169,7 +169,7 @@ const items = (q = 1) => [{ nombre: "Silla", categoria: "Camping", color: "Azul"
 {
   const pagos = { "555": { id: 555, status: "approved", external_reference: "vsb-555", transaction_amount: 33000 } };
   const { gs, telegram, avisos } = crearEntorno({ pagosMP: pagos });
-  gs.crearPreferencia({ items: JSON.stringify([{ nombre: "Silla", categoria: "Camping", color: "Azul", qty: 1 }]), email: "a@b.com", nombre: "Ana", ref: "vsb-555" });
+  gs.crearPreferencia({ conocio: "Redes sociales · Instagram", items: JSON.stringify([{ nombre: "Silla", categoria: "Camping", color: "Azul", qty: 1 }]), email: "a@b.com", nombre: "Ana", ref: "vsb-555" });
   assert.equal(avisos().length, 0); assert.equal(telegram.filter(t => /Nuevo pedido/.test(t)).length, 1);
   ok("pedido de Mercado Pago armado y sin pagar: no manda notificación al celular (un solo Telegram)");
   assert.equal(gs._confirmarPagoMP(pagos["555"]).estado, "confirmado");

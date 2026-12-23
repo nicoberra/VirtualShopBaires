@@ -186,6 +186,7 @@
     .co-input[aria-invalid="true"]:focus { outline-color: #B42318; }
     .co-input::placeholder { color: #9CA3AF; }
     textarea.co-input { resize: vertical; min-height: 68px; }
+    .co-conocio[hidden], .co-form-row[hidden] { display: none; }
     .co-ayuda { margin: 5px 0 0; font-size: 0.78rem; color: var(--co-suave); line-height: 1.4; }
     .co-obligatorios { margin: -6px 0 12px; font-size: 0.75rem; color: var(--co-suave); }
     .co-obligatorios span { color: var(--co-rojo); }
@@ -542,6 +543,36 @@
               <label for="f-dni">DNI / CUIT</label>
               <input class="co-input" type="text" id="f-dni" name="dni" placeholder="12345678" autocomplete="off" inputmode="numeric" required aria-describedby="f-dni-ayuda" />
               <p class="co-ayuda" id="f-dni-ayuda">Solo números. Lo pide el correo para el envío.</p>
+            </div>
+          </div>
+          <!-- ¿Cómo nos conociste? (v44): obligatoria solo en la primera compra. Con el email o el teléfono el
+               servidor dice si la persona ya respondió en una compra anterior; en ese caso se oculta y se usa esa respuesta -->
+          <div class="co-conocio" id="co-conocio">
+            <div class="co-form-row required">
+              <label for="f-conocio">¿Cómo nos conociste?</label>
+              <select class="co-input" id="f-conocio" name="conocio" onchange="conocioCambio()" required>
+                <option value="">Elegí una opción</option>
+                <option>Mercado Libre</option>
+                <option>Redes sociales</option>
+                <option>Web / Google</option>
+                <option>Facebook</option>
+                <option>Conocidos</option>
+                <option>Otros</option>
+              </select>
+            </div>
+            <div class="co-form-row required" id="co-conocio-red" hidden>
+              <label for="f-conocio-red">¿En qué red social?</label>
+              <select class="co-input" id="f-conocio-red" name="conocio-red" onchange="limpiarError('f-conocio-red')">
+                <option value="">Elegí la red</option>
+                <option>Instagram</option>
+                <option>TikTok</option>
+                <option>YouTube</option>
+                <option value="Otra">Otra</option>
+              </select>
+            </div>
+            <div class="co-form-row required" id="co-conocio-otro" hidden>
+              <label for="f-conocio-otro">Contanos dónde nos conociste</label>
+              <input class="co-input" type="text" id="f-conocio-otro" name="conocio-otro" maxlength="80" autocomplete="off" placeholder="Ej: en un local, en la radio…" />
             </div>
           </div>
           <!-- Cuenta: opcional y destildada (menos campos a la vista: el checkout cortaba ventas). Sin contraseña se compra igual -->
@@ -1261,6 +1292,9 @@ const REGLAS = [
   ["f-email",    () => !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v("f-email")) ? "Revisá el email: tiene que ser del tipo nombre@correo.com." : ""],
   ["f-phone",    () => digitos("f-phone") < 7 ? "Ingresá tu teléfono con código de área (ej: 11 2345 6789)." : ""],
   ["f-dni",      () => v("f-entrega") !== "retiro" && digitos("f-dni") < 7 ? "Ingresá tu DNI o CUIT (solo números)." : ""],
+  ["f-conocio",  () => conocioVisible() && !v("f-conocio") ? "Contanos cómo nos conociste." : ""],
+  ["f-conocio-red",  () => conocioVisible() && v("f-conocio") === "Redes sociales" && !v("f-conocio-red") ? "Elegí en qué red social nos conociste." : ""],
+  ["f-conocio-otro", () => conocioVisible() && v("f-conocio") === "Otros" && v("f-conocio-otro").length < 2 ? "Contanos dónde nos conociste." : ""],
   ["f-pass",     () => { const p = document.getElementById("f-pass").value; return quiereCuenta() && p.length > 0 && p.length < 6 ? "La contraseña necesita al menos 6 caracteres (o dejala vacía y comprás sin cuenta)." : ""; }],
   ["f-entrega",  () => !v("f-entrega") ? "Elegí cómo querés recibir tu pedido." : ""],
   ["f-provincia",() => esEnvio() && !v("f-provincia") ? "Elegí la provincia." : ""],
@@ -1357,6 +1391,61 @@ async function enviarAlCRM(datos, ms = 20000) {
     clearTimeout(t);
   }
 }
+
+// ─── ¿CÓMO NOS CONOCISTE? ───
+// Solo en la primera compra: al escribir el email o el teléfono se le pregunta al servidor si esa persona ya
+// respondió antes (responde sí/no, nunca la respuesta). Si no se puede consultar, la pregunta queda a la vista.
+let _conocioPedir = true, _conocioClave = "", _conocioTimer = 0;
+function conocioVisible() { return _conocioPedir; }
+function conocioCambio() {
+  const c = v("f-conocio");
+  document.getElementById("co-conocio-red").hidden = c !== "Redes sociales";
+  document.getElementById("co-conocio-otro").hidden = c !== "Otros";
+  if (c) limpiarError("f-conocio");
+  if (c !== "Redes sociales") limpiarError("f-conocio-red");
+  if (c !== "Otros") limpiarError("f-conocio-otro");
+}
+function conocioValor() {
+  if (!_conocioPedir) return "";
+  const c = v("f-conocio");
+  if (c === "Redes sociales") return c + " · " + v("f-conocio-red");
+  if (c === "Otros") return c + " · " + v("f-conocio-otro").replace(/\s+/g, " ").slice(0, 80);
+  return c;
+}
+function conocioMostrar(si) {
+  _conocioPedir = si;
+  document.getElementById("co-conocio").hidden = !si;
+  if (!si) ["f-conocio", "f-conocio-red", "f-conocio-otro"].forEach(limpiarError);
+}
+async function conocioConsultar() {
+  const email = v("f-email").toLowerCase(), tel = (v("f-phone").match(/\d/g) || []).join("");
+  const emailOk = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email), telOk = tel.length >= 8;
+  if (!emailOk && !telOk) return;
+  const clave = (emailOk ? email : "") + "|" + (telOk ? tel : "");
+  if (clave === _conocioClave) return;
+  _conocioClave = clave;
+  try {
+    const r = await enviarAlCRM({ action: "conocio_consultar", email: emailOk ? email : "", telefono: telOk ? tel : "" }, 8000);
+    if (clave !== _conocioClave) return;          // cambió el email o el teléfono mientras tanto
+    conocioMostrar(!(r && r.ok && r.pedir === false));
+  } catch (e) { _conocioClave = ""; conocioMostrar(true); }
+}
+// El servidor no encontró respuesta anterior y el pedido vino sin la pregunta: se muestra y se lleva el foco
+function conocioFalta() {
+  _conocioClave = "";
+  conocioMostrar(true);
+  marcarError("f-conocio", "Contanos cómo nos conociste.");
+  irAlCampo("f-conocio");
+}
+document.addEventListener("DOMContentLoaded", () => {
+  ["f-email", "f-phone"].forEach(id => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.addEventListener("input", () => { clearTimeout(_conocioTimer); _conocioTimer = setTimeout(conocioConsultar, 700); });
+    el.addEventListener("change", conocioConsultar);
+  });
+  setTimeout(conocioConsultar, 300);   // email ya completo (cuenta iniciada o autocompletado)
+});
 
 function mostrarErrorEnvio(tipo, detalle, metodoPago) {
   const caja = document.getElementById("co-error-envio");
@@ -1510,6 +1599,7 @@ async function submitOrder() {
     envioZona: envio.estado === "zona" ? envio.zona.id : "",
     website: v("f-hp"),          // antispam: queda vacío para personas (el campo no se llama «website»: Chrome lo autocompletaba)
     utm: typeof vsbUtm === "function" ? vsbUtm() : "",   // origen de la visita (Instagram, anuncios…)
+    conocio: conocioValor(),     // «¿Cómo nos conociste?» (vacío si ya respondió en una compra anterior)
     cupon: _cupon,
     subtotal: precios.sub,
     descuento: precios.disc,
@@ -1562,6 +1652,7 @@ async function submitOrder() {
         envio:    envio.estado === "zona" ? envio.zona.id : "",
         website:  payload.website,
         utm:      payload.utm,
+        conocio:  payload.conocio,
         cupon:    _cupon,
         nombre:   nombre + " " + apellido,
         email,
@@ -1589,6 +1680,7 @@ async function submitOrder() {
       }
       hideLoading();
       if (data.cupon === "rechazado") cuponRechazado(data.error);
+      if (data.conocio === "falta") conocioFalta();
       pasoCheckout("checkout_fallo", { motivo: "mp" }, "CheckoutFallo", false);
       mostrarErrorEnvio("servidor", data.error || "No se pudo generar el pago.", metodoPago);
       return;
@@ -1598,7 +1690,7 @@ async function submitOrder() {
     showLoading("Procesando tu pedido...");
     const data = await enviarAlCRM(payload);
     hideLoading();
-    if (!data.ok) { if (data.cupon === "rechazado") cuponRechazado(data.error); pasoCheckout("checkout_fallo", { motivo: "pedido" }, "CheckoutFallo", false); mostrarErrorEnvio("servidor", data.error || "No se pudo crear el pedido.", metodoPago); return; }
+    if (!data.ok) { if (data.cupon === "rechazado") cuponRechazado(data.error); if (data.conocio === "falta") conocioFalta(); pasoCheckout("checkout_fallo", { motivo: "pedido" }, "CheckoutFallo", false); mostrarErrorEnvio("servidor", data.error || "No se pudo crear el pedido.", metodoPago); return; }
 
     createdOrder = data;
     customerEmail = email;

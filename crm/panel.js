@@ -472,6 +472,7 @@ function _detallePedidoHTML(p) {
     ${typeof productosPedidoHTML === 'function' ? productosPedidoHTML(p) : ''}
     ${comp ? `<div><a href="${hx(comp)}" target="_blank" rel="noopener" class="btn-secondary btn-sm" style="text-decoration:none"><i class="fa-solid fa-receipt"></i> Ver comprobante de pago</a></div>` : ''}
     ${notas ? `<div><span class="ped-label">Notas:</span> ${hx(notas)}</div>` : ''}
+    ${typeof conocioTexto === 'function' && conocioTexto(p.conocio) ? `<div><span class="ped-label">Cómo nos conoció:</span> ${hx(conocioTexto(p.conocio))}</div>` : ''}
     ${typeof reembolsoParcialHTML === 'function' ? reembolsoParcialHTML(p) : ''}
     ${typeof seguimientoPedidoHTML === 'function' && _COBRADO.includes(p.estado || 'Pendiente') ? seguimientoPedidoHTML(p) : ''}
     ${_botonesPedidoHTML(p)}
@@ -1312,6 +1313,7 @@ function filtrarPedidos() {
   // Resumen de dónde vinieron las ventas del período/estado/búsqueda (antes de filtrar por origen)
   if (typeof origenResumen === 'function' && $('ped-origen-resumen')) {
     const r = origenResumen(list);
+    if ($('ped-conocio-resumen') && typeof conocioResumenHTML === 'function') $('ped-conocio-resumen').innerHTML = conocioResumenHTML(list);
     $('ped-origen-resumen').innerHTML = r.length ? '<div class="ped-label" style="font-size:.8rem;margin:0 0 6px">De dónde vinieron estas ventas</div><div class="chip-row" style="padding:0">' + r.map(o =>
       `<button type="button" class="cat-chip${ori === o.grupo ? ' cat-chip-sel' : ''}" onclick="$('ped-origen-fil').value='${o.grupo}'===$('ped-origen-fil').value?'':'${o.grupo}';filtrarPedidos()">${hx(o.texto)} <strong>${o.cantidad}</strong></button>`).join(' ') + '</div>' : '';
   }
@@ -1399,6 +1401,7 @@ function renderPedidos(list) {
       ${typeof productosPedidoHTML === 'function' ? productosPedidoHTML(p) : (p.productos ? `<div style="flex-basis:100%"><span class="ped-label">Productos:</span> ${hx(p.productos)}</div>` : '')}
       ${_comprobante(p) ? `<div><a href="${/^https?:\/\//i.test(_comprobante(p)) ? hx(_comprobante(p)) : '#'}" target="_blank" rel="noopener" class="btn-secondary btn-sm" style="text-decoration:none"><i class="fa-solid fa-receipt"></i> Ver comprobante de pago</a></div>` : ''}
       ${_notasSinComprobante(p) ? `<div><span class="ped-label">Notas:</span> ${hx(_notasSinComprobante(p))}</div>` : ''}
+      ${typeof conocioTexto === 'function' ? `<div><span class="ped-label">Cómo nos conoció:</span> ${conocioTexto(p.conocio) ? hx(conocioTexto(p.conocio)) : '<span class="text-muted">sin dato</span>'}</div>` : ''}
       ${origen.texto ? `<div><span class="ped-label">Vino de:</span> ${hx(origen.texto)}</div>` : ''}
       ${(p.subtotal && Number(p.descuento) > 0) ? `<div><span class="ped-label">Subtotal:</span> $${Number(p.subtotal).toLocaleString('es-AR')} · <span class="ped-label">Descuento:</span> -$${Number(p.descuento).toLocaleString('es-AR')}</div>` : ''}
       ${typeof reembolsoParcialHTML === 'function' ? reembolsoParcialHTML(p) : ''}
@@ -1492,6 +1495,19 @@ async function _guardarEstado(clave, estado) {
   }
 }
 
+// «Nueva venta»: pedido que no entró por la web (WhatsApp, local, Mercado Libre…). Va a la pestaña Pedidos.
+function abrirModalPedido() {
+  ['mped-id', 'mped-cliente', 'mped-telefono', 'mped-ncli-email', 'mped-ncli-ciudad', 'mped-detalle', 'mped-monto', 'mped-notas']
+    .forEach(id => { if ($(id)) $(id).value = ''; });
+  $('mped-estado').value = 'Confirmado';
+  $('mped-title').textContent = 'Nueva venta';
+  if ($('mped-comp-wrap')) $('mped-comp-wrap').style.display = 'none';
+  _mostrarNuevoCli = false; $('nuevo-cli-wrap').style.display = 'none';
+  conocioCampoPoner('mped-conocio', '');
+  show('modal-pedido', 'flex');
+  setTimeout(() => $('mped-cliente').focus(), 50);
+}
+
 let _mostrarNuevoCli = false;
 function toggleNuevoCli() {
   _mostrarNuevoCli = !_mostrarNuevoCli;
@@ -1503,6 +1519,9 @@ async function guardarPedido() {
   if (!cliente) { toast('El cliente es obligatorio','err'); return; }
   const id = val('mped-id');
   let clienteid = '';
+  // «¿Cómo nos conoció?»: obligatorio al cargar una venta nueva (así cuenta en el resumen por canal)
+  const conocio = typeof conocioCampoValor === 'function' ? conocioCampoValor('mped-conocio') : { valor: '' };
+  if (conocio.error && (!id || $('mped-conocio').value)) { toast(conocio.error, 'err'); $('mped-conocio').focus(); return; }
 
   // Si hay datos de nuevo cliente, crearlo primero
   if (_mostrarNuevoCli && !id) {
@@ -1523,6 +1542,7 @@ async function guardarPedido() {
   };
   if (id) params.id = id;
   if (clienteid) params.clienteid = clienteid;
+  if (conocio.valor) params.conocio = conocio.valor;
   try {
     const r = await crm(params);
     if (!r.ok) throw new Error(r.error||'error');

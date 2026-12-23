@@ -1633,10 +1633,6 @@ function pintarProductos(lista, q) {
                     <input type="text" inputmode="numeric" value="${esc(precioTxt(p.precio))}"
                         onchange="guardarProducto(${i},'precio',this.value)">
                 </label>
-                <label class="prod-num">Precio ML
-                    <input type="text" inputmode="numeric" value="${esc(precioTxt(p.ml))}"
-                        onchange="guardarProducto(${i},'ml',this.value)">
-                </label>
                 <label class="prod-num">Cantidad en stock
                     <input type="text" inputmode="numeric" value="${p.cantidad === '' || p.cantidad == null ? '' : esc(p.cantidad)}" placeholder="Sin cargar"
                         onchange="guardarProducto(${i},'cantidad',this.value)">

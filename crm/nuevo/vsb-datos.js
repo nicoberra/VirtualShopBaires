@@ -11,6 +11,18 @@
 
     const slug = s => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
     const num = v => parseInt(String(v == null ? '' : v).replace(/[^\d]/g, ''), 10) || 0;
+    // Importes: el servidor los manda como 42999.1, "254997" o "42.999,10" → pesos enteros
+    const plata = v => {
+        if (typeof v === 'number') return Math.round(v) || 0;
+        let t = String(v == null ? '' : v).replace(/[^\d.,]/g, '');
+        if (/^\d+([.,]\d{1,2})?$/.test(t)) t = t.replace(',', '.');
+        else t = t.replace(/\./g, '').replace(',', '.');
+        return Math.round(parseFloat(t)) || 0;
+    };
+    // Los ids se usan dentro de botones: solo letras, números y : | _ - (nunca texto escrito por un comprador)
+    const idSeguro = t => String(t == null ? '' : t).replace(/[^A-Za-z0-9:|_-]/g, '');
+    const huellaTxt = t => { let a = 5381, b = 52711; for (const ch of String(t)) { const c = ch.charCodeAt(0); a = (a * 33 ^ c) >>> 0; b = (b * 31 + c) >>> 0; } return a.toString(36) + b.toString(36); };
+    const urlSegura = u => /^https:\/\/[^\s'"<>`\\]+$/.test(String(u || '')) ? String(u) : '';
     const sinHash = u => String(u || '').split('#')[0];
     const fallo = (r, txt) => { throw new Error((r && r.error && r.error !== 'auth' ? r.error : '') || txt || 'No se pudo guardar'); };
     async function ok(params, txt) { const r = await vsb(params); if (!r || r.ok === false) fallo(r, txt); return r; }
@@ -28,11 +40,11 @@
         if (partes.length !== 1) return '';
         const m = partes[0].match(/^(\d+)\s*x\s*(.+)$/i); if (!m) return '';
         const q = +m[1] || 1;
-        return JSON.stringify([{ n: m[2], q, u: Math.round((num(total) || 0) / q) }]);
+        return JSON.stringify([{ n: m[2], q, u: Math.round(plata(total) / q) }]);
     }
     function aPedido(r) {
         const web = r.fuente !== 'mp';
-        const id = web ? 'row:' + r._row + '|' + (r.orderNumber || '') : 'mp:' + r._mpId;
+        const id = idSeguro(web ? 'row:' + r._row + '|' + (r.orderNumber || '') : 'mp:' + r._mpId);
         const est = String(r.estado || 'Pendiente').trim();
         const entrega = String(r.metodoEntrega || '').trim();
         const retiro = !entrega || /retir/i.test(entrega);
@@ -40,13 +52,13 @@
         const dir = web
             ? [[r.calle, r.numeroCalle].filter(Boolean).join(' ') + (r.piso ? ', ' + r.piso : ''), r.localidad].filter(Boolean).join(', ') + (r.cp ? ' (CP ' + r.cp + ')' : '')
             : String(r.direccion || '');
-        const comp = r['URL Comprobante'] || r.comprobante || '';
+        const comp = urlSegura(r['URL Comprobante'] || r.comprobante);
         const pago = pagoTxt(web ? r.metodoPago : (r.manual === true || r.manual === 'true' ? 'Cargado a mano' : r.metodoPago));
         return {
             id, fecha: r.timestamp || r.Fecha || '', cliente, telefono: String(r.telefono || ''), email: String(r.email || ''), dni: String(r.dni || ''),
-            detalle: r.productos || '', monto: String(num(r.total)), estado: /entreg/i.test(est) ? 'Entregado' : /cancel/i.test(est) ? 'Cancelado' : 'Pendiente',
+            detalle: r.productos || '', monto: String(plata(r.total)), estado: /entreg/i.test(est) ? 'Entregado' : /cancel/i.test(est) ? 'Cancelado' : 'Pendiente',
             notas: String(r.observaciones || r.obs || ''), envio: retiro ? 'No' : 'Sí', entrega: retiro ? 'Retira' : entrega, enviocobrado: '',
-            enviomonto: web ? '' : String(num(r.envio) || ''), direccion: retiro ? '' : dir,
+            enviomonto: web ? '' : String(plata(r.envio) || ''), direccion: retiro ? '' : dir,
             origen: 'web', pago, pagoestado: COBRADO.test(est) ? 'Pagado' : (comp ? 'Comprobante recibido' : ''), pagodet: est !== 'Pendiente' && !COBRADO.test(est) && !/cancel/i.test(est) ? 'Estado: ' + est : '',
             items: itemsDe(r.productos, r.total), comprobante: comp, mpid: '', factura: '', costo: '',
             utmsource: utmDe(r.utm, 'utm_source'), utmmedium: utmDe(r.utm, 'utm_medium'), utmcampaign: utmDe(r.utm, 'utm_campaign'),
@@ -80,13 +92,13 @@
     const norm = s => String(s || '').trim().toLowerCase();
     const tel = s => String(s || '').replace(/\D/g, '').slice(-8);
     function unirClientes(fichas, peds) {
-        const lista = fichas.map(c => ({ empresa: '', tipo: '', ...c }));
+        const lista = fichas.map(c => ({ empresa: '', tipo: '', ...c, id: idSeguro(c.id) }));
         const buscar = p => lista.find(c => (p.email && norm(c.email) === norm(p.email)) || (tel(p.telefono) && tel(c.telefono) === tel(p.telefono))
             || (!c.email && !c.telefono && p.cliente && norm(c.nombre) === norm(p.cliente)));
         peds.forEach(p => {
             let c = buscar(p);
             if (!c && (p.email || p.telefono || p.cliente)) {
-                c = { id: 'ped:' + (norm(p.email) || tel(p.telefono) || norm(p.cliente)), fecha: p.fecha, nombre: p.cliente, telefono: p.telefono, email: p.email,
+                c = { id: 'ped:' + huellaTxt(norm(p.email) || tel(p.telefono) || norm(p.cliente)), fecha: p.fecha, nombre: p.cliente, telefono: p.telefono, email: p.email,
                       empresa: '', ciudad: p._v.localidad || '', notas: '', origen: 'web', tipo: '', _dePedidos: true };
                 lista.push(c);
             }
@@ -109,17 +121,17 @@
             const fotosVar = f => (f.imagenes && f.imagenes.length ? f.imagenes : (f.imagen ? [f.imagen] : [])).map(sinHash);
             const imgs = (p && p.imagenes && p.imagenes.length ? p.imagenes : fotosVar(f0)).map(sinHash);
             id++; grupos.set(id, { cat, nombre, filas: fs });
-            return { id, name: nombre, category: k, price: num(f0.precio), icon: 'fa-box', badge: '', imgs, folder: nombre, catFolder: cat,
+            return { id, name: nombre, category: k, price: plata(f0.precio), icon: 'fa-box', badge: '', imgs, folder: nombre, catFolder: cat,
                 desc: f0.descripcion || (p && p.descripcion) || '',
                 variantes: fs.length === 1 && !String(f0.color || '').trim() && !String(f0.talle || '').trim() ? [] : fs.map(f => ({
                     nombre: [f.color, f.talle].map(x => String(x || '').trim()).filter(Boolean).join(' · '),
-                    precio: num(f.precio), stock: f.stock === true || f.stock === 'true' || f.stock === 'TRUE', fotos: fotosVar(f), _f: f })) };
+                    precio: plata(f.precio), stock: f.stock === true || f.stock === 'true' || f.stock === 'TRUE', fotos: fotosVar(f), _f: f })) };
         });
         window.SANOU_PRODUCTOS = lista; window.SANOU_CAT_NAMES = cats; window.SANOU_EXTRA = { categorias: [], productos: [] };
         return lista.map(cp => {
             const fs = grupos.get(cp.id).filas, f0 = fs[0];
             const conStock = fs.some(f => f.stock === true || f.stock === 'true' || f.stock === 'TRUE');
-            return { nombre: cp.name, precio: num(f0.precio), stock: conStock, ml: '', destacado: !!f0.destacado && f0.destacado !== 'false',
+            return { nombre: cp.name, precio: plata(f0.precio), stock: conStock, ml: '', destacado: !!f0.destacado && f0.destacado !== 'false',
                      costousd: '', cantidad: fs.length === 1 && f0.cantidad !== '' && f0.cantidad != null ? num(f0.cantidad) : '', sku: f0.sku || '' };
         });
     }
@@ -132,8 +144,8 @@
         const campo = Object.keys(p).find(k => !['action', 'tab', 'nombre'].includes(k)), valor = p[campo], f0 = g.filas[0];
         if (campo === 'precio') {
             const nuevo = num(valor); if (!nuevo) fallo(null, 'El precio tiene que ser mayor a $0');
-            const viejo = num(f0.precio);   // cambian las variantes que tenían el mismo precio que la principal
-            for (const f of g.filas) if (num(f.precio) === viejo) { await campoFila(f, 'precio', nuevo); f.precio = nuevo; }
+            const viejo = plata(f0.precio);   // cambian las variantes que tenían el mismo precio que la principal
+            for (const f of g.filas) if (plata(f.precio) === viejo) { await campoFila(f, 'precio', nuevo); f.precio = nuevo; }
         } else if (campo === 'stock') {
             const on = valor === true || valor === 'true';
             if (!on) { for (const f of g.filas) if (esStock(f)) { await campoFila(f, 'stock', false); f.stock = false; } }
@@ -142,6 +154,7 @@
         else if (campo === 'sku') { await campoFila(f0, 'sku_costo', valor); f0.sku = valor; }
         else if (campo === 'destacado') { await campoFila(f0, 'destacado', valor ? 'true' : 'false'); }
         else if (campo === 'nombre') { await campoFila(f0, 'nombre', valor); g.filas.forEach(f => f.nombre = valor); }
+        else fallo(null, 'Ese dato todavía no se puede guardar desde este CRM.');
         return { ok: true };
     }
 
@@ -187,10 +200,13 @@
         if (a === 'fotos_list') { const cp = cpPorFolder(p.catFolder, p.folder); return { ok: true, fotos: cp ? cp.imgs.slice() : [] }; }
         if (a === 'panel_login') return vsbLogin(p.h);
         if (a === 'panel_logout') { await vsbSalir(); return { ok: true }; }
+        if (a === 'olvidarDispositivo' || a === 'loginDispositivo') return vsbLlamar({ action: a, dispositivo: p.dispositivo });
         if (a === 'push_token') return { ok: true, pt: '' };
         if (a === 'push_baja') return vsb({ action: 'push_desuscribir', endpoint: p.endpoint });
         if (a === 'comprobante_ver') return { ok: false, error: 'abrir' };
-        return { ok: true, rows: [] };   // secciones que VSB no usa (cotizaciones, leads, mayorista…)
+        // Lecturas de secciones que VSB no usa: vacías. Cualquier otra cosa desconocida NO se da por hecha.
+        if (/^(mayorista_list|abandonos_list|eventos_stats)$/.test(a)) return { ok: true, rows: [] };
+        return { ok: false, error: 'Función no disponible' };
     }
 
     async function escribir(p) {
@@ -215,7 +231,7 @@
             const est = p.estado === 'Entregado' ? 'Entregado' : p.estado === 'Cancelado' ? 'Cancelado' : (p.pagoestado === 'Pagado' || !p.pagoestado) ? 'Confirmado' : 'Pendiente';
             const r = await ok({ action: 'add', tab: 'Pedidos', cliente: p.cliente || '', telefono: p.telefono || '', detalle: p.detalle || '', monto: p.monto || '',
                 estado: est, notas: p.notas || '', ...(p.conocio ? { conocio: p.conocio } : {}), ...(p.clienteid && !/^ped:/.test(p.clienteid) ? { clienteid: p.clienteid } : {}) });
-            return { ok: true, id: 'mp:' + r.id };
+            return { ok: true, id: idSeguro('mp:' + r.id) };
         }
         // ── Clientes ──
         if (tab === 'Clientes' && (a === 'add' || a === 'update' || a === 'delete')) {
@@ -235,7 +251,7 @@
         if (a === 'prod_agregar') {
             const cat = (window.SANOU_CAT_NAMES || {})[p.categoria] || p.categoria;
             const r = await ok({ action: 'ext_producto_agregar', sheet: cat, nombre: p.nombre, precio: p.precio, stock: 1 });
-            return { ok: true, id: r.id };
+            return { ok: true, id: idSeguro(r.id) };
         }
         if (a === 'prod_borrar') {   // va a la papelera: se puede recuperar 3 días
             const g = grupos.get(Number(p.id)); if (!g) fallo(null, 'No encontré el producto');
@@ -260,7 +276,7 @@
             return { ok: true, pt: '' };
         }
         if (a === 'push_probar') return ok({ action: 'push_probar' });
-        return { ok: true };
+        fallo(null, 'Esta función todavía no está disponible en este CRM.');
     }
 
     // ═════════════ VARIANTES Y DESCRIPCIÓN (editor-producto.js) ═════════════
@@ -277,7 +293,7 @@
                 if (!v._f) {   // variante nueva: se crea en el servidor cuando tiene nombre
                     if (campo !== 'nombre' || !v.nombre) return;
                     const g = grupos.get(Number(id)), f0 = g.filas[0];
-                    const r = await ok({ action: 'ext_variante_agregar', sheet: f0._sheet, row: String(f0._row), nombre: g.nombre, color: v.nombre, precio: String(v.precio || num(f0.precio)), sku: '' });
+                    const r = await ok({ action: 'ext_variante_agregar', sheet: f0._sheet, row: String(f0._row), nombre: g.nombre, color: v.nombre, precio: String(v.precio || plata(f0.precio)), sku: '' });
                     v._f = { _sheet: f0._sheet, _row: '', nombre: g.nombre, color: v.nombre, precio: v.precio, stock: true };
                     aviso('Variante creada. Tocá actualizar para editarla más.');
                     return r;
@@ -304,7 +320,7 @@
             const okBtn = caja.querySelector('.var-todas-ok'), aplicar = okBtn.onclick;
             const guardar = async () => {
                 const cp = _prodPorId(id), antes = cp.variantes.map(v => v.precio); aplicar();
-                try { for (const v of cp.variantes) if (v._f && num(v._f.precio) !== v.precio) { await campoFila(v._f, 'precio', v.precio); v._f.precio = v.precio; } }
+                try { for (const v of cp.variantes) if (v._f && plata(v._f.precio) !== v.precio) { await campoFila(v._f, 'precio', v.precio); v._f.precio = v.precio; } }
                 catch (e) { cp.variantes.forEach((v, i) => v.precio = antes[i]); varRepintar(id); aviso('No se guardó: ' + e.message); }
             };
             okBtn.onclick = guardar;
@@ -358,9 +374,13 @@
         // La clave se manda tal cual al servidor de VSB (que la compara con la suya); acá no se calcula nada
         window.huella = async t => t;
         const _salir = window.cerrarSesionPanel;
-        window.cerrarSesionPanel = async function () { try { await vsbSalir(); } catch (e) {} return _salir(); };
+        window.cerrarSesionPanel = async function () { try { await vsbSalir(); } catch (e) {} vsbBorrarCopiaLocal(); return _salir(); };
     }
 
+    // Copia local de clientes y pedidos (para que abra rápido): se borra al salir y cuando no hay sesión válida
+    window.vsbBorrarCopiaLocal = function () {
+        try { Object.keys(localStorage).forEach(k => { if (/^sanou_(c|t)_/.test(k)) localStorage.removeItem(k); }); } catch (e) {}
+    };
     function cargar(src) { return new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = rej; document.body.appendChild(s); }); }
     let arrancado = false;
     async function arrancar() {
@@ -368,8 +388,8 @@
         // Sin sesión en esta pestaña ni dispositivo de confianza: aparece la clave
         const hay = await vsbSesionInicial().catch(() => false);
         try { if (hay) localStorage.setItem('sanou_panel_ok', String(Date.now() + 864e5)), localStorage.setItem('sanou_auth', 'vsb');
-              else localStorage.removeItem('sanou_panel_ok'); } catch (e) {}
-        await cargar('panel.js?v=1');
+              else { localStorage.removeItem('sanou_panel_ok'); localStorage.removeItem('sanou_auth'); vsbBorrarCopiaLocal(); } } catch (e) {}
+        await cargar('panel.js?v=2');
         await cargar('editor-producto.js?v=3');
         window.crm = leer;
         window.crmW = async p => { const r = await escribir(p); if (r && r.ok === false) fallo(r); return r; };

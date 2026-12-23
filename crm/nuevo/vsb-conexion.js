@@ -49,7 +49,8 @@ async function vsb(params) {
 }
 // Sin sesión ni dispositivo de confianza: vuelve la pantalla de la clave arriba de todo (no se recarga nada)
 function vsbPedirClave() {
-    try { localStorage.removeItem('sanou_panel_ok'); } catch (e) {}
+    try { localStorage.removeItem('sanou_panel_ok'); localStorage.removeItem('sanou_auth'); } catch (e) {}
+    if (window.vsbBorrarCopiaLocal) vsbBorrarCopiaLocal();   // sin sesión válida no queda nada guardado en el navegador
     document.body.classList.add('bloqueado');
     const i = document.getElementById('claveInput'); if (i) { i.value = ''; i.focus(); }
 }

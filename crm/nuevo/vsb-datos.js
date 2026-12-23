@@ -381,12 +381,14 @@
 
     // Copia local de clientes y pedidos (para que abra rápido): se borra al salir y cuando no hay sesión válida
     window.vsbBorrarCopiaLocal = function () {
-        try { Object.keys(localStorage).forEach(k => { if (/^sanou_(c|t)_/.test(k)) localStorage.removeItem(k); }); } catch (e) {}
+        try { Object.keys(localStorage).forEach(k => { if (/^(sanou_(c|t)_|vsbcrm_|vsbops_)/.test(k)) localStorage.removeItem(k); }); } catch (e) {}
     };
     function cargar(src) { return new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = rej; document.body.appendChild(s); }); }
     let arrancado = false;
     async function arrancar() {
         if (arrancado) return; arrancado = true;
+        // Lo que había guardado el CRM anterior en este navegador (pedidos y clientes) ya no se usa: se borra
+        try { Object.keys(localStorage).forEach(k => { if (/^(vsbcrm_|vsbops_)/.test(k)) localStorage.removeItem(k); }); } catch (e) {}
         // Sin sesión en esta pestaña ni dispositivo de confianza: aparece la clave
         const hay = await vsbSesionInicial().catch(() => false);
         try { if (hay) localStorage.setItem('sanou_panel_ok', String(Date.now() + 864e5)), localStorage.setItem('sanou_auth', 'vsb');

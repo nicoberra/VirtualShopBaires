@@ -73,10 +73,12 @@ async function vsbSesionInicial() {
     // Operaciones del CRM anterior guardaba su sesión con otro nombre: se aprovecha si quedó abierta
     const vieja = sessionStorage.getItem('ops_crm_token');
     if (!sessionStorage.getItem(_TOKEN) && vieja) sessionStorage.setItem(_TOKEN, vieja);
+    sessionStorage.removeItem('ops_crm_token');   // una sola vez: no queda una segunda copia de la sesión
     if (sessionStorage.getItem(_TOKEN)) return true;
     return vsbReloguear();
 }
 async function vsbSalir() {
     sessionStorage.removeItem(_TOKEN);
+    sessionStorage.removeItem('ops_crm_token');
     if (window.confianza) await confianza.olvidar();
 }

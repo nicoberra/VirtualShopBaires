@@ -356,7 +356,7 @@ function pintarDashboard(){
         </button>` : '';
     // Celular: cuadrados para entrar a cada sección + resumen corto (el tablero completo queda para la compu).
     const badge = { cotizaciones: cotAbiertas.length, leads: (typeof leadsNuevos === 'function' ? leadsNuevos().length : 0), pedidos: webNue.length };
-    const homeGrid = `<div class="home-grid">${SECCIONES.map(([sec, ic, nom]) => `<button type="button" class="home-tile" onclick="abrirDesdeInicio(this,'${sec}')">${ic.startsWith('fa-') ? `<i class="fas ${ic}"></i>` : `<span class="home-ic-txt">${ic}</span>`}${nom}${badge[sec] ? `<span class="bd">${badge[sec]}</span>` : ''}</button>`).join('')}${window.MODO_OPS ? '' : '<a class="home-tile" href="panel.html?modo=ops"><i class="fas fa-truck-fast"></i>Operaciones</a>'}</div>`;
+    const homeGrid = `<div class="home-grid">${SECCIONES.map(([sec, ic, nom]) => `<button type="button" class="home-tile" onclick="abrirDesdeInicio(this,'${sec}')">${ic.startsWith('fa-') ? `<i class="fas ${ic}"></i>` : `<span class="home-ic-txt">${ic}</span>`}${nom}${badge[sec] ? `<span class="bd">${badge[sec]}</span>` : ''}</button>`).join('')}${window.MODO_OPS ? '' : '<a class="home-tile" href="/crm/panel-ops.html"><i class="fas fa-truck-fast"></i>Operaciones</a>'}</div>`;
     // Resumen del mes en una sola tarjeta: facturación (amarillo) y ganancia (verde) + cantidad de ventas.
     const homeResumen = `<div class="home-resumen"><h4 class="dash-sec">Resumen del mes</h4>
             <div class="home-res" onclick="navegar('facturacion')">

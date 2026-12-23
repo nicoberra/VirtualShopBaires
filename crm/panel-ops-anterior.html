@@ -1,0 +1,486 @@
+﻿<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>Operaciones · Virtual Shop Baires</title>
+  <link rel="apple-touch-icon" href="/crm/icono-crm-512.png?v=2">
+  <link rel="icon" href="/crm/favicon-crm.png?v=2" type="image/png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="VSB Ops">
+  <meta name="theme-color" content="#ffffff">
+  <link rel="manifest" href="/crm/manifest-ops.webmanifest">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800&display=swap">
+  <link rel="stylesheet" href="panel.css?v=70">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
+</head>
+<body>
+
+<!-- ===== LOGIN ===== -->
+<div id="login-wrap" class="glass-wrap">
+  <div id="login-box" class="glass-card">
+    <img class="login-logo-img" src="logo-vsb.webp?v=3" alt="Virtual Shop Baires" width="720" height="243">
+    <h2 id="login-tit" class="glass-tit">Acceso al panel</h2>
+    <p id="login-sub" class="glass-sub" aria-live="polite">Ingresá tu clave para continuar.</p>
+    <label class="glass-field" for="login-pass">
+      <input type="password" id="login-pass" inputmode="numeric" aria-label="Contraseña del panel" autocomplete="current-password" enterkeyhint="go" autocapitalize="off" spellcheck="false" onkeydown="if(event.key==='Enter')doLogin()">
+      <span class="glass-boxes" aria-hidden="true"></span>
+      <span class="glass-check" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22"><path d="M5 12.5l4.2 4.2L19 7" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+    </label>
+    <button type="button" class="btn-primary btn-full glass-btn" onclick="doLogin()">Entrar <i class="fa-solid fa-arrow-right"></i></button>
+    <p id="login-err" class="err-msg" role="alert"></p>
+  </div>
+</div>
+
+<!-- ===== APP ===== -->
+<div id="app" style="display:none">
+
+  <!-- SIDEBAR -->
+  <nav id="sidebar">
+    <div class="sidebar-logo"><img class="nav-logo-img" src="logo-vsb.webp?v=3" alt="Virtual Shop Baires" width="720" height="243"><span class="logo-tag">Ops</span><button class="btn-refresh" style="margin-left:auto" onclick="refreshCurrent()" title="Actualizar"><i class="fa-solid fa-rotate-right"></i></button></div>
+    <div class="nav-links">
+      <a class="nav-link" data-sec="panel"     onclick="goTo('panel')">     <i class="fa-solid fa-gauge"></i>        Panel</a>
+      <a class="nav-link" data-sec="clientes"  onclick="goTo('clientes')">  <i class="fa-solid fa-users"></i>        Clientes</a>
+      <a class="nav-link" data-sec="productos" onclick="goTo('productos')"> <i class="fa-solid fa-box"></i>          Productos</a>
+      <a class="nav-link" data-sec="pedidos"   onclick="goTo('pedidos')">   <i class="fa-solid fa-bag-shopping"></i> Pedidos</a>
+    </div>
+    <div class="sidebar-footer">
+      <a id="btn-volver-crm" href="/crm/panel.html" onclick="localStorage.removeItem('vsb_nav_from_crm')" class="btn-logout" style="display:none;align-items:center;gap:8px;text-decoration:none;margin-bottom:8px;"><i class="fa-solid fa-arrow-left"></i> Volver al CRM</a>
+      <button onclick="logout()" class="btn-logout"><i class="fa-solid fa-right-from-bracket"></i> Salir</button>
+    </div>
+  </nav>
+
+  <!-- MOBILE TOP NAV -->
+  <div id="mobile-nav">
+    <div class="mobile-logo"><img class="nav-logo-img" src="logo-vsb.webp?v=3" alt="Virtual Shop Baires" width="720" height="243"><span class="logo-tag">Ops</span></div>
+    <button id="btn-refresh-global" class="btn-refresh" onclick="refreshCurrent()" title="Actualizar"><i class="fa-solid fa-rotate-right"></i></button>
+    <div id="mobile-nav-scroll" class="mnav-stretch">
+      <button class="mnav-btn" data-sec="panel"     onclick="goTo('panel')">     <i class="fa-solid fa-gauge"></i><span class="mnav-label">Panel</span></button>
+      <button class="mnav-btn" data-sec="clientes"  onclick="goTo('clientes')">  <i class="fa-solid fa-users"></i><span class="mnav-label">Clientes</span></button>
+      <button class="mnav-btn" data-sec="productos" onclick="goTo('productos')"> <i class="fa-solid fa-box"></i><span class="mnav-label">Productos</span></button>
+      <button class="mnav-btn" data-sec="pedidos"   onclick="goTo('pedidos')">   <i class="fa-solid fa-bag-shopping"></i><span class="mnav-label">Pedidos</span></button>
+    </div>
+  </div>
+
+  <!-- CONTENIDO PRINCIPAL -->
+  <main id="main-content">
+
+    <!-- PANEL -->
+    <section id="sec-panel" class="sec">
+      <h1 class="sec-title">Panel</h1>
+      <div class="card bandeja-hoy" id="bandeja-hoy" aria-live="polite" hidden></div>
+      <div class="panel-ops-buscar">
+        <div class="panel-ops-buscar-caja">
+          <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+          <input type="search" id="panel-ops-buscar" placeholder="Buscar producto por nombre, color o SKU…" aria-label="Buscar producto" autocomplete="off" oninput="panelBuscarProductos()">
+        </div>
+        <div id="panel-ops-buscar-res" class="card panel-ops-buscar-res" aria-live="polite" hidden></div>
+      </div>
+      <div id="panel-ops-cards" class="stats-grid"></div>
+      <div class="card panel-ops-compras" style="margin-top:16px">
+        <div class="card-title"><i class="fa-solid fa-bag-shopping" style="color:var(--red)"></i> Compras recientes</div>
+        <div id="panel-ops-pedidos-rec"></div>
+      </div>
+    </section>
+
+    <!-- CLIENTES -->
+    <section id="sec-clientes" class="sec">
+      <div class="sec-header">
+        <h1 class="sec-title">Clientes</h1>
+        <button class="btn-primary" onclick="abrirModalCliente()"><i class="fa-solid fa-plus"></i> Nuevo</button>
+      </div>
+      <div class="toolbar">
+        <input type="search" id="cli-search" placeholder="Buscar nombre, email o teléfono…" oninput="filtrarClientes()">
+      </div>
+      <div class="card table-wrap"><div id="cli-table"></div></div>
+    </section>
+
+    <!-- PRODUCTOS -->
+    <section id="sec-productos" class="sec">
+      <div class="sec-header prod-header">
+        <div>
+          <h1 class="sec-title">Productos</h1>
+          <p class="sec-sub">Gestioná tu catálogo y disponibilidad.</p>
+        </div>
+        <div class="sec-actions">
+          <button class="btn-secondary" onclick="abrirPapeleraProductos()"><i class="fa-solid fa-trash-arrow-up"></i> Papelera</button>
+          <button class="btn-secondary" onclick="abrirModalEditarCats()"><i class="fa-solid fa-tag"></i> Categorías</button>
+          <button class="btn-primary" onclick="abrirModalNuevoProd()"><i class="fa-solid fa-plus"></i> Agregar producto</button>
+        </div>
+      </div>
+      <div class="prod-toolbar">
+        <label class="search-box">
+          <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+          <input type="search" id="prod-search" placeholder="Buscar producto o SKU…" aria-label="Buscar producto" oninput="filtrarProductos()">
+        </label>
+        <button type="button" class="btn-primary prod-agregar-celu" onclick="abrirModalNuevoProd()"><i class="fa-solid fa-plus" aria-hidden="true"></i> Nuevo producto</button>
+        <div class="filtros-wrap">
+          <button type="button" class="btn-filtros" id="btn-filtros" onclick="toggleFiltros()" aria-expanded="false" aria-controls="filtros-panel"><i class="fa-solid fa-sliders"></i> Filtros <span id="filtros-n" class="filtros-n" hidden></span></button>
+          <div id="filtros-panel" class="filtros-panel" hidden></div>
+        </div>
+      </div>
+      <button type="button" id="prod-cats-btn" class="prod-cats-btn" aria-expanded="false" aria-controls="prod-cats" onclick="toggleProdCats()"><i class="fa-solid fa-layer-group" aria-hidden="true"></i><span id="prod-cats-txt">Todas las categorías</span><i class="fa-solid fa-chevron-down prod-cats-flecha" aria-hidden="true"></i></button>
+      <div id="prod-cats" class="chip-row prod-chips"></div>
+      <div id="prod-stock-ver" class="stock-ver" role="group" aria-label="Qué productos mostrar"></div>
+      <div class="card table-wrap prod-card"><div id="prod-pag-arriba" class="prod-pag prod-pag-arriba"></div><div id="prod-table"></div><div id="prod-pag" class="prod-pag"></div></div>
+    </section>
+
+    <!-- PEDIDOS -->
+    <section id="sec-pedidos" class="sec">
+      <div class="sec-header">
+        <h1 class="sec-title">Pedidos</h1>
+        <button class="btn-refresh" id="btn-refresh-ped" onclick="refreshPedidos()" title="Actualizar pedidos"><i class="fa-solid fa-rotate-right"></i></button>
+      </div>
+      <div class="toolbar">
+        <input type="search" id="ped-search" placeholder="Buscar cliente, producto, teléfono…" oninput="filtrarPedidos()">
+        <select id="ped-estado-fil" class="sel" onchange="filtrarPedidos()">
+          <option value="">Todos los estados</option>
+          <option>Pendiente</option><option>Confirmado</option>
+          <option>En camino</option><option>Entregado</option><option>Cancelado</option>
+        </select>
+      </div>
+      <div class="chip-row" id="ped-periodo-chips" style="padding:0 0 10px">
+        <button class="cat-chip cat-chip-sel" data-p="hoy"    onclick="setPedPeriodo('hoy')">Hoy</button>
+        <button class="cat-chip"              data-p="ayer"   onclick="setPedPeriodo('ayer')">Ayer</button>
+        <button class="cat-chip"              data-p="semana" onclick="setPedPeriodo('semana')">Esta semana</button>
+        <button class="cat-chip"              data-p="mes"    onclick="setPedPeriodo('mes')">Este mes</button>
+        <button class="cat-chip"              data-p="todos"  onclick="setPedPeriodo('todos')">Todos</button>
+      </div>
+      <div class="card table-wrap"><div id="ped-table"></div></div>
+    </section>
+
+  </main>
+</div>
+
+<!-- ===== MODALES ===== -->
+
+<!-- Modal cliente -->
+<div id="modal-cliente" class="modal-backdrop" style="display:none" onclick="cerrarModal(event,'modal-cliente')">
+  <div class="modal" onclick="event.stopPropagation()">
+    <div class="modal-header">
+      <h3 id="mcli-title">Nuevo cliente</h3>
+      <button class="modal-close" onclick="hide('modal-cliente')">&times;</button>
+    </div>
+    <div class="modal-body">
+      <input type="hidden" id="mcli-id">
+      <p class="modal-section-label">Datos personales</p>
+      <div class="form-row">
+        <div class="form-group"><label>Nombre *</label><input type="text" id="mcli-nombre" placeholder="Nombre"></div>
+        <div class="form-group"><label>Apellido</label><input type="text" id="mcli-apellido" placeholder="Apellido"></div>
+      </div>
+      <div class="form-row">
+        <div class="form-group"><label>Teléfono</label><input type="tel" id="mcli-telefono" placeholder="+54 9 11 1234-5678"></div>
+        <div class="form-group"><label>DNI</label><input type="text" id="mcli-dni" placeholder="12345678" inputmode="numeric"></div>
+      </div>
+      <div class="form-group"><label>Email</label><input type="email" id="mcli-email" placeholder="email@ejemplo.com"></div>
+
+      <p class="modal-section-label" style="margin-top:14px">Dirección de entrega</p>
+      <div class="form-row">
+        <div class="form-group" style="flex:2"><label>Dirección</label><input type="text" id="mcli-direccion" placeholder="Av. Corrientes 1234, Piso 3"></div>
+        <div class="form-group"><label>CP</label><input type="text" id="mcli-cp" placeholder="1043" inputmode="numeric"></div>
+      </div>
+      <div class="form-row">
+        <div class="form-group"><label>Localidad</label><input type="text" id="mcli-ciudad" placeholder="CABA"></div>
+        <div class="form-group"><label>Provincia</label><input type="text" id="mcli-provincia" placeholder="Buenos Aires"></div>
+      </div>
+
+      <p class="modal-section-label" style="margin-top:14px">Datos de facturación</p>
+      <div class="form-row">
+        <div class="form-group"><label>CUIT / CUIL</label><input type="text" id="mcli-cuit" placeholder="20-12345678-9" inputmode="numeric"></div>
+        <div class="form-group">
+          <label>Condición IVA</label>
+          <select id="mcli-iva" class="sel">
+            <option value="">— seleccionar —</option>
+            <option>Consumidor final</option>
+            <option>Responsable inscripto</option>
+            <option>Monotributista</option>
+            <option>Exento</option>
+          </select>
+        </div>
+      </div>
+      <div class="form-group"><label>Razón social</label><input type="text" id="mcli-razon" placeholder="Nombre o empresa para la factura"></div>
+
+      <p class="modal-section-label" style="margin-top:14px">Notas</p>
+      <div class="form-group"><textarea id="mcli-notas" rows="2" placeholder="Observaciones…"></textarea></div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn-secondary" onclick="hide('modal-cliente')">Cancelar</button>
+      <button class="btn-primary" onclick="guardarCliente()">Guardar</button>
+    </div>
+  </div>
+</div>
+
+<!-- Modal pedido -->
+<div id="modal-pedido" class="modal-backdrop" style="display:none" onclick="cerrarModal(event,'modal-pedido')">
+  <div class="modal" onclick="event.stopPropagation()">
+    <div class="modal-header">
+      <h3 id="mped-title">Nuevo pedido</h3>
+      <button class="modal-close" onclick="hide('modal-pedido')">&times;</button>
+    </div>
+    <div class="modal-body">
+      <input type="hidden" id="mped-id">
+      <div class="form-row">
+        <div class="form-group" style="flex:2">
+          <label>Cliente *</label>
+          <div class="input-with-btn">
+            <input type="text" id="mped-cliente" placeholder="Nombre del cliente">
+            <button class="btn-secondary btn-sm" onclick="toggleNuevoCli()" title="Crear cliente nuevo"><i class="fa-solid fa-user-plus"></i></button>
+          </div>
+        </div>
+        <div class="form-group">
+          <label>Teléfono</label>
+          <input type="tel" id="mped-telefono" placeholder="+54 9 11 …">
+        </div>
+      </div>
+      <div id="nuevo-cli-wrap" class="inset-box" style="display:none">
+        <p class="label-sm">Datos del nuevo cliente</p>
+        <div class="form-row">
+          <input type="email" id="mped-ncli-email" placeholder="Email" class="form-input">
+          <input type="text"  id="mped-ncli-ciudad" placeholder="Ciudad" class="form-input">
+        </div>
+      </div>
+      <div class="form-group">
+        <label>Detalle del pedido</label>
+        <textarea id="mped-detalle" rows="3" placeholder="2x Producto A, 1x Producto B"></textarea>
+        <small class="text-muted">Formato: cantidad x nombre, separados por coma</small>
+      </div>
+      <div class="form-row">
+        <div class="form-group"><label>Monto ($)</label><input type="number" id="mped-monto" placeholder="0" min="0" inputmode="numeric"></div>
+        <div class="form-group">
+          <label>Estado</label>
+          <select id="mped-estado" class="sel">
+            <option>Pendiente</option><option>Confirmado</option>
+            <option>En camino</option><option>Entregado</option><option>Cancelado</option>
+          </select>
+        </div>
+      </div>
+      <div class="form-group"><label>Notas</label><textarea id="mped-notas" rows="2" placeholder="Observaciones…"></textarea></div>
+      <!-- Comprobante de transferencia -->
+      <div id="mped-comp-wrap" style="display:none;margin-top:4px;padding:12px;background:var(--bg3);border:1px solid var(--border);border-radius:8px">
+        <div style="font-size:0.75rem;color:var(--text2);text-transform:uppercase;letter-spacing:0.04em;margin-bottom:8px">
+          <i class="fa-solid fa-receipt" style="margin-right:5px;color:var(--green)"></i>Comprobante de transferencia
+        </div>
+        <a id="mped-comp-link" href="#" target="_blank" rel="noopener" class="btn-secondary btn-sm" style="text-decoration:none">
+          <i class="fa-solid fa-eye"></i>&nbsp; Ver comprobante
+        </a>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn-secondary" onclick="hide('modal-pedido')">Cancelar</button>
+      <button class="btn-primary" onclick="guardarPedido()">Guardar</button>
+    </div>
+  </div>
+</div>
+
+<!-- Modal producto (editar) -->
+<div id="modal-producto" class="modal-backdrop" style="display:none" onclick="cerrarModal(event,'modal-producto')">
+  <div class="modal modal-prod" role="dialog" aria-modal="true" aria-labelledby="mprod-h" onclick="event.stopPropagation()">
+    <div class="mprod-head">
+      <div class="mprod-head-txt">
+        <h3 id="mprod-h">Editar producto</h3>
+        <p id="mprod-title" class="mprod-head-sub">Producto</p>
+      </div>
+      <button type="button" class="mprod-x" onclick="hide('modal-producto')" aria-label="Cerrar"><i class="fa-solid fa-xmark"></i></button>
+    </div>
+
+    <div class="mprod-body">
+      <section class="mprod-sec">
+        <h4>Información del producto</h4>
+        <div class="form-group">
+          <label for="mprod-nombre">Nombre</label>
+          <input type="text" id="mprod-nombre">
+        </div>
+        <div class="form-group">
+          <label>Categoría</label>
+          <div id="mprod-cats-chips" class="cats-chips-wrap"></div>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label for="mprod-color">Color / Marca</label>
+            <input type="text" id="mprod-color" placeholder="Ej. Rojo, Sluban">
+          </div>
+          <div class="form-group">
+            <label for="mprod-talle">Talle / Subtipo</label>
+            <input type="text" id="mprod-talle" placeholder="Ej. XL, Para armar">
+          </div>
+        </div>
+        <div id="mprod-variantes"></div>
+      </section>
+
+      <section class="mprod-sec">
+        <h4>Precio e inventario</h4>
+        <div class="form-row">
+          <div class="form-group">
+            <label for="mprod-precio">Precio actual</label>
+            <div class="input-pesos"><span>$</span><input type="number" id="mprod-precio" min="0" step="1" inputmode="numeric"></div>
+          </div>
+          <div class="form-group">
+            <label for="mprod-descuento">Precio anterior (opcional)</label>
+            <div class="input-pesos"><span>$</span><input type="number" id="mprod-descuento" min="0" step="1" inputmode="numeric" placeholder="Sin descuento"></div>
+            <small class="mprod-ayuda">Si lo cargás, la tienda lo muestra tachado al lado del precio actual.</small>
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label for="mprod-stock-num">Stock (unidades)</label>
+            <input type="number" id="mprod-stock-num" class="stock-cant stock-cant-ficha" min="0" step="1" inputmode="numeric" placeholder="Unidades" aria-label="Unidades en stock">
+            <div class="seg seg-grande" role="group" aria-label="Stock">
+              <button type="button" class="seg-btn" data-stock-m="1"><i class="fa-solid fa-circle-check"></i> Con stock</button>
+              <button type="button" class="seg-btn" data-stock-m="0"><i class="fa-solid fa-circle-minus"></i> Sin stock</button>
+            </div>
+          </div>
+          <div class="form-group">
+            <label>Destacado</label>
+            <label class="dest-tile">
+              <input type="checkbox" id="mprod-destacado" class="sr-only">
+              <span class="dest-ico"><i class="fa-solid fa-star"></i></span>
+              <span class="dest-txt"><b>Producto destacado</b><small>Visible en destacados de la tienda</small></span>
+            </label>
+          </div>
+        </div>
+        <div class="form-group">
+          <label for="mprod-sku">SKU interno, no se muestra en la tienda</label>
+          <input type="text" id="mprod-sku" placeholder="Ej. GAZ-001">
+          <small class="mprod-ayuda">Solo visible internamente</small>
+        </div>
+      </section>
+
+      <section class="mprod-sec">
+        <h4>Descripción e imágenes</h4>
+        <div class="mprod-desc-img">
+          <div class="form-group">
+            <label for="mprod-descripcion">Descripción</label>
+            <textarea id="mprod-descripcion" rows="5" placeholder="Descripción del producto…"></textarea>
+          </div>
+          <div class="form-group">
+            <label>Imágenes del producto</label>
+            <div id="fotos-grid"></div>
+            <input type="file" id="foto-input" accept="image/*" multiple class="sr-only" onchange="subirFoto(this)">
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <div class="mprod-foot">
+      <button type="button" class="btn-secondary" onclick="hide('modal-producto')">Cancelar</button>
+      <button type="button" class="btn-primary" id="mprod-guardar" onclick="guardarProducto()">Guardar cambios</button>
+    </div>
+  </div>
+</div>
+
+<!-- Modal confirmación borrar -->
+<div id="modal-confirm" class="modal-backdrop" style="display:none" onclick="cerrarModal(event,'modal-confirm')">
+  <div class="modal modal-sm" onclick="event.stopPropagation()">
+    <div class="modal-header">
+      <h3>¿Confirmás?</h3>
+      <button class="modal-close" onclick="hide('modal-confirm')">&times;</button>
+    </div>
+    <div class="modal-body">
+      <p id="confirm-msg">¿Seguro que querés borrar este registro?</p>
+    </div>
+    <div class="modal-footer">
+      <button class="btn-secondary" onclick="hide('modal-confirm')">Cancelar</button>
+      <button class="btn-danger" id="confirm-btn" onclick="">Borrar</button>
+    </div>
+  </div>
+</div>
+
+<!-- Modal agregar producto -->
+<div id="modal-nuevo-prod" class="modal-backdrop" style="display:none" onclick="cerrarModal(event,'modal-nuevo-prod')">
+  <div class="modal modal-sm" onclick="event.stopPropagation()">
+    <div class="modal-header">
+      <h3>Agregar producto</h3>
+      <button class="modal-close" onclick="hide('modal-nuevo-prod')">&times;</button>
+    </div>
+    <div class="modal-body">
+      <div class="form-group">
+        <label>Nombre *</label>
+        <input type="text" id="np-nombre" placeholder="Nombre del producto">
+      </div>
+      <div class="form-group">
+        <label>Categoría *</label>
+        <select id="np-categoria" class="sel"></select>
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label>Precio ($)</label>
+          <input type="number" id="np-precio" min="0" step="1" value="0" inputmode="numeric">
+        </div>
+        <div class="form-group">
+          <label>Stock (unidades)</label>
+          <input type="number" id="np-stock" min="0" step="1" value="1" inputmode="numeric">
+        </div>
+      </div>
+      <div class="form-group">
+        <label>Marca / Color</label>
+        <input type="text" id="np-marca" placeholder="Ej: Sluban, Rojo">
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn-secondary" onclick="hide('modal-nuevo-prod')">Cancelar</button>
+      <button class="btn-primary" id="np-btn-guardar" onclick="guardarNuevoProd()">Agregar producto</button>
+    </div>
+  </div>
+</div>
+
+<!-- Modal editar categorías -->
+<div id="modal-editar-cats" class="modal-backdrop" style="display:none" onclick="cerrarModal(event,'modal-editar-cats')">
+  <div class="modal modal-sm" onclick="event.stopPropagation()">
+    <div class="modal-header">
+      <h3>Categorías</h3>
+      <button class="modal-close" onclick="hide('modal-editar-cats')">&times;</button>
+    </div>
+    <div class="modal-body">
+      <div id="editar-cats-lista" style="margin-bottom:16px"></div>
+      <hr style="border:none;border-top:1px solid var(--border);margin-bottom:16px">
+      <div class="form-group">
+        <label>Nueva categoría</label>
+        <input type="text" id="nueva-cat-nombre" placeholder="Ej: Electrónica" onkeydown="if(event.key==='Enter')guardarNuevaCat()">
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn-secondary" onclick="hide('modal-editar-cats')">Cerrar</button>
+      <button class="btn-danger" onclick="guardarNuevaCat()">Agregar categoría</button>
+    </div>
+  </div>
+</div>
+
+<!-- Modal historial cliente -->
+<div id="modal-cli-hist" class="modal-backdrop" style="display:none" onclick="cerrarModal(event,'modal-cli-hist')">
+  <div class="modal modal-wide" onclick="event.stopPropagation()">
+    <div class="modal-header">
+      <h3 id="mhist-title">Historial</h3>
+      <button class="modal-close" onclick="hide('modal-cli-hist')">&times;</button>
+    </div>
+    <div class="modal-body" id="mhist-body"></div>
+  </div>
+</div>
+
+<!-- Toast -->
+<div id="toast" class="toast"></div>
+
+<script src="estados.js?v=2"></script>
+<script src="pedido-contacto.js?v=8"></script>
+<script src="bandeja-hoy.js?v=2"></script>
+<script src="conocio.js?v=1"></script>
+<script src="panel-ops.js?v=47"></script>
+<script src="version-crm.js?v=4"></script>
+<script src="orden-fotos.js?v=1"></script>
+<script src="productos-crm.js?v=48"></script>
+<script src="nav-movil.js?v=2"></script>
+<script src="login-glass.js?v=3"></script>
+<script src="confianza.js?v=3"></script>
+<script src="notificaciones.js?v=2"></script>
+<script>
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/crm/sw.js', { scope: '/crm/' })
+      .catch(() => {});
+  });
+}
+</script>
+</body>
+</html>

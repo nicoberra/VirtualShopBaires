@@ -133,9 +133,13 @@ ok("sin ventas cobradas no se muestra; el HTML no deja pasar etiquetas");
 
 // ── Venta cargada a mano: el CRM la lista como «Cargado a mano», no como Mercado Pago
 assert.match(src, /metodoPago:\s+aMano \? 'Cargado a mano' : 'mercadopago'/);
-const panel = readFileSync(join(root, "crm", "panel.html"), "utf8");
-assert.match(panel, /onclick="abrirModalPedido\(\)"/);
-assert.match(panel, /id="mped-conocio"/);
+// Desde el 23/12 el CRM es el diseño nuevo (crm/nuevo); el anterior queda de respaldo en panel-anterior.html
+const panelViejo = readFileSync(join(root, "crm", "panel-anterior.html"), "utf8");
+assert.match(panelViejo, /onclick="abrirModalPedido\(\)"/);
+assert.match(panelViejo, /id="mped-conocio"/);
+const panelNuevo = readFileSync(join(root, "crm", "nuevo", "panel.js"), "utf8");
+assert.match(panelNuevo, /¿Cómo nos conoció\?/);
+assert.match(panelNuevo, /pdConocioRedWrap/);
 ok("CRM: botón «Nueva venta» con el campo «¿Cómo nos conoció?»");
 
 console.log(`\n${n} pruebas OK`);

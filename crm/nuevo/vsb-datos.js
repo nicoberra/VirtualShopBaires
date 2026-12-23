@@ -5,8 +5,10 @@
 //  Necesita vsb-conexion.js (vsb, vsbLogin, vsbSesionInicial, vsbSalir) y ../confianza.js.
 // ============================================================
 (function () {
-    // ?modo=ops → Operaciones: el mismo CRM sin facturación, ganancia ni dólar
-    window.MODO_OPS = new URLSearchParams(location.search).get('modo') === 'ops';
+    // panel-ops.html (o ?modo=ops) → Operaciones: el mismo CRM sin facturación, ganancia ni dólar
+    // Carpeta de estos archivos (el CRM se abre desde /crm/panel.html y /crm/panel-ops.html)
+    const BASE = new URL('.', document.currentScript.src).href;
+    window.MODO_OPS = /panel-ops\.html$/.test(location.pathname) || new URLSearchParams(location.search).get('modo') === 'ops';
     if (window.MODO_OPS) document.documentElement.classList.add('modo-ops');
 
     const slug = s => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
@@ -389,15 +391,15 @@
         const hay = await vsbSesionInicial().catch(() => false);
         try { if (hay) localStorage.setItem('sanou_panel_ok', String(Date.now() + 864e5)), localStorage.setItem('sanou_auth', 'vsb');
               else { localStorage.removeItem('sanou_panel_ok'); localStorage.removeItem('sanou_auth'); vsbBorrarCopiaLocal(); } } catch (e) {}
-        await cargar('panel.js?v=2');
-        await cargar('editor-producto.js?v=3');
+        await cargar(BASE + 'panel.js?v=3');
+        await cargar(BASE + 'editor-producto.js?v=3');
         window.crm = leer;
         window.crmW = async p => { const r = await escribir(p); if (r && r.ok === false) fallo(r); return r; };
         ajustarInterfaz(); engancharEditor();
-        await cargar('panel-mejoras.js?v=1');
+        await cargar(BASE + 'panel-mejoras.js?v=1');
         document.dispatchEvent(new Event('DOMContentLoaded'));
         try { pintarBotonNoti(); } catch (e) {}
-        if ('serviceWorker' in navigator) navigator.serviceWorker.register('../sw.js', { scope: '../' }).catch(() => {});
+        if ('serviceWorker' in navigator) navigator.serviceWorker.register('/crm/sw.js', { scope: '/crm/' }).catch(() => {});
     }
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', arrancar, { once: true }); else arrancar();
 })();

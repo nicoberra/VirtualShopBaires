@@ -70,6 +70,9 @@ async function vsbLogin(clave) {
 }
 // Al abrir: si hay sesión en esta pestaña o el dispositivo es de confianza, entra directo
 async function vsbSesionInicial() {
+    // Operaciones del CRM anterior guardaba su sesión con otro nombre: se aprovecha si quedó abierta
+    const vieja = sessionStorage.getItem('ops_crm_token');
+    if (!sessionStorage.getItem(_TOKEN) && vieja) sessionStorage.setItem(_TOKEN, vieja);
     if (sessionStorage.getItem(_TOKEN)) return true;
     return vsbReloguear();
 }

@@ -70,12 +70,15 @@
         const dir = web
             ? [[r.calle, r.numeroCalle].filter(Boolean).join(' ') + (r.piso ? ', ' + r.piso : ''), r.localidad].filter(Boolean).join(', ') + (r.cp ? ' (CP ' + r.cp + ')' : '')
             : String(r.direccion || '');
-        const comp = urlSegura(r['URL Comprobante'] || r.comprobante);
+        const obsCruda = String(r.observaciones || r.obs || '');
+        const mComp = obsCruda.match(/^Comprobante:\s*(\S+)\s*\|?\s*/);
+        const nota = mComp ? obsCruda.slice(mComp[0].length) : obsCruda;
+        const comp = urlSegura(r['URL Comprobante'] || r.comprobante || (mComp && mComp[1]));
         const pago = pagoTxt(web ? r.metodoPago : (r.manual === true || r.manual === 'true' ? 'Cargado a mano' : r.metodoPago));
         return {
             id, fecha: r.timestamp || r.Fecha || '', cliente, telefono: String(r.telefono || ''), email: String(r.email || ''), dni: String(r.dni || ''),
             detalle: r.productos || '', monto: String(plata(r.total)), estado: /entreg/i.test(est) ? 'Entregado' : /cancel/i.test(est) ? 'Cancelado' : 'Pendiente',
-            notas: String(r.observaciones || r.obs || ''), envio: retiro ? 'No' : 'Sí', entrega: retiro ? 'Retira' : entrega, enviocobrado: '',
+            notas: nota, envio: retiro ? 'No' : 'Sí', entrega: retiro ? 'Retira' : entrega, enviocobrado: '',
             enviomonto: web ? '' : String(plata(r.envio) || ''), direccion: retiro ? '' : dir,
             origen: 'web', pago, pagoestado: COBRADO.test(est) ? 'Pagado' : (comp ? 'Comprobante recibido' : ''), pagodet: est !== 'Pendiente' && !COBRADO.test(est) && !/cancel/i.test(est) ? 'Estado: ' + est : '',
             items: itemsDe(r.productos, r.total), comprobante: comp, mpid: '', factura: '', costo: '',
@@ -88,7 +91,7 @@
                   fuente: web ? 'web' : 'mp', row: r._row, orden: r.orderNumber || '', mpId: r._mpId, est,
                   nombre: r.nombre || '', apellido: r.apellido || '', calle: r.calle || '', numero: r.numeroCalle || '', piso: r.piso || '',
                   localidad: r.localidad || '', provincia: r.provincia || '', cp: r.cp || '', entrega: retiro ? 'Retira en el depósito' : entrega,
-                  nota: r.observaciones || r.obs || '', direccion: dir }
+                  nota: nota, direccion: dir }
         };
     }
     const pedidoPorId = id => (window.pedidos || (typeof pedidos !== 'undefined' ? pedidos : [])).find(p => String(p.id) === String(id));
@@ -103,11 +106,72 @@
         if ('pagoestado' in cambios) return cambios.pagoestado === 'Pagado' ? 'Confirmado' : 'Pendiente';
         return null;
     }
+    // Cambios de estado recién hechos. Si justo llega una lectura que salió antes de guardar (o la copia local),
+    // el pedido no vuelve a «Pendiente»: durante 2 minutos manda lo que se tocó acá.
+    const _recientes = {};
+    const guardarCopiaPedidos = () => setTimeout(() => { try { if (typeof cacheSet === 'function') cacheSet('pedidos', pedidos); } catch (e) {} }, 0);
+    function ponerEst(o, est) {   // acomoda un pedido ya armado a un estado de VSB
+        o._v.est = est;
+        o.estado = /entreg/i.test(est) ? 'Entregado' : /cancel/i.test(est) ? 'Cancelado' : 'Pendiente';
+        o.pagoestado = COBRADO.test(est) ? 'Pagado' : (o.comprobante ? 'Comprobante recibido' : '');
+    }
+    function conRecientes(r) {
+        const p = aPedido(r), rec = _recientes[p.id];
+        if (!rec) return p;
+        if (p._v.est === rec.est || Date.now() > rec.hasta) { delete _recientes[p.id]; return p; }
+        return aPedido({ ...r, estado: rec.est });
+    }
     async function guardarEstado(p, est) {
-        const v = p._v;
-        if (v.fuente === 'mp') await ok({ action: 'update', tab: 'Pedidos', id: v.mpId, estado: est });
-        else await ok({ action: 'ext_pedido_update', row: String(v.row), campo: 'estado', valor: est, orderNumber: v.orden });
+        const v = p._v, estAntes = v.est, recAntes = _recientes[p.id];
+        _recientes[p.id] = { est, hasta: Date.now() + 120000 };
+        try {
+            if (v.fuente === 'mp') {
+                const r = await ok({ action: 'update', tab: 'Pedidos', id: v.mpId, estado: est });
+                if (r.updated === false) fallo(null, 'No encontré el pedido en el servidor: tocá actualizar.');
+            } else await ok({ action: 'ext_pedido_update', row: String(v.row), campo: 'estado', valor: est, orderNumber: v.orden });
+        } catch (e) {
+            if (recAntes) _recientes[p.id] = recAntes; else delete _recientes[p.id];
+            const act = pedidoPorId(p.id); if (act && act !== p) ponerEst(act, estAntes);   // la lista se recargó en el medio: vuelve como estaba
+            throw e;
+        }
         v.est = est;
+        const act = pedidoPorId(p.id); if (act && act !== p) ponerEst(act, est);
+        guardarCopiaPedidos();
+    }
+    // Adjuntar el comprobante de una transferencia (foto o PDF que mandó el cliente): sin eso el servidor no deja marcarla pagada.
+    function elegirArchivo(accept) {
+        return new Promise(res => {
+            const inp = document.createElement('input'); inp.type = 'file'; inp.accept = accept; inp.style.display = 'none';
+            inp.onchange = () => { res(inp.files && inp.files[0] || null); inp.remove(); };
+            inp.addEventListener('cancel', () => { res(null); inp.remove(); });
+            document.body.appendChild(inp); inp.click();
+        });
+    }
+    function archivoParaSubir(file) {   // las fotos se achican a 1600 px antes de subir
+        return new Promise((resolve, reject) => {
+            const leerB = (blob, mime) => { const r = new FileReader(); r.onload = () => resolve({ base64: r.result, mime }); r.onerror = () => reject(new Error('No se pudo leer el archivo')); r.readAsDataURL(blob); };
+            if (!/^image\/(jpeg|png|webp)$/.test(file.type)) return leerB(file, file.type || 'application/pdf');
+            const img = new Image(), url = URL.createObjectURL(file);
+            img.onload = () => {
+                const k = Math.min(1, 1600 / Math.max(img.naturalWidth, img.naturalHeight));
+                const c = document.createElement('canvas'); c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
+                c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url);
+                c.toBlob(b => b ? leerB(b, 'image/jpeg') : leerB(file, file.type), 'image/jpeg', 0.85);
+            };
+            img.onerror = () => { URL.revokeObjectURL(url); leerB(file, file.type); };
+            img.src = url;
+        });
+    }
+    async function adjuntarComprobante(p) {
+        const file = await elegirArchivo('image/*,application/pdf'); if (!file) return false;
+        if (!/^(image\/(jpeg|png|webp|heic)|application\/pdf)$/.test(file.type)) fallo(null, 'Elegí una foto o un PDF.');
+        const a = await archivoParaSubir(file);
+        if (a.base64.length > 6500000) fallo(null, 'El archivo es muy grande (máximo 4 MB).');
+        const r = await ok({ action: 'ext_pedido_comprobante', row: String(p._v.row), orderNumber: p._v.orden, fileBase64: a.base64, fileMimeType: a.mime }, 'No se pudo subir el comprobante.');
+        p.comprobante = urlSegura(r.url) || p.comprobante;
+        if (!COBRADO.test(p._v.est)) p.pagoestado = 'Comprobante recibido';
+        guardarCopiaPedidos();
+        return true;
     }
 
     // ═════════════ CLIENTES ═════════════
@@ -206,7 +270,7 @@
                 vsb({ action: 'list', tab: 'Clientes' }),
                 vsb({ action: 'ext_productos_list' })]);
             if (!Array.isArray(rp)) return { ok: false, error: (rp && rp.error) || 'No se pudieron leer los pedidos' };
-            const peds = rp.filter(r => String(r.estado || '').trim() !== 'Eliminado').map(aPedido)
+            const peds = rp.map(conRecientes).filter(p => p._v.est !== 'Eliminado')
                 .sort((x, y) => String(y.fecha).localeCompare(String(x.fecha)));
             const clis = unirClientes((rc && rc.rows) || [], peds);
             let prods = [];
@@ -426,6 +490,26 @@
                 el.innerHTML = /^https?:/.test(u) ? `<a class="panel-btn-add" href="${u.replace(/"/g, '&quot;')}" target="_blank" rel="noopener"><i class="fas fa-receipt"></i> Abrir el comprobante</a>` : '';
             });
         };
+        // Confirmar una transferencia: el servidor exige el comprobante, así que si falta se adjunta en el mismo paso.
+        window.marcarPagoRecibido = async function (id) {
+            const p = pedidoPorId(id); if (!p) return;
+            try {
+                if (!p.comprobante && p._v.fuente === 'web') {
+                    if (!await confirmar('Este pedido todavía no tiene el comprobante de la transferencia. Adjuntá la foto o el PDF y queda marcado como pagado.', 'Adjuntar comprobante')) return;
+                    if (!await adjuntarComprobante(p)) return;
+                } else if (!await confirmar('¿Confirmás que la transferencia ya está acreditada en tu cuenta?', 'Sí, confirmar pago')) return;
+                await guardarPagoEstado(id, 'Pagado');
+            } catch (e) {
+                alert((e && e.message) || 'No se pudo guardar. Reintentá.');
+                try { if (seccionActual === 'pedidos') filtrarPedidos(); } catch (e2) {}
+            }
+        };
+        window.desconfirmarPago = async function (id) {
+            if (!await confirmar('¿Volver el pago a "sin confirmar"?', 'Sí, deshacer')) return;
+            const p = pedidoPorId(id);
+            try { await guardarPagoEstado(id, p && p.comprobante ? 'Comprobante recibido' : 'Esperando transferencia'); }
+            catch (e) { alert((e && e.message) || 'No se pudo guardar. Reintentá.'); }
+        };
         window.copiarLinkProducto = function (id, btn) {
             const cp = (window.SANOU_PRODUCTOS || []).find(x => x.id === id); if (!cp) return;
             copiarLink('https://virtualshopbaires.com.ar/producto/' + slug(cp.name) + '/', btn);
@@ -450,7 +534,7 @@
         const hay = await vsbSesionInicial().catch(() => false);
         try { if (hay) localStorage.setItem('sanou_panel_ok', String(Date.now() + 864e5)), localStorage.setItem('sanou_auth', 'vsb');
               else { localStorage.removeItem('sanou_panel_ok'); localStorage.removeItem('sanou_auth'); vsbBorrarCopiaLocal(); } } catch (e) {}
-        await cargar(BASE + 'panel.js?v=3');
+        await cargar(BASE + 'panel.js?v=4');
         await cargar(BASE + 'editor-producto.js?v=3');
         window.crm = leer;
         window.crmW = async p => { const r = await escribir(p); if (r && r.ok === false) fallo(r); return r; };

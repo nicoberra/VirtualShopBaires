@@ -1382,14 +1382,15 @@ async function renderProductos() {
         <div class="panel-sec-head">
             <div class="panel-buscar">
                 <i class="fas fa-search"></i>
-                <input type="text" id="buscarProd" placeholder="Buscar producto…" oninput="filtrarProductos()">
+                <input type="text" id="buscarProd" placeholder="Buscar por nombre, SKU o color…" oninput="filtrarProductos()">
             </div>
             <button class="panel-btn-add" onclick="abrirFormProductoNuevo()"><i class="fas fa-plus"></i> Nuevo producto</button>
             <button class="panel-btn-add prod-btn-cat" onclick="abrirFormCategoria()"><i class="fas fa-folder-plus"></i> Nueva categoría</button>
         </div>
-        <p class="prod-ayuda">${window.MODO_OPS ? 'Tocá un producto para ver o cambiar su SKU, precio y stock.' : 'Tocá un producto para abrir su ficha: SKU, precio y stock.'} Se guarda al instante.</p>
+        <p class="prod-ayuda">${window.MODO_OPS ? 'El precio, el stock y la estrella de destacado se cambian desde la lista. Tocá el resto de la fila para abrir la ficha completa.' : 'El precio, el stock y la estrella de destacado se cambian desde la lista. Tocá el resto de la fila para abrir la ficha completa.'} Se guarda al instante.</p>
         <div class="prod-cats" id="prodCats"></div>
         <div class="prod-resumen" id="prodResumen"></div>
+        <div class="prod-filtros" id="prodFiltros"></div>
         <div class="panel-lista" id="listaProd">${productos.length ? '' : skel()}</div>`;
     ensureDolar().then(()=>{ pintarBarraDolar(); if(seccionActual==='productos' && productos.length) filtrarProductos(); });
     ensurePedidos().then(()=>{ if(seccionActual==='productos' && productos.length) filtrarProductos(); });   // para "X vendidos"
@@ -1465,13 +1466,49 @@ let _catsAbiertas = false;
 function toggleCats(){ _catsAbiertas = !_catsAbiertas; renderProdCats(); }
 function prodCategoria(k){ prodCat = k; _catsAbiertas = false; renderProdCats(); filtrarProductos(); }
 
+// Filtros de la lista, como en el CRM anterior: ver u ocultar los que tienen stock y los que no,
+// solo destacados, sin SKU, sin foto, y orden por precio.
+const _prodFil = { verCon: true, verSin: true, destacados: false, sinSku: false, sinFoto: false, orden: 'normal' };
+function toggleFiltroProd(k){ _prodFil[k] = !_prodFil[k]; filtrarProductos(); }
+function ordenProd(v){ _prodFil.orden = v; filtrarProductos(); }
+function limpiarFiltrosProd(){ Object.assign(_prodFil, { verCon: true, verSin: true, destacados: false, sinSku: false, sinFoto: false }); filtrarProductos(); }
+function pintarFiltrosProd(nCon, nSin){
+    const el = document.getElementById('prodFiltros'); if (!el) return;
+    const f = _prodFil;
+    const ver = (k, txt, n, cls) => `<button type="button" class="pf-btn ${cls}${f[k] ? ' on' : ''}" aria-pressed="${f[k]}" onclick="toggleFiltroProd('${k}')" title="${f[k] ? 'Ocultar' : 'Mostrar'} los productos ${txt.toLowerCase()}"><i class="fas ${f[k] ? 'fa-eye' : 'fa-eye-slash'}" aria-hidden="true"></i> ${txt} <b>${n}</b></button>`;
+    const chip = (k, txt, ic) => `<button type="button" class="pf-btn pf-chip${f[k] ? ' on' : ''}" aria-pressed="${f[k]}" onclick="toggleFiltroProd('${k}')"><i class="fas ${ic}" aria-hidden="true"></i> ${txt}</button>`;
+    const tocado = !f.verCon || !f.verSin || f.destacados || f.sinSku || f.sinFoto;
+    el.innerHTML = `<span class="pf-tit">Mostrar:</span>${ver('verCon', 'Con stock', nCon, 'pf-con')}${ver('verSin', 'Sin stock', nSin, 'pf-sin')}
+        <span class="pf-sep" aria-hidden="true"></span>
+        ${chip('destacados', 'Destacados', 'fa-star')}${chip('sinSku', 'Sin SKU', 'fa-tag')}${chip('sinFoto', 'Sin foto', 'fa-image')}
+        ${tocado ? '<button type="button" class="pf-btn pf-limpiar" onclick="limpiarFiltrosProd()"><i class="fas fa-xmark" aria-hidden="true"></i> Ver todos</button>' : ''}
+        <select class="pf-orden" aria-label="Orden de la lista" onchange="ordenProd(this.value)">
+            <option value="normal"${f.orden === 'normal' ? ' selected' : ''}>Orden de siempre</option>
+            <option value="precio-asc"${f.orden === 'precio-asc' ? ' selected' : ''}>Precio: menor a mayor</option>
+            <option value="precio-desc"${f.orden === 'precio-desc' ? ' selected' : ''}>Precio: mayor a menor</option>
+        </select>`;
+}
 function filtrarProductos() {
     const q = (document.getElementById('buscarProd').value || '').toLowerCase().trim();
+    const f = _prodFil;
     let lista = productos;
     if (prodCat !== 'all') lista = lista.filter(p => catDeProducto(p.nombre) === prodCat);
-    if (q) lista = lista.filter(p => p.nombre.toLowerCase().includes(q));
-    if (prodCat === 'pinzas') lista = ordenarPinzas(lista);
-    pintarProductos(lista, q);
+    if (q) lista = lista.filter(p => {
+        if (p.nombre.toLowerCase().includes(q) || String(p.sku || '').toLowerCase().includes(q)) return true;
+        const cp = catalogoDe(p.nombre);   // también por color/talle o SKU de una variante
+        return !!cp && (cp.variantes || []).some(v => (String(v.nombre || '') + ' ' + String((v._f && v._f.sku) || '')).toLowerCase().includes(q));
+    });
+    if (f.destacados) lista = lista.filter(p => p.destacado);
+    if (f.sinSku) lista = lista.filter(p => !String(p.sku || '').trim());
+    if (f.sinFoto) lista = lista.filter(p => { const cp = catalogoDe(p.nombre); return !cp || !getImgsPanel(cp).length; });
+    const nCon = lista.filter(p => p.stock).length;
+    pintarFiltrosProd(nCon, lista.length - nCon);
+    if (!f.verCon || !f.verSin) lista = lista.filter(p => p.stock ? f.verCon : f.verSin);
+    if (f.orden !== 'normal') {   // sin precio cargado: siempre al final
+        const num = p => parseInt(String(p.precio == null ? '' : p.precio).replace(/[^\d]/g, ''), 10) || 0, sg = f.orden === 'precio-asc' ? 1 : -1;
+        lista = lista.map((p, i) => ({ p, i, n: num(p) })).sort((a, b) => (!a.n - !b.n) || (a.n - b.n) * sg || a.i - b.i).map(x => x.p);
+    } else if (prodCat === 'pinzas') lista = ordenarPinzas(lista);
+    pintarProductos(lista, q || !f.verCon || !f.verSin || f.destacados || f.sinSku || f.sinFoto);
 }
 // Pinzas ordenadas por medida: primero la manual HHYJ-50, después de menor a mayor (70, 120, 150, 300, 400, 500);
 // a igual medida, sin bomba antes que con bomba; las que no tienen medida (engrafadora) van al final.
@@ -1589,39 +1626,61 @@ function pintarProductos(lista, q) {
     const cont = document.getElementById('listaProd');
     if (!cont) return;
     if (!lista.length) {
-        cont.innerHTML = q ? vacio('fa-magnifying-glass', 'Sin resultados', 'Probá con otro nombre o modelo.') : vacio('fa-box-open', 'No hay productos en la planilla', 'Los productos salen de la planilla de precios. Si acabás de cargarlos, recargá.', '<i class="fas fa-rotate"></i> Recargar', 'renderProductos()');
+        cont.innerHTML = q ? vacio('fa-magnifying-glass', 'Sin resultados', 'Probá con otra búsqueda o cambiá los filtros de arriba.') : vacio('fa-box-open', 'No hay productos en la planilla', 'Los productos salen de la planilla de precios. Si acabás de cargarlos, recargá.', '<i class="fas fa-rotate"></i> Recargar', 'renderProductos()');
         return;
     }
     const ventas = ventasPorProducto(productos);   // con TODOS los productos, así cada venta va a uno solo
     const mayDe = mapaMayorista();
     pintarResumenProd(lista, mayDe);
     const unico = lista.length === 1;
+    _ventasProd = ventas; _mayProd = mayDe; _listaProd = lista;
     cont.innerHTML = lista.map(p => {
         const i = productos.indexOf(p);
-        const vt = ventasDe(p.nombre, ventas);
         const cp = catalogoDe(p.nombre);
-        const fo = cp ? (cp.folder || cp.name) : '';
-        const m = mayDe.get(p);
         const abierto = unico || _prodAbiertos.has(p.nombre);
-        const sinMay = m && !/\d/.test(m.mayorista || '');
-        const sinCosto = !String(p.sku || '').trim();
+        const tecla = `if(event.target===this&&(event.key==='Enter'||event.key===' ')){event.preventDefault();toggleProd(${i})}`;
+        // Fila compacta (pedido de Nicolás 24/12): precio, stock y destacado se cambian desde acá; tocar el resto abre la ficha.
         return `
         <div class="prod-card prod-plegable${abierto ? ' abierto' : ''}${p.stock ? '' : ' prod-card-sinstock'}" id="prod-${i}">
-            <button type="button" class="prod-head" aria-expanded="${abierto}" onclick="toggleProd(${i})">
+            <div class="prod-head" role="button" tabindex="0" aria-expanded="${abierto}" onclick="toggleProd(${i})" onkeydown="${tecla}">
                 ${fotoProdHead(cp, p.nombre)}
                 <span class="prod-head-txt">
                     <span class="prod-nombre">${esc(p.nombre)}</span>
-                    <span class="prod-tags">
-                        ${p.stock ? `<span class="ptag ok">${p.cantidad > 0 ? p.cantidad + ' en stock' : 'En stock'}</span>` : '<span class="ptag bad">Sin stock</span>'}
-                        ${sinCosto ? '<span class="ptag warn">Sin SKU</span>' : ''}
-                    </span>
+                    <span class="prod-tags">${tagsProd(p)}</span>
                 </span>
-                <span class="prod-head-precios">
-                    <b>${precioTxt(p.precio) || '—'}</b>
-                    <i class="fas fa-chevron-down prod-chev"></i>
+                <span class="prod-rapido" onclick="event.stopPropagation()">
+                    <input class="pr-precio" type="text" inputmode="numeric" data-campo="precio" value="${esc(precioTxt(p.precio))}" placeholder="Precio" aria-label="Precio de ${esc(p.nombre)}" title="Precio (transferencia)"
+                        onchange="guardarProducto(${i},'precio',this.value)">
+                    <label class="prod-sw pr-sw" title="En stock">
+                        <input type="checkbox" data-campo="stock" ${p.stock ? 'checked' : ''} aria-label="En stock" onchange="guardarProducto(${i},'stock',this.checked)">
+                        <span class="prod-sw-track"></span><small>Stock</small>
+                    </label>
+                    <label class="pr-star" title="Destacado">
+                        <input type="checkbox" data-campo="destacado" ${p.destacado ? 'checked' : ''} aria-label="Destacado" onchange="guardarProducto(${i},'destacado',this.checked)">
+                        <i class="fas fa-star" aria-hidden="true"></i>
+                    </label>
                 </span>
-            </button>
-            <div class="prod-body"><div class="prod-body-in">
+                <i class="fas fa-chevron-down prod-chev" aria-hidden="true"></i>
+            </div>
+            <div class="prod-body"><div class="prod-body-in"${abierto ? ' data-listo="1"' : ''}>${abierto ? cuerpoProd(i) : ''}</div></div>
+        </div>`;
+    }).join('') + mayoristaSueltos(mayDe);
+    marcarRecortes();
+    const ab = cont.querySelector('.prod-plegable.abierto'); if (ab) iniciarFotosFicha(parseInt(ab.id.slice(5), 10));
+}
+let _ventasProd = null, _mayProd = null, _listaProd = [];
+function tagsProd(p){
+    return (p.stock ? `<span class="ptag ok">${p.cantidad > 0 ? p.cantidad + ' en stock' : 'En stock'}</span>` : '<span class="ptag bad">Sin stock</span>')
+        + (String(p.sku || '').trim() ? '' : '<span class="ptag warn">Sin SKU</span>');
+}
+// La ficha completa se arma recién al abrirla: la lista queda liviana y abre al instante.
+function cuerpoProd(i){
+    const p = productos[i]; if (!p) return '';
+    const cp = catalogoDe(p.nombre);
+    const vt = ventasDe(p.nombre, _ventasProd || ventasPorProducto(productos));
+    const m = _mayProd ? _mayProd.get(p) : null;
+    return `<div class="ficha">
+        <div class="ficha-datos">
             <div class="prod-top">
                 <button type="button" class="prod-vendidos${vt.vend ? '' : ' cero'}" onclick="verCompradores(${i})" title="Ver quiénes lo compraron"><i class="fas fa-bag-shopping"></i> ${vt.vend} vendido${vt.vend === 1 ? '' : 's'}${vt.curso ? ` <small>+${vt.curso} en curso</small>` : ''}</button>
                 <span class="prod-ok" id="prodok-${i}"><i class="fas fa-check"></i> Guardado</span>
@@ -1630,44 +1689,63 @@ function pintarProductos(lista, q) {
             <div class="prod-blk"><p class="prod-blk-t"><i class="fas fa-globe"></i> Público <small>web y Marketplace</small></p>
             <div class="prod-campos">
                 <label class="prod-num">Precio (transferencia)
-                    <input type="text" inputmode="numeric" value="${esc(precioTxt(p.precio))}"
+                    <input type="text" inputmode="numeric" data-campo="precio" value="${esc(precioTxt(p.precio))}"
                         onchange="guardarProducto(${i},'precio',this.value)">
                 </label>
                 <label class="prod-num">Cantidad en stock
-                    <input type="text" inputmode="numeric" value="${p.cantidad === '' || p.cantidad == null ? '' : esc(p.cantidad)}" placeholder="Sin cargar"
+                    <input type="text" inputmode="numeric" data-campo="cantidad" value="${p.cantidad === '' || p.cantidad == null ? '' : esc(p.cantidad)}" placeholder="Sin cargar"
                         onchange="guardarProducto(${i},'cantidad',this.value)">
                 </label>
                 <label class="prod-sw">
-                    <input type="checkbox" ${p.stock ? 'checked' : ''} onchange="guardarProducto(${i},'stock',this.checked)">
+                    <input type="checkbox" data-campo="stock" ${p.stock ? 'checked' : ''} onchange="guardarProducto(${i},'stock',this.checked)">
                     <span class="prod-sw-track"></span> En stock
                 </label>
                 <label class="prod-sw prod-sw-star">
-                    <input type="checkbox" ${p.destacado ? 'checked' : ''} onchange="guardarProducto(${i},'destacado',this.checked)">
+                    <input type="checkbox" data-campo="destacado" ${p.destacado ? 'checked' : ''} onchange="guardarProducto(${i},'destacado',this.checked)">
                     <span class="prod-sw-track"></span> Destacado
                 </label>
             </div>
-            ${gananciaTxt(p, parseInt(String(p.precio).replace(/[^\d]/g,''),10) || 0)}
+            <div class="prod-gan-wrap">${gananciaTxt(p, parseInt(String(p.precio).replace(/[^\d]/g,''),10) || 0)}</div>
             </div>
             ${bloqueMayProd(p, m)}
-            ${cp && typeof bloqueVariantes === 'function' ? bloqueVariantes(cp) : ''}
-            ${cp ? bloqueDescProd(cp) : ''}
             ${!cp && borradoDe(p.nombre) ? `<div class="prod-borrado"><span><i class="fas fa-eye-slash"></i> Sacado de la web</span>
                 <button class="prod-fotos-btn" onclick="restaurarProducto(${borradoDe(p.nombre).id})"><i class="fas fa-rotate-left"></i> Volver a publicar</button></div>` : ''}
             ${cp ? `<button class="prod-link-btn" onclick="copiarLinkProducto(${cp.id}, this)"><i class="fas fa-link"></i> Copiar link del producto</button>
             <div class="prod-btns prod-extra-btns">
                 <button class="prod-fotos-btn" onclick="abrirFormProductoNuevo(${cp.id})"><i class="fas fa-pen"></i> Editar ficha</button>
                 <button class="prod-fotos-btn prod-borrar-btn" onclick="borrarProductoCatalogo(${cp.id})"><i class="fas fa-trash"></i> ${cp.extra ? 'Borrar producto' : 'Sacar de la web'}</button>
-            </div>
-            <div class="prod-btns">
-                <button class="prod-fotos-btn" onclick="abrirFotos(${jsArg(p.nombre)})"><i class="fas fa-camera"></i> Fotos</button>
             </div>` : ''}
-            </div></div>
-        </div>`;
-    }).join('') + mayoristaSueltos(mayDe);
-    marcarRecortes();
+        </div>
+        ${cp ? `<div class="ficha-fotos"><p class="prod-blk-t"><i class="fas fa-camera"></i> Fotos</p>${fotosWrapHTML()}</div>` : ''}
+        ${cp && typeof bloqueVariantes === 'function' ? `<div class="ficha-ancho">${bloqueVariantes(cp)}</div>` : ''}
+        ${cp ? `<div class="ficha-ancho">${bloqueDescProd(cp)}</div>` : ''}
+    </div>`;
 }
-// Marca en cada tarjeta si el producto ya tiene recorte PNG (recortes/<folder>.png).
-// Chequea con un HEAD liviano (no baja la imagen); si falla, prueba cargándola.
+// Fotos dentro de la ficha: el mismo gestor de siempre (subir, arrastrar para ordenar, borrar), sin ventana aparte.
+function iniciarFotosFicha(i){
+    const p = productos[i], el = document.getElementById('prod-' + i); if (!p || !el) return;
+    const wrap = el.querySelector('.ficha-fotos .fotos-wrap'), cp = catalogoDe(p.nombre); if (!wrap || !cp) return;
+    _fotosProd = { nombre: p.nombre, cf: cp.catFolder || cp.category, fo: cp.folder || cp.name, lista: [] };
+    habilitarSoltarFotos(wrap);
+    cargarFotos();
+}
+// Actualiza una sola fila (etiquetas, campos y ganancia) sin volver a dibujar toda la lista.
+function refrescarProd(i){
+    const p = productos[i], el = document.getElementById('prod-' + i);
+    if (!p || !el) { if (document.getElementById('buscarProd')) filtrarProductos(); return; }
+    el.classList.toggle('prod-card-sinstock', !p.stock);
+    const tags = el.querySelector('.prod-head .prod-tags'); if (tags) tags.innerHTML = tagsProd(p);
+    el.querySelectorAll('[data-campo]').forEach(inp => {
+        if (inp === document.activeElement) return;
+        const c = inp.dataset.campo;
+        if (inp.type === 'checkbox') inp.checked = !!p[c];
+        else if (c === 'precio') inp.value = precioTxt(p.precio);
+        else if (c === 'cantidad') inp.value = p.cantidad === '' || p.cantidad == null ? '' : p.cantidad;
+        else if (c === 'sku') inp.value = p.sku || '';
+    });
+    const g = el.querySelector('.prod-gan-wrap'); if (g) g.innerHTML = gananciaTxt(p, parseInt(String(p.precio).replace(/[^\d]/g,''),10) || 0);
+    if (_mayProd) pintarResumenProd(_listaProd, _mayProd);
+}
 function marcarRecortes(){
     document.querySelectorAll('.prod-rec[data-folder]').forEach(el => {
         const folder = el.getAttribute('data-folder');
@@ -1769,7 +1847,7 @@ function bloqueCosto(p, i){
     return `
         <div class="prod-costo prod-costo-solo">
             <label class="prod-num">SKU
-                <input type="text" value="${esc(p.sku||'')}" placeholder="Sin cargar" autocapitalize="characters" spellcheck="false"
+                <input type="text" data-campo="sku" value="${esc(p.sku||'')}" placeholder="Sin cargar" autocapitalize="characters" spellcheck="false"
                     onchange="guardarProducto(${i},'sku',this.value)">
             </label>
         </div>`;
@@ -1784,8 +1862,19 @@ const _prodAbiertos = new Set();
 function toggleProd(i){
     const p = productos[i], el = document.getElementById('prod-' + i); if (!p || !el) return;
     const ab = !el.classList.contains('abierto');
-    el.classList.toggle('abierto', ab); el.querySelector('.prod-head').setAttribute('aria-expanded', ab);
-    if (ab) _prodAbiertos.add(p.nombre); else _prodAbiertos.delete(p.nombre);
+    const cerrar = o => { o.classList.remove('abierto'); o.querySelector('.prod-head').setAttribute('aria-expanded', false);
+        const c = o.querySelector('.prod-body-in'); if (c) { c.innerHTML = ''; delete c.dataset.listo; } };
+    let habiaOtra = false;
+    document.querySelectorAll('#listaProd .prod-plegable.abierto').forEach(o => { if (o !== el) { cerrar(o); habiaOtra = true; } });
+    _prodAbiertos.clear();
+    if (!ab) { cerrar(el); return; }
+    _prodAbiertos.add(p.nombre);
+    const c = el.querySelector('.prod-body-in');
+    if (c && !c.dataset.listo) { c.innerHTML = cuerpoProd(i); c.dataset.listo = '1'; }
+    el.classList.add('abierto'); el.querySelector('.prod-head').setAttribute('aria-expanded', true);
+    iniciarFotosFicha(i);
+    const r = el.getBoundingClientRect();
+    if (habiaOtra || r.top < 0 || r.top > window.innerHeight * 0.6) el.scrollIntoView({ block: 'start' });
 }
 // Cada fila de la planilla mayorista, asignada a su producto de la planilla de precios.
 function mapaMayorista(){
@@ -1826,7 +1915,7 @@ function pintarResumenProd(lista, mayDe){
     const sinMay = lista.filter(p => { const m = mayDe.get(p); return m && !/\d/.test(m.mayorista || ''); }).length;
     const sinCosto = lista.filter(p => !String(p.sku || '').trim()).length;
     el.innerHTML = `<div><b>${lista.length}</b><span>producto${lista.length===1?'':'s'}</span></div>
-        <div class="${sinCosto?'warn':''}"><b>${sinCosto}</b><span>sin SKU cargado</span></div>`;
+        <button type="button" class="prod-res-btn${sinCosto?' warn':''}${_prodFil.sinSku?' on':''}" aria-pressed="${_prodFil.sinSku}" onclick="toggleFiltroProd('sinSku')" title="${_prodFil.sinSku ? 'Volver a ver todos' : 'Ver solo los que no tienen SKU'}"><b>${sinCosto}</b><span>sin SKU cargado${_prodFil.sinSku ? ' · viendo solo estos' : ' · tocá para verlos'}</span></button>`;
 }
 // Cantidades del mayorista: se escribe solo el número ("10") y queda ">10 unidades".
 const CAMPOS_CANT_MAY = ['minimo', 'esc2q', 'esc3q'], CAMPOS_PRECIO_MAY = ['mayorista', 'unitario', 'esc2p', 'esc3p'];
@@ -1883,16 +1972,18 @@ async function guardarProducto(i, campo, valor) {
         valor = String(valor).replace(/[^\d]/g, '');
         p.cantidad = valor === '' ? '' : +valor;
         if (valor !== '') p.stock = +valor > 0;
-        filtrarProductos();
     } else if (campo === 'stock') {   // tilde a mano: igual que el backend
         if (!valor && p.cantidad > 0) p.cantidad = 0;
         if (valor && p.cantidad === 0) p.cantidad = '';
     }
     if (campo !== 'cantidad') p[campo] = valor;
-    if (campo === 'sku' || campo === 'costousd' || campo === 'stock' || campo === 'precio' || campo === 'ml') filtrarProductos();   // actualizar pesos/ganancia o el cartel "Sin stock"
+    refrescarProd(i);   // etiquetas, ganancia y el cartel «Sin stock», sin redibujar toda la lista
     if (campo === 'precio') sincronizarPrecioAMayorista(p.nombre, valor);  // conectado con el unitario del mayorista
     try {
         await crmW({ action: 'productos_save', tab: 'Clientes', nombre: p.nombre, [campo]: valor });
+        refrescarProd(i);
+        const fila = document.getElementById('prod-' + i);   // aviso corto de «guardado» en la fila
+        if (fila) { fila.classList.remove('guardado'); void fila.offsetWidth; fila.classList.add('guardado'); setTimeout(() => fila.classList.remove('guardado'), 1200); }
         const ok = document.getElementById('prodok-' + i);
         if (ok) {
             ok.classList.add('on');
@@ -1900,20 +1991,15 @@ async function guardarProducto(i, campo, valor) {
             _prodTimers[i] = setTimeout(() => ok.classList.remove('on'), 1800);
         }
     } catch (e) {
-        alert('No se pudo guardar "' + p.nombre + '". Reintentá.');
+        alert('No se pudo guardar "' + p.nombre + '"' + (e && e.message ? ': ' + e.message : '. Reintentá.'));
     }
 }
 
 // ─── FOTOS DE PRODUCTO (ver / subir / borrar, se guardan en la web) ──
 const FOTOS_BASE = 'https://virtualshopbaires.com.ar/productos/';
 let _fotosProd = null;
-function abrirFotos(nombre){
-    const cp = catalogoDe(nombre);
-    if(!cp){ alert('Este producto no está en el catálogo, no puedo ubicar su carpeta de fotos.'); return; }
-    _fotosProd = { nombre: nombre, cf: cp.catFolder || cp.category, fo: cp.folder || cp.name, lista: [] };
-    document.getElementById('modalTitulo').textContent = 'Fotos — ' + nombre;
-    document.getElementById('modalBody').innerHTML = `
-        <div class="fotos-wrap">
+function fotosWrapHTML(){
+    return `        <div class="fotos-wrap">
             <label class="fotos-zona">
                 <input type="file" accept="image/*" multiple onchange="subirFoto(this)" hidden>
                 <i class="fas fa-cloud-arrow-up"></i>
@@ -1925,6 +2011,14 @@ function abrirFotos(nombre){
             <div class="fotos-msg" id="fotosMsg"></div>
             <div class="fotos-grid" id="fotosGrid">${skel('fotos')}</div>
         </div>`;
+}
+function abrirFotos(nombre){
+    document.querySelectorAll('#listaProd .prod-plegable.abierto .prod-head').forEach(h => h.click());   // un solo gestor de fotos a la vez
+    const cp = catalogoDe(nombre);
+    if(!cp){ alert('Este producto no está en el catálogo, no puedo ubicar su carpeta de fotos.'); return; }
+    _fotosProd = { nombre: nombre, cf: cp.catFolder || cp.category, fo: cp.folder || cp.name, lista: [] };
+    document.getElementById('modalTitulo').textContent = 'Fotos — ' + nombre;
+    document.getElementById('modalBody').innerHTML = fotosWrapHTML();
     abrirModal();
     habilitarSoltarFotos(document.querySelector('#modalBody .fotos-wrap'));
     cargarFotos();
@@ -2903,7 +2997,7 @@ async function cambiarEstadoRegistro(tab, id, valor){
     catch(e){   // no quedó guardado: volver al estado anterior para que facturación no cuente algo que no está en la planilla (auditoría 10/12)
         r.estado = antes;
         if (tab==='Pedidos') { if (document.getElementById('buscarPed')) filtrarPedidos(); } else pintarSeguimientos(seguimientos);
-        alert('No se pudo actualizar el estado.'); return;
+        alert((e && e.message && !/^No se pudo guardar$/.test(e.message)) ? e.message : 'No se pudo actualizar el estado.'); return;
     }
     // Al marcar un pedido como Entregado, borrar el presupuesto de ese cliente (ya se concretó la venta).
     if (tab==='Pedidos' && estPed(valor)==='Entregado') { try { await borrarCotizacionesDeCliente(r); } catch(e){} }

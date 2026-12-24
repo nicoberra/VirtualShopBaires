@@ -1414,3 +1414,96 @@ button.prod-vendidos:active{transform:scale(.96)}
   body.en-sec .panel-top{border-bottom-color:transparent}
   body.en-sec .sec-bar{top:var(--top-h,71px);margin-top:-1px}
 }
+
+/* ═══ Lista de productos compacta (pedido de Nicolás 24/12: «como en el anterior, que entraban más») ═══
+   Fila chica con precio, stock y destacado a mano; tocar el resto abre la ficha completa, al instante. */
+#listaProd .prod-plegable{padding:0}
+.prod-head{grid-template-columns:52px minmax(0,1fr) auto auto;gap:10px;align-items:center;padding:8px 10px;box-sizing:border-box}
+.prod-head-foto{width:52px;height:64px;border-radius:10px}
+.prod-head-zoom{right:3px;bottom:3px;width:18px;height:18px;border-radius:6px;font-size:.55rem}
+.prod-head-txt{padding-top:0;gap:4px}
+.prod-head-txt .prod-nombre{font-size:.88rem;line-height:1.22;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.prod-plegable.abierto .prod-head-txt .prod-nombre{font-size:1.08rem;-webkit-line-clamp:unset;overflow:visible;display:block}
+.prod-chev{margin-top:0;transition:transform .12s ease}
+.prod-body{transition:none}
+.prod-rapido{display:flex;align-items:center;gap:6px;cursor:default}
+.pr-precio{width:94px;box-sizing:border-box;text-align:right;background:var(--neg3);border:1px solid var(--linea);border-radius:9px;padding:8px 9px;color:#fff;font:inherit;font-size:.9rem;font-weight:700;font-variant-numeric:tabular-nums}
+.pr-precio:hover{border-color:#555}
+.pr-precio:focus{outline:none;border-color:var(--am);background:var(--neg)}
+.pr-sw{gap:0;padding:9px 4px;flex-direction:column;font-size:.62rem;line-height:1}
+.pr-sw small{margin-top:3px;font-size:.62rem;color:var(--gris);font-weight:600}
+.pr-sw .prod-sw-track{transform:scale(.86)}
+.pr-sw input:focus-visible + .prod-sw-track,.pr-star input:focus-visible + i{outline:2px solid var(--am);outline-offset:2px}
+.pr-star{position:relative;display:grid;place-items:center;width:36px;height:40px;border-radius:9px;cursor:pointer;color:#555;font-size:1rem;transition:color .15s,background .15s}
+.pr-star:hover{background:var(--neg3)}
+.pr-star input{position:absolute;opacity:0;width:0;height:0}
+.pr-star input:checked + i{color:#F2B33D}
+.pr-star i{border-radius:4px}
+.prod-card.guardado{animation:filaGuardada 1.2s ease}
+@keyframes filaGuardada{0%{box-shadow:0 0 0 2px rgba(37,211,102,.85)}100%{box-shadow:0 0 0 2px rgba(37,211,102,0)}}
+/* Ficha abierta: todo a la vista y más grande (datos, fotos, variantes y descripción) */
+.ficha{display:grid;gap:14px;padding-top:2px}
+.ficha > *{min-width:0}
+.ficha .prod-blk:first-child,.ficha .prod-top{margin-top:0}
+.ficha-fotos{background:var(--neg);border:1px solid var(--linea);border-radius:12px;padding:12px}
+.ficha-fotos .prod-blk-t{margin-top:0}
+.ficha-fotos .fotos-grid{grid-template-columns:repeat(auto-fill,minmax(120px,1fr))}
+@media (min-width:900px){
+  .ficha{grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:18px;align-items:start}
+  .ficha-ancho{grid-column:1/-1}
+  .ficha .prod-num{font-size:.8rem}
+  .ficha .prod-num input{padding:12px 13px;font-size:1.02rem}
+  .ficha .prod-sw{font-size:.9rem}
+  .ficha .prod-link-btn{padding:12px;font-size:.88rem}
+  .ficha .prod-btns .prod-fotos-btn{padding:11px 8px;font-size:.84rem}
+  .ficha-fotos .fotos-grid{grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}
+  .prod-plegable.abierto .prod-body-in{padding:4px 18px 18px}
+}
+@media (min-width:1700px){ #listaProd{grid-template-columns:1fr 1fr 1fr} }
+@media (max-width:600px){
+  .prod-head{grid-template-columns:56px minmax(0,1fr) auto;grid-template-areas:"foto txt chev" "foto rap rap";row-gap:6px;padding:9px 10px}
+  .prod-head-foto{grid-area:foto;width:56px;height:72px}
+  .prod-head-txt{grid-area:txt}
+  .prod-rapido{grid-area:rap}
+  .prod-chev{grid-area:chev;align-self:start;margin-top:4px}
+  .pr-precio{width:104px;font-size:16px}   /* 16 px: el iPhone no hace zoom al tocar */
+}
+@media (prefers-reduced-motion:reduce){.prod-card.guardado{animation:none}.pr-star,.prod-chev{transition:none}}
+/* Menú lateral de la compu: botones más chicos (pedido de Nicolás 24/12) */
+@media (min-width:900px){
+  .panel-app{grid-template-columns:208px 1fr}
+  .panel-top{padding:20px 12px}
+  .panel-nav{padding:12px 9px;gap:2px}
+  .panel-nav-btn{padding:8px 11px;font-size:.84rem;border-radius:10px}
+  .panel-nav-btn i{width:19px;font-size:.86rem}
+}
+
+/* Filtros de Productos (como en el CRM anterior): ver/ocultar con stock y sin stock, destacados, sin SKU, sin foto, orden */
+.prod-filtros{display:flex;flex-wrap:wrap;align-items:center;gap:7px;margin:0 0 12px}
+.pf-tit{font-size:.78rem;color:var(--gris);font-weight:600}
+.pf-btn{display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:6px 11px;border-radius:999px;border:1px solid var(--linea);background:var(--neg2);color:var(--gris);font:inherit;font-size:.8rem;font-weight:600;cursor:pointer;transition:background .15s,color .15s,border-color .15s}
+.pf-btn b{font-variant-numeric:tabular-nums;font-weight:800}
+.pf-btn:hover{color:#fff;border-color:#555}
+.pf-btn:focus-visible{outline:2px solid var(--am);outline-offset:2px}
+.pf-btn:active{transform:scale(.97)}
+.pf-con.on{background:rgba(37,211,102,.13);color:#4ade80;border-color:rgba(37,211,102,.4)}
+.pf-sin.on{background:rgba(226,59,59,.14);color:#ff8a8a;border-color:rgba(226,59,59,.45)}
+.pf-con:not(.on),.pf-sin:not(.on){text-decoration:line-through;opacity:.75}
+.pf-chip.on{background:var(--am);color:var(--neg);border-color:var(--am)}
+.pf-limpiar{border-style:dashed;color:var(--gris2)}
+.pf-sep{width:1px;height:22px;background:var(--linea);margin:0 2px}
+.pf-orden{margin-left:auto;min-height:36px;padding:6px 10px;border-radius:10px;border:1px solid var(--linea);background:var(--neg2);color:var(--gris2);font:inherit;font-size:.8rem;cursor:pointer}
+.pf-orden:focus{outline:none;border-color:var(--am)}
+@media (max-width:600px){.pf-sep{display:none}.pf-orden{margin-left:0;flex:1 1 100%;font-size:16px}.pf-btn{min-height:38px}}
+@media (prefers-reduced-motion:reduce){.pf-btn{transition:none}.pf-btn:active{transform:none}}
+
+/* El cuadro «sin SKU cargado» es un botón: muestra solo esos productos */
+.prod-res-btn{font:inherit;text-align:left;color:inherit;cursor:pointer;transition:border-color .15s,background .15s}
+.prod-res-btn:hover{border-color:#F2B33D}
+.prod-res-btn:focus-visible{outline:2px solid var(--am);outline-offset:2px}
+.prod-res-btn.on{border-color:#F2B33D;background:rgba(242,179,61,.1)}
+.prod-plegable{scroll-margin-top:12px}
+@media (max-width:899px){.prod-plegable{scroll-margin-top:calc(var(--top-h,71px) + 56px)}}
+.prod-resumen>.prod-res-btn{background:var(--neg2);border:1px solid var(--linea);border-radius:12px;padding:9px 12px}
+.prod-resumen>.prod-res-btn.on{border-color:#F2B33D;background:rgba(242,179,61,.1)}
+@media (max-width:600px){.pr-sw small{display:none}.pr-sw{padding:8px 4px}.pr-precio{padding:9px 9px}.prod-head{row-gap:4px;padding:8px 10px}#listaProd .prod-card{margin-bottom:8px}}

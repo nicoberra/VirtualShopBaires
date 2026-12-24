@@ -228,7 +228,7 @@ function manejar(e) {
     else if (accion === 'stock_revisado')       out = stockMarcarRevisado(p);
     else if (accion === 'arrepentimiento')      out = arrepentimientoCrear(p);
     else if (accion === 'capi_probar')          out = _capiProbar(p);
-    else if (accion === 'version')              out = { ok:true, version: 'v44-como-nos-conociste' };
+    else if (accion === 'version')              out = { ok:true, version: 'v45-productos-list-unidades' };
     else if (accion === 'aviso_stock')          out = avisoStockGuardar(p);
     else if (accion === 'loginPanel')           out = loginPanel(p);
     else if (accion === 'verifyPanel')          out = verifyPanel(p);
@@ -940,24 +940,39 @@ function esVerdadero(v) {
     String(v).trim().toLowerCase() === 'si';
 }
 
+// Lee la pestaña «Productos» buscando cada columna por su nombre (la planilla tuvo las columnas en otro orden:
+// Nombre, Categoria, Precio, SKU_costo, Stock, Destacado; leer por posición daba «todo sin stock»).
 function productosListar() {
   var sh = hojaProductos();
   var datos = sh.getDataRange().getValues();
+  var enc = (datos[0] || []).map(function(h) { return _sinTildes(String(h || '').trim().toLowerCase()); });
+  var col = function(nombres, porDefecto) {
+    for (var k = 0; k < nombres.length; k++) { var j = enc.indexOf(nombres[k]); if (j >= 0) return j; }
+    return porDefecto;
+  };
+  var cNom = col(['nombre'], 0), cCat = col(['categoria'], 1), cPre = col(['precio'], 2), cStock = col(['stock'], 3),
+      cCosto = col(['costo', 'sku_costo', 'sku'], 4), cDest = col(['destacado'], 5), cCant = col(['cantidad', 'cantidad en stock', 'unidades'], -1);
   var out = [];
   for (var i = 1; i < datos.length; i++) {
-    var nombre = String(datos[i][0]).trim();
+    var nombre = String(datos[i][cNom]).trim();
     if (!nombre) continue;
+    var hay = esVerdadero(datos[i][cStock]);
+    var cant = cCant >= 0 ? datos[i][cCant] : '';
+    var conCant = cant !== '' && cant !== null && !isNaN(Number(cant));
     out.push({
       nombre:    nombre,
-      categoria: String(datos[i][1]||'').trim(),
-      precio:    datos[i][2],
-      stock:     esVerdadero(datos[i][3]),
-      costo:     datos[i][4],
-      destacado: esVerdadero(datos[i][5])
+      categoria: String(datos[i][cCat]||'').trim(),
+      precio:    datos[i][cPre],
+      stock:     conCant ? Number(cant) : hay,
+      cantidad:  conCant ? Number(cant) : '',
+      en_stock:  conCant ? Number(cant) > 0 : hay,
+      costo:     datos[i][cCosto],
+      destacado: esVerdadero(datos[i][cDest])
     });
   }
   return out;
 }
+function _sinTildes(t) { return String(t).normalize ? String(t).normalize('NFD').replace(/[\u0300-\u036f]/g, '') : String(t); }
 
 function productosGuardar(p) {
   var sh = hojaProductos();
@@ -2068,6 +2083,31 @@ function _sbStockCoherente(cv, vid) {
 }
 
 var SBP = {
+  // Lo lee la oficina (lista «más stock»): un renglón por producto. «stock» = unidades reales (suma de las variantes
+  // con stock que tienen la cantidad cargada); true si hay stock pero nadie cargó las unidades; 0 si no hay.
+  productos_list: function() {
+    var sel = 'id,categoria,nombre,destacado,orden,variantes(id,precio,stock,stock_cantidad,sku_costo,orden)';
+    var prods = [];
+    for (var desde = 0; ; desde += 1000) {   // Supabase entrega hasta 1000 por pedido
+      var pag = _sbR(_sb('get', 'productos?select=' + encodeURIComponent(sel) + '&order=orden,id&offset=' + desde + '&limit=1000'), 'Productos');
+      prods = prods.concat(pag);
+      if (pag.length < 1000) break;
+    }
+    var filas = prods.map(function(p) {
+      var vs = (p.variantes || []).sort(function(a, b) { return a.orden - b.orden || a.id - b.id; });
+      var con = vs.filter(function(v) { return !!v.stock; });
+      var contadas = con.filter(function(v) { return v.stock_cantidad !== null && v.stock_cantidad !== undefined; });
+      var unidades = contadas.reduce(function(t, v) { return t + (Number(v.stock_cantidad) || 0); }, 0);
+      var precios = (con.length ? con : vs).map(function(v) { return Number(v.precio) || 0; }).filter(function(n) { return n > 0; });
+      var sku = ''; vs.forEach(function(v) { if (!sku && v.sku_costo) sku = String(v.sku_costo); });
+      return { nombre: p.nombre, categoria: p.categoria, precio: precios.length ? Math.min.apply(null, precios) : 0,
+        stock: !con.length ? 0 : (contadas.length ? unidades : true),
+        cantidad: (con.length && contadas.length) ? unidades : '',
+        en_stock: con.length > 0, variantes: vs.length, sku: sku, costo: '', destacado: !!p.destacado };
+    });
+    return { ok: true, rows: filas };
+  },
+
   ext_productos_list: function() {
     var sel = 'id,categoria,nombre,descripcion,subcategoria,destacado,imagenes,orden,' +
               'variantes(id,color,talle,precio,precio_descuento,stock,stock_cantidad,sku_costo,imagen_url,imagenes,orden)';

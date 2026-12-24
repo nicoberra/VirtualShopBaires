@@ -221,4 +221,22 @@ const PROPS = { FUENTE_PRODUCTOS: "supabase", SUPABASE_SECRET: "sb_secret_test",
   assert.equal(r.ok, false); assert.match(r.error, /SUPABASE_SECRET/);
   ok("si falta la clave secreta lo dice claro (no cae a la planilla vieja)");
 }
+{
+  // productos_list (lo lee la oficina): un renglón por producto con las unidades reales
+  const { pedir, db } = cargar({ FUENTE_PRODUCTOS: "supabase", SUPABASE_SECRET: "sb_secret_x" });
+  db.variantes.find(v => v.id === 10).stock_cantidad = 7;
+  db.variantes.find(v => v.id === 11).stock_cantidad = 4;      // sin stock: sus unidades no cuentan
+  db.variantes.push({ id: 12, producto_id: 1, color: "Negro", talle: "", precio: 28000, precio_descuento: null, stock: true, stock_cantidad: 5, sku_costo: null, imagen_url: null, orden: 2 });
+  db.productos.push({ id: 3, categoria: "Camping", nombre: "Mesa", descripcion: "", subcategoria: null, destacado: true, imagenes: [], orden: 2 });
+  db.variantes.push({ id: 30, producto_id: 3, color: "", talle: "", precio: 90000, precio_descuento: null, stock: false, stock_cantidad: 0, sku_costo: null, imagen_url: null, orden: 0 });
+  assert.equal(pedir({ action: "productos_list", token: "MALO" }).error, "auth");
+  const r = pedir({ action: "productos_list" });
+  assert.equal(r.ok, true); assert.equal(r.rows.length, 3);
+  const silla = r.rows.find(x => x.nombre === "Silla"), carpa = r.rows.find(x => x.nombre === "Carpa"), mesa = r.rows.find(x => x.nombre === "Mesa");
+  assert.equal(silla.stock, 12); assert.equal(silla.cantidad, 12); assert.equal(silla.en_stock, true);
+  assert.equal(silla.precio, 28000); assert.equal(silla.categoria, "Camping"); assert.equal(silla.sku, "S-1"); assert.equal(silla.variantes, 3);
+  assert.equal(carpa.stock, true); assert.equal(carpa.cantidad, ""); assert.equal(carpa.en_stock, true);   // hay, pero sin unidades cargadas
+  assert.equal(mesa.stock, 0); assert.equal(mesa.en_stock, false); assert.equal(mesa.destacado, true);
+  ok("productos_list: unidades reales por producto (suma de las variantes con stock), «true» si hay sin contar y 0 si no hay");
+}
 console.log(`\n${n} pruebas OK`);

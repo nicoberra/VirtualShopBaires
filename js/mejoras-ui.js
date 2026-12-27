@@ -226,6 +226,110 @@
     pie.parentNode.insertBefore(s, pie);
   }
 
+  /* ----------------------------------------------------------------
+   * Pestaña que te llama: si la persona se va a otra pestaña, cambian el
+   * nombre y el ícono de la pestaña; al volver se restauran y aparece un
+   * saludo corto (solo en compu y una vez por visita).
+   * No corre en el checkout, el pago, el seguimiento del pedido ni el CRM.
+   * El cambio se hace un instante después de ocultarse, para que las
+   * mediciones que se envían al salir lleven el título real de la página.
+   * ---------------------------------------------------------------- */
+  function pestanaQueLlama() {
+    var ruta = String((window.location && window.location.pathname) || '').toLowerCase();
+    if (/^\/(crm|admin)(\/|$)/.test(ruta)) return;
+    if (/\/(checkout|gracias|order-status|arrepentimiento)(\.html|\/)?$/.test(ruta)) return;
+
+    var FRASES = {
+      conCarrito: { titulo: '¡Volvé! Tu carrito te espera 🛒', icono: '🛒', saludo: '¡Volviste! 👋 Tu carrito sigue acá' },
+      vacio: { titulo: '¡Volvé! Te estamos esperando 👀', icono: '👀', saludo: '¡Volviste! 👋 Seguimos donde quedaste' }
+    };
+    var tituloReal = null, puesto = '', enlaces = [], temporal = null, reloj = null, frase = FRASES.vacio;
+
+    function hayCarrito() {
+      try {   // lo mismo que muestra el contador del carrito; si la página no carga cart.js, lo guardado
+        if (typeof Cart !== 'undefined' && Cart && typeof Cart.getItems === 'function') return Cart.getItems().length > 0;
+      } catch (e) {}
+      try {
+        var v = JSON.parse(localStorage.getItem('vsb_cart') || '[]');
+        return Array.isArray(v) && v.length > 0;
+      } catch (e) { return false; }
+    }
+    function iconoAusente(emoji) {
+      return 'data:image/svg+xml,' + encodeURIComponent(
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="16" fill="#FFD700"/>' +
+        '<text x="32" y="46" font-size="38" text-anchor="middle">' + emoji + '</text></svg>');
+    }
+    function irse() {
+      reloj = null;
+      if (tituloReal !== null || !document.hidden) return;
+      frase = hayCarrito() ? FRASES.conCarrito : FRASES.vacio;
+      tituloReal = document.title;            // el título real de ESTA página, en este momento
+      puesto = frase.titulo;
+      document.title = puesto;
+      enlaces = Array.prototype.slice.call(document.querySelectorAll('link[rel~="icon"]'));
+      enlaces.forEach(function (l) { if (l.parentNode) l.parentNode.removeChild(l); });
+      temporal = document.createElement('link');
+      temporal.rel = 'icon';
+      temporal.type = 'image/svg+xml';
+      temporal.href = iconoAusente(frase.icono);
+      document.head.appendChild(temporal);
+    }
+    function volver() {
+      if (reloj) { clearTimeout(reloj); reloj = null; }
+      if (tituloReal === null) return false;
+      if (document.title === puesto) document.title = tituloReal;   // si otra cosa cambió el título, no se pisa
+      tituloReal = null;
+      if (temporal && temporal.parentNode) temporal.parentNode.removeChild(temporal);
+      temporal = null;
+      enlaces.forEach(function (l) { document.head.appendChild(l); });
+      enlaces = [];
+      return true;
+    }
+    function saludar() {
+      var fino = window.matchMedia && window.matchMedia('(hover: hover) and (pointer: fine)').matches;
+      if (!fino || !document.body) return;
+      try {
+        if (sessionStorage.getItem('vsb_volviste')) return;
+        sessionStorage.setItem('vsb_volviste', '1');
+      } catch (e) { return; }
+      if (!document.getElementById('vsb-volviste-css')) {
+        var st = document.createElement('style');
+        st.id = 'vsb-volviste-css';
+        st.textContent =
+          '.vsb-volviste{position:fixed;left:50%;bottom:28px;z-index:140;margin:0;padding:14px 22px;border-radius:999px;' +
+          'background:#1B2B4B;color:#fff;font-weight:700;font-size:16px;line-height:1.2;white-space:nowrap;' +
+          'max-width:calc(100vw - 32px);overflow:hidden;text-overflow:ellipsis;' +
+          'box-shadow:0 14px 34px rgba(27,43,75,.28);pointer-events:none;opacity:0;' +
+          'transform:translate(-50%,24px) scale(.92);transition:opacity .25s ease,transform .5s cubic-bezier(.34,1.56,.64,1)}' +
+          '.vsb-volviste.is-in{opacity:1;transform:translate(-50%,0) scale(1)}' +
+          '@media (max-width:700px){.vsb-volviste{bottom:100px;font-size:15px}}' +
+          '@media (prefers-reduced-motion:reduce){.vsb-volviste{transform:translate(-50%,0);transition:opacity .2s ease}}';
+        document.head.appendChild(st);
+      }
+      var aviso = document.createElement('p');
+      aviso.className = 'vsb-volviste';
+      aviso.setAttribute('role', 'status');
+      aviso.textContent = frase.saludo;
+      document.body.appendChild(aviso);
+      void aviso.offsetWidth;                 // fija el estado inicial para que la entrada se anime
+      aviso.classList.add('is-in');
+      setTimeout(function () {
+        aviso.classList.remove('is-in');
+        setTimeout(function () { if (aviso.parentNode) aviso.parentNode.removeChild(aviso); }, 450);
+      }, 3000);
+    }
+
+    document.addEventListener('visibilitychange', function () {
+      if (document.hidden) {
+        if (!reloj && tituloReal === null) reloj = setTimeout(irse, 120);
+        return;
+      }
+      if (volver()) saludar();
+    });
+    // Al volver con «atrás» desde otra página, por si quedó el título cambiado
+    window.addEventListener('pageshow', function () { if (!document.hidden) volver(); });
+  }
+
   function init() {
     gruposWhatsApp();
     enlacesLegales();
@@ -233,6 +337,7 @@
     handleReducedMotion();
     setupCartFeedback();
     setupOjoContrasena();
+    pestanaQueLlama();
   }
 
   if (document.readyState === 'loading') {

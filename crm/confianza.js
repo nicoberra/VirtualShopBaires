@@ -1,11 +1,11 @@
 // ============================================================
 //  CRM · Dispositivo de confianza
-//  Desde el 3er ingreso correcto en este navegador, el servidor entrega una llave
+//  Con el primer ingreso correcto en este navegador, el servidor entrega una llave
 //  aleatoria (nunca se guarda la contraseña) y la próxima vez se entra directo.
-//  "Salir" la borra. Si cambia PANEL_PASS o pasan 60 días sin uso, deja de valer.
+//  "Salir" la borra. Si cambia PANEL_PASS o pasan 90 días sin uso, deja de valer.
 // ============================================================
 (function () {
-  const LLAVE = 'vsb_crm_dispositivo', CUENTA = 'vsb_crm_ingresos', INGRESOS_PARA_CONFIAR = 3;
+  const LLAVE = 'vsb_crm_dispositivo', CUENTA = 'vsb_crm_ingresos', INGRESOS_PARA_CONFIAR = 1;
   const leer = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
   const escribir = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
   const borrar = k => { try { localStorage.removeItem(k); } catch (e) {} };

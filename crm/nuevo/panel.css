@@ -1507,3 +1507,32 @@ button.prod-vendidos:active{transform:scale(.96)}
 .prod-resumen>.prod-res-btn{background:var(--neg2);border:1px solid var(--linea);border-radius:12px;padding:9px 12px}
 .prod-resumen>.prod-res-btn.on{border-color:#F2B33D;background:rgba(242,179,61,.1)}
 @media (max-width:600px){.pr-sw small{display:none}.pr-sw{padding:8px 4px}.pr-precio{padding:9px 9px}.prod-head{row-gap:4px;padding:8px 10px}#listaProd .prod-card{margin-bottom:8px}}
+
+/* ══ iPhone: el encabezado empieza debajo de la barra de estado (hora, señal, batería) ══
+   --sat es el área segura de arriba. En la compu y en Android vale 0: ahí no se agrega ningún espacio.
+   El encabezado sigue pegado arriba (sticky) y su fondo cubre la franja de la barra de estado al hacer scroll. */
+:root{--sat:env(safe-area-inset-top,0px)}
+.panel-top{padding-top:calc(14px + var(--sat))}
+.panel-nav{top:calc(59px + var(--sat))}
+@media (max-width:899px){
+  .panel-top{padding-top:calc(12px + var(--sat))}
+  body.en-sec .sec-bar{top:var(--top-h,calc(71px + var(--sat)))}
+  .home-atras{top:var(--top-h,calc(71px + var(--sat)))}
+  .prod-plegable{scroll-margin-top:calc(var(--top-h,calc(71px + var(--sat))) + 56px)}
+}
+@media (min-width:900px){
+  .panel-top{padding-top:calc(20px + var(--sat));height:calc(72px + var(--sat))}
+  .panel-nav{top:calc(72px + var(--sat));height:calc(100vh - 72px - var(--sat))}
+}
+.ptr{top:calc(8px + var(--sat))}
+.panel-lock{padding-top:calc(20px + var(--sat))}
+.visor-cerrar{top:calc(14px + var(--sat))}
+.panel-modal{max-height:min(92dvh,calc(100dvh - 2 * var(--sat) - 16px))}
+
+/* ══ Sesión vencida con el CRM abierto: la clave se pide ENCIMA de todo (formularios, menús y carteles incluidos),
+   sin cerrar nada de lo que estaba en pantalla ══ */
+body.relogin .panel-lock{display:flex;z-index:10050;background:rgba(12,12,14,.95);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px)}
+
+/* ══ Pago: el medio en gris y, al lado, el estado en su color ══ */
+.pg-medio{background:rgba(255,255,255,.06);color:#dcdcdc;border:1px solid rgba(255,255,255,.14)}
+.pg-proc{background:rgba(245,180,40,.14);color:#f5b428;border:1px solid rgba(245,180,40,.42)}

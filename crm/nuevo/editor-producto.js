@@ -256,5 +256,5 @@ function descCancelar(id) { const cp = _prodPorId(id), el = document.getElementB
 (function () {
     const fijar = () => { const t = document.querySelector('.panel-top'); if (t) document.documentElement.style.setProperty('--top-h', Math.round(t.getBoundingClientRect().height) - 1 + 'px'); };
     fijar(); addEventListener('resize', fijar);
-    if (window.ResizeObserver) { const t = document.querySelector('.panel-top'); if (t) new ResizeObserver(fijar).observe(t); }
+    if (window.ResizeObserver) { const t = document.querySelector('.panel-top'); if (t) new ResizeObserver(fijar).observe(t, { box: 'border-box' }); }   // con el borde: también cuando cambia el área segura del iPhone
 })();

@@ -29,7 +29,10 @@ function accesoVigente() {
 }
 function desbloquear() {
     try { localStorage.setItem('sanou_panel_ok', String(Date.now() + DIAS_RECORDAR * 864e5)); } catch (e) {}
-    document.body.classList.remove('bloqueado');
+    // Sesión renovada con el CRM abierto (la clave se pidió encima): no se navega ni se cierra nada de lo que estaba en pantalla
+    const enElLugar = document.body.classList.contains('relogin');
+    document.body.classList.remove('bloqueado', 'relogin');
+    if (enElLugar) return;
     navegar('panel');
 }
 async function cerrarSesionPanel() {
@@ -2991,6 +2994,10 @@ async function cambiarEstadoRegistro(tab, id, valor){
     const arr = tab==='Pedidos'?pedidos:seguimientos;
     const r = arr.find(x=>x.id===id); if(!r) return;
     const antes = r.estado;
+    // Entregar un pedido sin pagar: el cartel trae el mismo botón «Confirmar pago» y, si el pago queda confirmado, sigue solo.
+    if (tab==='Pedidos' && valor==='Entregado' && r.pagoestado!=='Pagado' && estPed(antes)==='Pendiente' && typeof pedirPagoParaSeguir==='function') {
+        if (!await pedirPagoParaSeguir(id)) { if (document.getElementById('buscarPed')) filtrarPedidos(); return; }
+    }
     r.estado = valor;
     if (tab==='Pedidos') { if (document.getElementById('buscarPed')) filtrarPedidos(); } else pintarSeguimientos(seguimientos);
     try { await crmW({ action:'update', tab, id, estado:valor }); }
@@ -3177,10 +3184,19 @@ function badgeCampania(p){
     const t = [p.utmsource, p.utmcampaign].filter(Boolean).join(' · ');
     return t ? `<span class="pg-badge pg-utm" title="Vino de una campaña (utm_source · utm_campaign)"><i class="fas fa-bullhorn"></i> ${esc(t)}</span> ` : '';
 }
+// Estado del pago en palabras: «Pagado», «Comprobante recibido», lo que informó Mercado Pago o «Falta pagar».
+function pagoEstadoTxt(p){
+    if (p.pagoestado === 'Pagado') return 'Pagado';
+    if (estPed(p.estado) === 'Cancelado') return '';
+    return p.pagomp || p.pagoestado || 'Falta pagar';
+}
+// El medio de pago y, al lado, el estado del pago en su color (Pagado en verde).
 function badgePago(p){
-    const e = p.pagoestado || '', cls = e === 'Pagado' ? 'pg-ok' : e === 'Comprobante recibido' ? 'pg-comp' : e === 'Revisar importe' ? 'pg-revisar' : 'pg-esp';
-    const ic = p.pago === 'Mercado Pago' ? 'fa-credit-card' : 'fa-building-columns';
-    return `<span class="pg-badge ${cls}"><i class="fas ${ic}"></i> ${esc(p.pago || '')}${e ? ' · ' + esc(e) : ''}</span>`;
+    const e = pagoEstadoTxt(p);
+    const cls = e === 'Pagado' ? 'pg-ok' : e === 'Comprobante recibido' ? 'pg-comp' : /proceso/i.test(e) ? 'pg-proc' : /rechaz|^Pagó |Revisar/i.test(e) ? 'pg-revisar' : 'pg-esp';
+    const icE = e === 'Pagado' ? 'fa-circle-check' : /proceso/i.test(e) ? 'fa-hourglass-half' : /rechaz/i.test(e) ? 'fa-circle-xmark' : /^Pagó |Revisar/i.test(e) ? 'fa-triangle-exclamation' : e === 'Comprobante recibido' ? 'fa-receipt' : 'fa-clock';
+    const ic = p.pago === 'Mercado Pago' ? 'fa-credit-card' : p.pago === 'Efectivo' ? 'fa-money-bill-wave' : p.pago === 'Cargado a mano' ? 'fa-pen' : 'fa-building-columns';
+    return `<span class="pg-badge pg-medio"><i class="fas ${ic}"></i> ${esc(p.pago || 'Sin medio de pago')}</span>${e ? `<span class="pg-badge ${cls}"><i class="fas ${icE}"></i> ${esc(e)}</span>` : ''}`;
 }
 function tarjetaPedidoWeb(p){
     const wa = waPedido(p), nuevo = tsPed(p) > _wVisto();
@@ -3196,8 +3212,9 @@ function tarjetaPedidoWeb(p){
             ${montoVenta(p)?`<span class="rec-monto">${fmtMoney(montoVenta(p))}</span>`:''}
             <span><i class="fas ${retiro ? 'fa-warehouse' : 'fa-truck'}"></i> ${retiro ? 'Retira en el depósito' : esc(p.entrega || 'Envío') + (p.direccion ? ' — ' + esc(p.direccion) : '')}</span>
             ${fechaPedTxt(p)?`<span><i class="far fa-clock"></i> ${fechaPedTxt(p)}</span>`:''}
+            ${p.seborra && estPed(p.estado)==='Cancelado' ? `<span title="Los cancelados se borran solos a los 7 días de cancelados"><i class="far fa-trash-can"></i> Se borra solo el ${esc(p.seborra.slice(8,10) + '/' + p.seborra.slice(5,7))}</span>` : ''}
         </div>
-        ${p.pago === 'Transferencia' ? `<div class="rec-confirmar">${botonConfirmarPago(p)}</div>` : ''}
+        ${botonConfirmarPago(p) ? `<div class="rec-confirmar">${botonConfirmarPago(p)}</div>` : ''}
         ${botonRevisarImporte(p) ? `<div class="rec-confirmar">${botonRevisarImporte(p)}</div>` : ''}
         <div class="rec-acciones">
             <select class="rec-estado ${estPed(p.estado)==='Entregado'?'est-entregado':estPed(p.estado)==='Cancelado'?'est-cancelado':esConsig(p)?'est-consignacion':'est-pendiente'}" onchange="cambiarEstadoRegistro('Pedidos','${p.id}',this.value)">
@@ -3276,13 +3293,13 @@ function verPedidoWeb(id){
             <div class="pw-datos">${p.factura ? `<span class="pw-ancho pw-fa"><b>Pidió factura A</b>${esc(p.factura.replace(/^Factura A · /, ''))}</span>` : `<span class="pw-ancho"><b>Factura</b>Consumidor final</span>`}</div>
             ${p.pago === 'Transferencia' ? `<h4><i class="fas fa-receipt"></i> Comprobante de transferencia</h4>
             ${p.comprobante ? `<div class="pw-comp-mini" data-comp="${esc(p.comprobante)}">${skel('chico')}</div>` : `<div class="pw-nota pw-sin-comp"><i class="fas fa-hourglass-half"></i> Todavía no subió el comprobante.</div>`}
-            <div class="pw-confirmar">${botonConfirmarPago(p, true)}</div>` : ''}
+            <div class="pw-confirmar">${botonConfirmarPago(p, true)}</div>` : (botonConfirmarPago(p, true) ? `<div class="pw-confirmar">${botonConfirmarPago(p, true)}</div>` : '')}
             <h4><i class="fas fa-compass"></i> Cómo nos conoció</h4>
             <div class="pw-datos"><span class="pw-ancho"><b>${p.conocio ? esc(partesConocio(p.conocio).canal) : 'Sin dato'}</b>${p.conocio ? (partesConocio(p.conocio).det ? esc(partesConocio(p.conocio).det) : 'Respondido en su primera compra') : 'Ya había comprado antes de que la web hiciera la pregunta, o no se cargó.'}</span></div>
             <h4><i class="fas fa-wallet"></i> Pago</h4>
             <div class="pw-datos">
                 <span><b>Medio</b>${esc(p.pago || '-')}</span>
-                <span><b>Estado</b>${esc(p.pagoestado || '-')}</span>
+                <span><b>Estado</b>${esc(pagoEstadoTxt(p) || '-')}</span>
                 ${p.pagodet ? `<span class="pw-ancho"><b>Detalle</b>${esc(p.pagodet)}</span>` : ''}
                 ${p.mpid ? `<span><b>Operación MP</b>#${esc(p.mpid)}</span>` : ''}
             </div>
@@ -3350,7 +3367,9 @@ async function darImporteRevisado(id){
     try { await guardarPagoEstado(id, 'Pagado'); } catch (e) { alert('No se pudo guardar. Reintentá.'); }
 }
 function botonConfirmarPago(p, grande){
-    if (p.pago !== 'Transferencia') return '';
+    // Transferencia: como siempre (confirmar / deshacer). El resto (Mercado Pago, efectivo, cargado a mano): todo pedido
+    // pendiente que todavía no está pago muestra «Confirmar pago».
+    if (p.pago !== 'Transferencia' && (p.pagoestado === 'Pagado' || estPed(p.estado) !== 'Pendiente')) return '';
     const cls = grande ? 'panel-btn-add' : 'cli-btn';
     return p.pagoestado === 'Pagado'
         ? `<button class="${cls} ped-confirmado" onclick="desconfirmarPago('${p.id}')" title="Tocá para deshacer"><i class="fas fa-circle-check"></i> Pago confirmado</button>`

@@ -80,7 +80,8 @@
             detalle: r.productos || '', monto: String(plata(r.total)), estado: /entreg/i.test(est) ? 'Entregado' : /cancel/i.test(est) ? 'Cancelado' : 'Pendiente',
             notas: nota, envio: retiro ? 'No' : 'Sí', entrega: retiro ? 'Retira' : entrega, enviocobrado: '',
             enviomonto: web ? '' : String(plata(r.envio) || ''), direccion: retiro ? '' : dir,
-            origen: 'web', pago, pagoestado: COBRADO.test(est) ? 'Pagado' : (comp ? 'Comprobante recibido' : ''), pagodet: est !== 'Pendiente' && !COBRADO.test(est) && !/cancel/i.test(est) ? 'Estado: ' + est : '',
+            origen: 'web', pago, pagoestado: COBRADO.test(est) ? 'Pagado' : (comp ? 'Comprobante recibido' : ''),
+            pagomp: COBRADO.test(est) ? '' : String(r.pagoMP || ''), seborra: String(r.seBorraEl || ''), pagodet: est !== 'Pendiente' && !COBRADO.test(est) && !/cancel/i.test(est) ? 'Estado: ' + est : '',
             items: itemsDe(r.productos, r.total), comprobante: comp, mpid: '', factura: '', costo: '',
             utmsource: utmDe(r.utm, 'utm_source'), utmmedium: utmDe(r.utm, 'utm_medium'), utmcampaign: utmDe(r.utm, 'utm_campaign'),
             conocio: r.conocio || '', clienteid: '', seguimiento: r.seguimiento || '',
@@ -114,6 +115,58 @@
         o._v.est = est;
         o.estado = /entreg/i.test(est) ? 'Entregado' : /cancel/i.test(est) ? 'Cancelado' : 'Pendiente';
         o.pagoestado = COBRADO.test(est) ? 'Pagado' : (o.comprobante ? 'Comprobante recibido' : '');
+        if (COBRADO.test(est)) o.pagomp = '';
+        if (!/cancel/i.test(est)) o.seborra = '';
+    }
+    // ── Mercado Pago: el estado real del pago se le pregunta al servidor (que consulta a Mercado Pago) ──
+    const esMPSinPagar = p => p && p._v && p._v.fuente === 'mp' && p.pago === 'Mercado Pago' && p.estado === 'Pendiente' && p.pagoestado !== 'Pagado';
+    const _mpVisto = {};   // última consulta de cada pedido (no más de una por minuto)
+    function repintarPedido(id) {
+        try {
+            if (seccionActual === 'pedidos' && document.getElementById('buscarPed')) filtrarPedidos();
+            if (document.getElementById('modalForm').classList.contains('active') && document.getElementById('modalTitulo').textContent === 'Compra web'
+                && document.querySelector('#modalBody .pw-copiar-todo[onclick*="' + id + '"]')) _verPedido(id);
+        } catch (e) {}
+    }
+    // Devuelve lo que contestó el servidor. Si Mercado Pago lo muestra aprobado, el servidor ya lo dejó pagado: acá solo se refleja.
+    async function consultarMP(p) {
+        _mpVisto[p.id] = Date.now();
+        const r = await vsb({ action: 'mp_pedido_estado', id: p._v.mpId });
+        if (!r || r.ok === false || !r.mp) return r;
+        const act = pedidoPorId(p.id) || p;
+        if (r.pagado && !COBRADO.test(act._v.est)) {
+            _recientes[p.id] = { est: r.estado, hasta: Date.now() + 120000 };
+            ponerEst(act, r.estado); if (act !== p) ponerEst(p, r.estado);
+            guardarCopiaPedidos(); repintarPedido(p.id);
+        } else if (!r.pagado && (act.pagomp || '') !== (r.pagoMP || '')) {
+            act.pagomp = p.pagomp = r.pagoMP || '';
+            guardarCopiaPedidos(); repintarPedido(p.id);
+        }
+        return r;
+    }
+    // Sin avisar nada: al abrir un pedido y cada 5 minutos con el CRM a la vista (por si el aviso de Mercado Pago no llegó)
+    function consultarMPCallado(p) {
+        if (!esMPSinPagar(p) || Date.now() - (_mpVisto[p.id] || 0) < 60000) return;
+        consultarMP(p).catch(() => {});
+    }
+    let _verPedido = id => {};
+    function vigilarPagosMP() {
+        _verPedido = window.verPedidoWeb;
+        window.verPedidoWeb = function (id) { const r = _verPedido.apply(this, arguments); try { consultarMPCallado(pedidoPorId(id)); } catch (e) {} return r; };
+        const ronda = () => {
+            if (document.hidden || document.body.classList.contains('bloqueado') || document.body.classList.contains('relogin')) return;
+            let lista = []; try { lista = (typeof pedidos !== 'undefined' ? pedidos : []).filter(esMPSinPagar).slice(0, 6); } catch (e) {}
+            lista.forEach((p, i) => setTimeout(() => consultarMPCallado(p), i * 2500));
+        };
+        setInterval(ronda, 300000);
+        document.addEventListener('visibilitychange', () => { if (!document.hidden) setTimeout(ronda, 1500); });
+        // Al abrir (apenas hay sesión): la primera ronda y, una sola vez, la revisión general del servidor
+        // (pagos aprobados sin anotar, links vencidos, cancelados viejos)
+        const alAbrir = setInterval(() => {
+            if (document.body.classList.contains('bloqueado')) return;
+            clearInterval(alAbrir); ronda();
+            setTimeout(() => vsb({ action: 'mp_conciliar' }).catch(() => {}), 4000);
+        }, 3000);
     }
     function conRecientes(r) {
         const p = aPedido(r), rec = _recientes[p.id];
@@ -490,20 +543,43 @@
                 el.innerHTML = /^https?:/.test(u) ? `<a class="panel-btn-add" href="${u.replace(/"/g, '&quot;')}" target="_blank" rel="noopener"><i class="fas fa-receipt"></i> Abrir el comprobante</a>` : '';
             });
         };
-        // Confirmar una transferencia: el servidor exige el comprobante, así que si falta se adjunta en el mismo paso.
-        window.marcarPagoRecibido = async function (id) {
-            const p = pedidoPorId(id); if (!p) return;
+        // «Confirmar pago» de cualquier pedido sin pagar. Devuelve true si quedó pagado.
+        //  · Mercado Pago: primero se le pregunta a Mercado Pago. Si lo muestra aprobado, queda pagado solo;
+        //    si no (en proceso, rechazado, sin pago, pagó de menos), avisa antes y recién ahí deja confirmarlo a mano.
+        //  · Transferencia: el servidor exige el comprobante, así que si falta se adjunta en el mismo paso.
+        //  · yaPreguntado: viene del cartel «todavía no está pago» (ya tocó «Confirmar pago»): no se pregunta dos veces.
+        window.marcarPagoRecibido = async function (id, yaPreguntado) {
+            const p = pedidoPorId(id); if (!p) return false;
+            if (p.pagoestado === 'Pagado') return true;
             try {
-                if (!p.comprobante && p._v.fuente === 'web') {
-                    if (!await confirmar('Este pedido todavía no tiene el comprobante de la transferencia. Adjuntá la foto o el PDF y queda marcado como pagado.', 'Adjuntar comprobante')) return;
-                    if (!await adjuntarComprobante(p)) return;
-                } else if (!await confirmar('¿Confirmás que la transferencia ya está acreditada en tu cuenta?', 'Sí, confirmar pago')) return;
+                if (p._v.fuente === 'mp' && p.pago === 'Mercado Pago') {
+                    let r = null; try { r = await consultarMP(p); } catch (e) {}
+                    if (r && r.ok && r.pagado) { if (typeof avisoMaq === 'function') avisoMaq('Mercado Pago lo muestra aprobado: quedó pagado.'); return true; }
+                    const motivo = r && r.ok && r.mp ? 'Mercado Pago no muestra este pago como aprobado: ' + r.texto + '.'
+                        : 'No pude consultar a Mercado Pago' + (r && r.error && r.error !== 'auth' ? ' (' + r.error + ')' : '') + '.';
+                    if (!await confirmar(motivo + ' Revisalo en tu cuenta de Mercado Pago antes de seguir. ¿Lo confirmás igual como pagado?', 'Confirmar pago')) return false;
+                } else if (p._v.fuente === 'web' && p.pago === 'Transferencia' && !p.comprobante) {
+                    if (!await confirmar('Este pedido todavía no tiene el comprobante de la transferencia. Adjuntá la foto o el PDF y queda marcado como pagado.', 'Adjuntar comprobante')) return false;
+                    if (!await adjuntarComprobante(p)) return false;
+                } else if (!yaPreguntado) {
+                    const txt = p.pago === 'Transferencia' ? '¿Confirmás que la transferencia ya está acreditada en tu cuenta?'
+                        : p.pago === 'Efectivo' ? '¿Confirmás que ya cobraste este pedido en efectivo?' : '¿Confirmás que este pedido ya está pago?';
+                    if (!await confirmar(txt, 'Confirmar pago')) return false;
+                }
                 await guardarPagoEstado(id, 'Pagado');
+                return true;
             } catch (e) {
                 alert((e && e.message) || 'No se pudo guardar. Reintentá.');
                 try { if (seccionActual === 'pedidos') filtrarPedidos(); } catch (e2) {}
+                return false;
             }
         };
+        // Cartel al querer entregar un pedido sin pagar: mismo nombre que el botón, y lo trae ahí mismo.
+        window.pedirPagoParaSeguir = async function (id) {
+            if (!await confirmar('Este pedido todavía no está pago. Primero tocá «Confirmar pago».', 'Confirmar pago')) return false;
+            return marcarPagoRecibido(id, true);
+        };
+        vigilarPagosMP();
         window.desconfirmarPago = async function (id) {
             if (!await confirmar('¿Volver el pago a "sin confirmar"?', 'Sí, deshacer')) return;
             const p = pedidoPorId(id);
@@ -534,8 +610,8 @@
         const hay = await vsbSesionInicial().catch(() => false);
         try { if (hay) localStorage.setItem('sanou_panel_ok', String(Date.now() + 864e5)), localStorage.setItem('sanou_auth', 'vsb');
               else { localStorage.removeItem('sanou_panel_ok'); localStorage.removeItem('sanou_auth'); vsbBorrarCopiaLocal(); } } catch (e) {}
-        await cargar(BASE + 'panel.js?v=4');
-        await cargar(BASE + 'editor-producto.js?v=3');
+        await cargar(BASE + 'panel.js?v=5');
+        await cargar(BASE + 'editor-producto.js?v=4');
         window.crm = leer;
         window.crmW = async p => { const r = await escribir(p); if (r && r.ok === false) fallo(r); return r; };
         ajustarInterfaz(); engancharEditor(); engancharGanancia();

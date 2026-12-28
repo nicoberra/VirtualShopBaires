@@ -1,6 +1,6 @@
 {
  "_formato": "slug de /producto/<slug>/ → datos. activo=true: la ficha existe (la sirve el archivo). activo=false: ya no está; responder 301 a 'destino' (ficha nueva si se renombró, si no su categoría o /productos.html). Lo actualiza tools/generar_seo.py en cada corrida; nunca se borran slugs.",
- "actualizado": "2026-12-27",
+ "actualizado": "2026-12-28",
  "slugs": {
   "124-motormax-lamborghini-gallardo-lp5604-color-gris-super-trofeo": {
    "nombre": "1:24 Motormax Lamborghini Gallardo Lp560-4 Color Gris Super Trofeo",
@@ -3034,8 +3034,8 @@
    "nombre": "Juego de vóley inflable Bestway para pileta con pelota",
    "tab": "Inflables",
    "categoria": "inflables",
-   "destino": "/producto/juego-de-voley-inflable-bestway-para-pileta-con-pelota/",
-   "activo": true
+   "destino": "/inflables/",
+   "activo": false
   },
   "juego-de-voley-inflable-red-bestway-pileta-con-pelota": {
    "nombre": "Juego De Voley Inflable Red Bestway Pileta Con Pelota",
@@ -3043,7 +3043,7 @@
    "categoria": "inflables",
    "redirige_a": "juego-de-voley-inflable-bestway-para-pileta-con-pelota",
    "renombrado_a": "Juego de vóley inflable Bestway para pileta con pelota",
-   "destino": "/producto/juego-de-voley-inflable-bestway-para-pileta-con-pelota/",
+   "destino": "/inflables/",
    "activo": false
   },
   "juguete-grua-infantil-juego-didactico-creativo-camion-ninos-14-camion": {

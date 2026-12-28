@@ -111,7 +111,9 @@ var TABS = {
     { k:'envio',       h:'Envío'        },
     { k:'seguimiento', h:'Seguimiento'  },
     // Agregada al final (v44): «¿Cómo nos conociste?» del checkout o del pedido cargado a mano en el CRM
-    { k:'conocio',     h:'Cómo nos conoció' }
+    { k:'conocio',     h:'Cómo nos conoció' },
+    // Agregada al final (v46): cuándo se canceló (los cancelados se borran solos a los 7 días de esa fecha)
+    { k:'canceladoel', h:'Cancelado el' }
   ],
   // Botón de arrepentimiento (ley de defensa del consumidor): un pedido por fila, con código ARR-…
   'Arrepentimientos': [
@@ -173,6 +175,7 @@ function manejar(e) {
       'ext_pedidos_list':1,'ext_pedidos_listar':1,'ext_pedido_update':1,
       'push_suscribir':1,'push_desuscribir':1,'push_probar':1,
       'leads_list':1, 'mp_conciliar':1, 'ext_pedido_comprobante':1,
+      'mp_pedido_estado':1, 'mp_revisar_pendientes':1, 'cancelados_auto':1,
       'stock_revisar':1, 'stock_revisado':1, 'capi_probar':1, 'visitas_resumen':1,
       // Viejas, sin uso en la web (la tienda usa registerUser / loginUser): públicas dejaban tomar la ficha de otro
       'registrar':1, 'login':1, 'comprobante_subir':1
@@ -228,7 +231,7 @@ function manejar(e) {
     else if (accion === 'stock_revisado')       out = stockMarcarRevisado(p);
     else if (accion === 'arrepentimiento')      out = arrepentimientoCrear(p);
     else if (accion === 'capi_probar')          out = _capiProbar(p);
-    else if (accion === 'version')              out = { ok:true, version: 'v45-productos-list-unidades' };
+    else if (accion === 'version')              out = { ok:true, version: 'v46-pagos-en-partes-sesion' };
     else if (accion === 'aviso_stock')          out = avisoStockGuardar(p);
     else if (accion === 'loginPanel')           out = loginPanel(p);
     else if (accion === 'verifyPanel')          out = verifyPanel(p);
@@ -237,6 +240,9 @@ function manejar(e) {
     else if (accion === 'ranking_actualizar')   out = actualizarRanking(p);
     else if (accion === 'mp_webhook')           out = mpWebhook(p, e);
     else if (accion === 'mp_conciliar')         out = conciliarDesdeCRM(p);
+    else if (accion === 'mp_pedido_estado')     out = mpPedidoEstado(p);
+    else if (accion === 'mp_revisar_pendientes') out = mpRevisarPendientes(p);
+    else if (accion === 'cancelados_auto')      out = canceladosAuto(p);
     else if (accion === 'mis_pedidos')          out = tiendaMisPedidos(p);
     else if (accion === 'mi_actividad')         out = tiendaMiActividad(p);
     else if (accion === 'visita')               out = tiendaVisita(p);
@@ -3069,7 +3075,8 @@ var PED_ALIAS = {
   estado:        ['estado', 'estadopedido'],
   utm:           ['utm'],
   conocio:       ['conocio', 'comonosconocio'],
-  seguimiento:   ['seguimiento', 'numeroseguimiento', 'nseguimiento', 'tracking']
+  seguimiento:   ['seguimiento', 'numeroseguimiento', 'nseguimiento', 'tracking'],
+  canceladoEl:   ['canceladoel']
 };
 function _normH(h) { return _normKey(h).replace(/\s+/g, ''); }
 // Devuelve { campo: índice de columna (0-based) } según los encabezados reales de la pestaña.
@@ -3113,12 +3120,14 @@ function extPedidosListar(p) {
     var mapa    = _mapaPedidos(headers);
     var fmtV    = function(v) { return (v instanceof Date) ? Utilities.formatDate(v, 'GMT-3', 'yyyy-MM-dd HH:mm') : v; };
     var result  = [];
+    var borraSolos = _canceladosActivo();   // con el borrado automático activado, cada cancelado dice qué día se borra
     for (var r = 1; r < data.length; r++) {
       if (!data[r][0]) continue;
       var obj = { _row: r + 1, fuente: 'web' };
       headers.forEach(function(h, i) { obj[h] = fmtV(data[r][i]); });
       // nombres estándar (timestamp, orderNumber, estado…) sin importar el encabezado real
       Object.keys(mapa).forEach(function(k) { obj[k] = fmtV(data[r][mapa[k]]); });
+      if (borraSolos && /^cancelado$/i.test(String(obj.estado || '').trim()) && mapa.canceladoEl !== undefined) obj.seBorraEl = _seBorraEl(data[r][mapa.canceladoEl]);
       result.push(obj);
     }
 
@@ -3178,7 +3187,10 @@ function extPedidosListar(p) {
           envio:         _envioPedidoMP(dm[m][cols.indexOf('envio')], dm[m][cols.indexOf('detalle')]),
           seguimiento:   dm[m][cols.indexOf('seguimiento')] || '',
           conocio:       dm[m][cols.indexOf('conocio')] || '',
-          reembolsoParcial: _reembolsoParcialDeNotas(notas)
+          reembolsoParcial: _reembolsoParcialDeNotas(notas),
+          // Sin cobrar: «Pago en proceso», «Pago rechazado» o «Pagó $X de $Y» según lo último que informó Mercado Pago
+          pagoMP:        aMano ? '' : _pagoMPDeNotas(notas, dm[m][cols.indexOf('estado')]),
+          seBorraEl:     (borraSolos && String(dm[m][cols.indexOf('estado')] || '').trim() === 'Cancelado') ? _seBorraEl(dm[m][cols.indexOf('canceladoel')]) : ''
         });
         var ult = result[result.length - 1];
         if (!ult.direccion) {
@@ -3783,7 +3795,9 @@ function _actualizarEstadoPedido(p) {
   var actual = String(fila[cEstado] || '').trim() || 'Pendiente';
   // En camino y Entregado solo para pedidos ya pagos (pedido del dueño, DEC-VSB-029)
   if ((estado === 'En camino' || estado === 'Entregado') && ESTADOS_COBRADOS.indexOf(actual) < 0)
-    return { ok:false, error:'Este pedido todavía no está pago. Primero marcalo como pagado (Confirmado).' };
+    return { ok:false, error:'Este pedido todavía no está pago. Primero tocá «Confirmar pago».', falta:'pago' };
+  // Fecha de cancelación: se anota al cancelar y se borra si el pedido vuelve a otro estado
+  if ((estado === 'Cancelado') !== (actual === 'Cancelado')) p.canceladoel = estado === 'Cancelado' ? new Date() : ''; else delete p.canceladoel;
   var updated = actualizar('Pedidos', p);
   var ref = (String(fila[cNotas] || '').match(/ref: ([\w\-]+)/) || [])[1];
   if (updated && ref && estado !== actual) _stockPorEstado(ref, estado, actual);
@@ -3808,19 +3822,38 @@ function _notaTieneRef(notas, ref) {
   return false;
 }
 
-function _confirmarPagoMP(pago) {
+// Total aprobado (menos lo devuelto) de una compra pagada en partes (dos tarjetas, o tarjeta + dinero en cuenta:
+// Mercado Pago crea un pago por cada medio, los dos con la misma referencia). Suma el pago que llega más los ya
+// anotados en el pedido, cada uno consultado a Mercado Pago por su número: así no cuenta uno devuelto o anulado.
+function _mpAprobadoDeNotas(ref, pago, notas) {
+  var neto = function(x) { return Math.max(0, (Number(x.transaction_amount) || 0) - (Number(x.transaction_amount_refunded) || 0)); };
+  var total = neto(pago), n = 1, vistos = {};
+  vistos[String(pago.id)] = 1;
+  String(notas || '').replace(/pago MP (\d+)/g, function(todo, id) {
+    if (vistos[id]) return todo;
+    vistos[id] = 1;
+    var r = _mpGet('/v1/payments/' + id), x = r.code === 200 ? r.json : null;
+    if (x && x.status === 'approved' && String(x.external_reference || '') === ref) { total += neto(x); n++; }
+    return todo;
+  });
+  return { total: Math.round(total * 100) / 100, pagos: n };
+}
+
+// forzar = true: lo pide el CRM para UN pedido (al abrirlo o con «Confirmar pago»); no se saltea por la marca de
+// «ya procesado», así un pago en partes que quedó a medias se vuelve a sumar.
+function _confirmarPagoMP(pago, forzar) {
   if (!pago || pago.status !== 'approved') return { ok:true, estado:'ignorado' };
   var ref = String(pago.external_reference || '');
   if (!ref) return { ok:true, estado:'sin_ref' };
 
   var cache = CacheService.getScriptCache();
   var kPago = 'mp_ok_' + pago.id;
-  if (cache.get(kPago)) return { ok:true, estado:'duplicado' };
+  if (!forzar && cache.get(kPago)) return { ok:true, estado:'duplicado' };
 
   var lock = LockService.getScriptLock();
   lock.waitLock(20000);
   try {
-    if (cache.get(kPago)) return { ok:true, estado:'duplicado' };   // otro aviso del mismo pago lo confirmó mientras esperaba
+    if (!forzar && cache.get(kPago)) return { ok:true, estado:'duplicado' };   // otro aviso del mismo pago lo confirmó mientras esperaba
     _olvidarHojas(['Pedidos', 'Stock vendido']);   // releer: otra ejecución pudo cambiarlas mientras se esperaba el lock
     var sh = hoja('Pedidos');
     var cols = TABS['Pedidos'].map(function(c) { return c.k; });
@@ -3830,7 +3863,11 @@ function _confirmarPagoMP(pago) {
       var notas = String(datos[i][cNotas] || '');
       if (!_notaTieneRef(notas, ref)) continue;
       var estAct = String(datos[i][cEstado] || '').trim();
-      if (notas.indexOf('pago MP ' + pago.id) >= 0) {
+      var anotado = notas.indexOf('pago MP ' + pago.id) >= 0;
+      // Ya anotado: no se repite nada. La excepción es un pago en partes que todavía no llegó al total y sigue
+      // Pendiente: se vuelve a sumar (puede haber llegado la otra parte).
+      var aMedias = anotado && (estAct === '' || estAct === 'Pendiente') && /⚠ PAGÓ/.test(notas);
+      if (anotado && !aMedias) {
         cache.put(kPago, '1', 21600);
         return { ok:true, estado:'ya_confirmado' };
       }
@@ -3863,16 +3900,25 @@ function _confirmarPagoMP(pago) {
       }
       var monto = Number(datos[i][cMonto]) || 0;
       var pagado = Number(pago.transaction_amount) || 0;
-      var aviso = (monto && pagado + 1 < monto) ? ' ⚠ PAGÓ ' + _pesos(pagado) + ' DE ' + _pesos(monto) : '';
-      if (!aviso) { sh.getRange(i + 1, cEstado + 1).setValue('Confirmado'); _stockMover(ref, 'descontar'); }
-      sh.getRange(i + 1, cNotas + 1).setValue(notas + ' · pago MP ' + pago.id + ' aprobado' + aviso);
-      if (!aviso) _capiCompra(ref);   // compra aprobada → Meta, con el mismo event_id que gracias.html
-      cache.put(kPago, '1', 21600);
-      avisarTelegram((aviso ? '⚠️ Pago MP con monto distinto' : '✅ Pago MP aprobado') +
-        '\n👤 ' + (datos[i][cols.indexOf('cliente')] || '—') + '\n💰 ' + _pesos(pagado) + '\nRef: ' + ref);
-      avisarPush(aviso ? '⚠️ Pago con monto distinto' : '✅ Venta pagada con Mercado Pago',
-        (datos[i][cols.indexOf('cliente')] || 'Cliente') + ' · ' + _pesos(pagado), 'pedidos', 'pagomp_' + pago.id);
-      return { ok:true, estado: aviso ? 'monto_distinto' : 'confirmado' };
+      // Este pago solo no alcanza (o ya estaba anotado a medias): se suma lo aprobado de TODOS los pagos de la compra
+      var suma = (aMedias || (monto && pagado + 1 < monto)) ? _mpAprobadoDeNotas(ref, pago, notas) : { total: pagado, pagos: 1 };
+      var falta = !!(monto && suma.total + 1 < monto);
+      var aviso = falta ? ' ⚠ PAGÓ ' + _pesos(suma.total) + ' DE ' + _pesos(monto) : '';
+      // Una sola advertencia de importe por pedido (la más nueva) y sin la marca de «en proceso / rechazado»
+      var base = notas.replace(/ ⚠ PAGÓ \S+ DE \S+/g, '').replace(/ · estado MP: [^·]*/g, '');
+      var nuevaNota = base + (anotado ? '' : ' · pago MP ' + pago.id + ' aprobado') + aviso +
+        (!falta && suma.pagos > 1 ? ' · pagado en ' + suma.pagos + ' pagos (total ' + _pesos(suma.total) + ')' : '');
+      if (falta && nuevaNota === notas) return { ok:true, estado:'monto_distinto', total: suma.total, pagos: suma.pagos };   // sigue igual: no se repite el aviso
+      if (!falta) { sh.getRange(i + 1, cEstado + 1).setValue('Confirmado'); _stockMover(ref, 'descontar'); }
+      sh.getRange(i + 1, cNotas + 1).setValue(nuevaNota);
+      if (!falta) { _capiCompra(ref); cache.put(kPago, '1', 21600); }   // compra aprobada → Meta, con el mismo event_id que gracias.html
+      var enPartes = suma.pagos > 1 ? ' (en ' + suma.pagos + ' pagos)' : '';
+      avisarTelegram((falta ? '⚠️ Pago MP con monto distinto' : '✅ Pago MP aprobado' + enPartes) +
+        '\n👤 ' + (datos[i][cols.indexOf('cliente')] || '—') + '\n💰 ' + _pesos(suma.total) + (falta ? ' de ' + _pesos(monto) +
+        '\nSi está pagando con dos tarjetas, la otra parte llega enseguida y se confirma solo.' : '') + '\nRef: ' + ref);
+      avisarPush(falta ? '⚠️ Pago con monto distinto' : '✅ Venta pagada con Mercado Pago',
+        (datos[i][cols.indexOf('cliente')] || 'Cliente') + ' · ' + _pesos(suma.total) + (falta ? ' de ' + _pesos(monto) : ''), 'pedidos', 'pagomp_' + pago.id);
+      return { ok:true, estado: falta ? 'monto_distinto' : 'confirmado', total: suma.total, pagos: suma.pagos };
     }
     // Pago aprobado de la tienda sin pedido (borrado o con la referencia editada): avisar una sola vez
     if (/^vsb-/i.test(ref)) {
@@ -3902,7 +3948,219 @@ function mpWebhook(p, e) {
   var r = _mpGet('/v1/payments/' + id);
   if (r.code !== 200 || !r.json) { _registrarError('mp_webhook', 'No se pudo consultar el pago ' + id + ' (' + r.code + ')'); return { ok:true }; }
   var conf = _confirmarPagoMP(r.json);
-  return _reembolsoMP(r.json) || conf;
+  var reemb = _reembolsoMP(r.json);
+  if (!reemb && conf.estado === 'ignorado') {   // todavía no aprobado o rechazado: queda dicho en el pedido
+    try { return _anotarEstadoMP(r.json) || conf; } catch (ex) { _registrarError('mp_estado', ex); }
+  }
+  return reemb || conf;
+}
+
+// ─── ESTADO DEL PAGO DE MERCADO PAGO EN EL PEDIDO ────────────
+var MP_EN_PROCESO = ['pending', 'in_process', 'authorized', 'in_mediation'];
+function _mpEstadoTexto(pago) {
+  var st = String(pago && pago.status || '');
+  if (MP_EN_PROCESO.indexOf(st) >= 0) return 'en proceso';
+  if (st === 'rejected' || st === 'cancelled') return 'rechazado';
+  return '';
+}
+// Pago que Mercado Pago todavía no aprobó o que rechazó: queda una marca en las notas del pedido («estado MP: …»)
+// para que el CRM lo diga. Una sola marca por pedido (la del último aviso); se borra sola al aprobarse el pago.
+// Solo en pedidos Pendientes y sin ningún pago aprobado anotado. No cambia el estado, el stock ni avisa a nadie.
+function _anotarEstadoMP(pago) {
+  var txt = _mpEstadoTexto(pago), ref = String(pago && pago.external_reference || '');
+  if (!txt || !ref) return null;
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(15000)) return null;
+  try {
+    _olvidarHojas(['Pedidos']);
+    var sh = hoja('Pedidos');
+    var cols = TABS['Pedidos'].map(function(c) { return c.k; });
+    var cEstado = cols.indexOf('estado'), cNotas = cols.indexOf('notas');
+    var datos = sh.getDataRange().getValues();
+    for (var i = datos.length - 1; i >= 1; i--) {
+      var notas = String(datos[i][cNotas] || '');
+      if (!_notaTieneRef(notas, ref)) continue;
+      var est = String(datos[i][cEstado] || '').trim();
+      if ((est && est !== 'Pendiente') || /pago MP \d+ aprobado/.test(notas)) return { ok:true, estado:'ignorado' };
+      var nueva = notas.replace(/ · estado MP: [^·]*/g, '') + ' · estado MP: ' + txt + ' (id ' + pago.id + ')';
+      if (nueva !== notas) sh.getRange(i + 1, cNotas + 1).setValue(nueva);
+      return { ok:true, estado: txt === 'rechazado' ? 'pago_rechazado' : 'pago_en_proceso' };
+    }
+  } finally { lock.releaseLock(); }
+  return { ok:true, estado:'sin_pedido' };
+}
+// Lo que el CRM muestra al lado del medio de pago de un pedido de Mercado Pago sin cobrar
+function _pagoMPDeNotas(notas, estado) {
+  var s = String(notas || ''), e = String(estado || '').trim();
+  if (e && e !== 'Pendiente') return '';
+  var m = /⚠ PAGÓ (\S+) DE (\S+)/.exec(s);
+  if (m) return 'Pagó ' + m[1] + ' de ' + m[2];
+  m = / · estado MP: (en proceso|rechazado)/.exec(s);
+  return m ? (m[1] === 'rechazado' ? 'Pago rechazado' : 'Pago en proceso') : '';
+}
+function _pedidoMPPor(campo, valor) {   // fila de la pestaña Pedidos por id o por referencia de Mercado Pago
+  var sh = hoja('Pedidos');
+  var cols = TABS['Pedidos'].map(function(c) { return c.k; });
+  var datos = sh.getDataRange().getValues();
+  for (var i = datos.length - 1; i >= 1; i--) {
+    var notas = String(datos[i][cols.indexOf('notas')] || '');
+    if (campo === 'id' ? String(datos[i][0]) !== String(valor) : !_notaTieneRef(notas, valor)) continue;
+    return { id: String(datos[i][0]), notas: notas, ref: (notas.match(/ref: ([\w\-]+)/) || [])[1] || '',
+      estado: String(datos[i][cols.indexOf('estado')] || '').trim() || 'Pendiente',
+      monto: Number(datos[i][cols.indexOf('monto')]) || 0, cliente: String(datos[i][cols.indexOf('cliente')] || ''),
+      fecha: datos[i][cols.indexOf('fecha')], esMP: /MercadoPago/i.test(notas) };
+  }
+  return null;
+}
+// Consulta a Mercado Pago TODOS los pagos de una compra (por su referencia), confirma el pedido si lo aprobado
+// alcanza el total y devuelve cómo quedó. Es lo que usa el CRM al abrir un pedido o al tocar «Confirmar pago»,
+// y la revisión de cada 30 minutos. Nunca descuenta el stock dos veces ni repite avisos (ver _confirmarPagoMP).
+function _revisarPedidoMP(ref) {
+  var antes = _pedidoMPPor('ref', ref);
+  if (!antes) return { ok:false, error:'No encontré el pedido: tocá actualizar.' };
+  var b = _mpGet('/v1/payments/search?external_reference=' + encodeURIComponent(ref));
+  if (b.code !== 200 || !b.json) return { ok:false, error:'No pude consultar a Mercado Pago. Probá de nuevo en un momento.' };
+  var pagos = (b.json.results || []).filter(function(x) { return String(x.external_reference || '') === ref; });
+  pagos.sort(function(x, y) { return String(x.date_created || '') < String(y.date_created || '') ? -1 : 1; });
+  var aprobados = pagos.filter(function(x) { return x.status === 'approved'; });
+  if (antes.estado === 'Pendiente') {
+    aprobados.forEach(function(x) { _confirmarPagoMP(x, true); });
+    if (!aprobados.length && pagos.length) _anotarEstadoMP(pagos[pagos.length - 1]);   // el intento más nuevo
+  }
+  var ahora = (antes.estado === 'Pendiente' && pagos.length) ? (_pedidoMPPor('ref', ref) || antes) : antes;
+  var cobrado = ESTADOS_COBRADOS.indexOf(ahora.estado) >= 0;
+  var aprobado = aprobados.reduce(function(t, x) { return t + Math.max(0, (Number(x.transaction_amount) || 0) - (Number(x.transaction_amount_refunded) || 0)); }, 0);
+  var ultimo = pagos.length ? pagos[pagos.length - 1] : null;
+  var texto = !pagos.length ? 'no tiene ningún pago' :
+    aprobados.length ? (aprobado + 1 >= ahora.monto ? 'aprobado' : 'pagó ' + _pesos(aprobado) + ' de ' + _pesos(ahora.monto)) :
+    (_mpEstadoTexto(ultimo) === 'en proceso' ? 'el pago está en proceso' : _mpEstadoTexto(ultimo) === 'rechazado' ? 'el pago fue rechazado' : 'el pago figura como «' + ultimo.status + '»');
+  return { ok:true, mp:true, estado: ahora.estado, pagado: cobrado, cambio: antes.estado !== ahora.estado, aprobadoMP: aprobados.length > 0 && aprobado + 1 >= ahora.monto,
+    texto: texto, pagoMP: _pagoMPDeNotas(ahora.notas, ahora.estado), monto: ahora.monto, aprobado: aprobado,
+    pagos: pagos.map(function(x) { return { id: String(x.id), estado: x.status, detalle: x.status_detail || '', monto: Number(x.transaction_amount) || 0,
+      creado: x.date_created || '', aprobado: x.date_approved || '', medio: x.payment_method_id || '', tipo: x.payment_type_id || '' }; }) };
+}
+function mpPedidoEstado(p) {
+  if (!MP_ACCESS_TOKEN) return { ok:false, error:'Mercado Pago no está configurado.' };
+  _olvidarHojas(['Pedidos']);   // lo más nuevo: el aviso de Mercado Pago pudo llegar recién
+  var f = _pedidoMPPor('id', p.id);
+  if (!f) return { ok:false, error:'No encontré el pedido: tocá actualizar.' };
+  if (!f.esMP || !f.ref) return { ok:true, mp:false, estado: f.estado, pagado: ESTADOS_COBRADOS.indexOf(f.estado) >= 0 };
+  if (!_limite('mp_ped_' + f.id, 12, 60)) return { ok:false, error:'Esperá unos segundos y probá de nuevo.' };
+  return _revisarPedidoMP(f.ref);
+}
+// Pedidos de Mercado Pago que siguen sin cobrar: se le pregunta a Mercado Pago por cada uno y se corrigen SOLO los
+// que figuran aprobados por el total. Devuelve la lista con lo que encontró (el CRM y la revisión automática).
+function _pendientesMP(max, diasMax) {
+  var sh = hoja('Pedidos');
+  var cols = TABS['Pedidos'].map(function(c) { return c.k; });
+  var datos = sh.getDataRange().getValues(), refs = [];
+  var desde = diasMax ? Date.now() - diasMax * 86400000 : 0;
+  for (var i = datos.length - 1; i >= 1 && refs.length < max; i--) {
+    var notas = String(datos[i][cols.indexOf('notas')] || ''), m = /MercadoPago · ref: (vsb-[\w\-]+)/.exec(notas);
+    var est = String(datos[i][cols.indexOf('estado')] || '').trim();
+    if (!m || (est && est !== 'Pendiente')) continue;
+    var f = datos[i][cols.indexOf('fecha')], t = f instanceof Date ? f.getTime() : new Date(f).getTime();
+    if (desde && t && !isNaN(t) && t < desde) continue;
+    refs.push(m[1]);
+  }
+  return refs;
+}
+function mpRevisarPendientes(p) {
+  if (!MP_ACCESS_TOKEN) return { ok:false, error:'Mercado Pago no está configurado.' };
+  var lista = [];
+  _pendientesMP(25, 0).forEach(function(ref) {
+    var antes = _pedidoMPPor('ref', ref), r = _revisarPedidoMP(ref);
+    lista.push({ cliente: antes ? antes.cliente : '', ref: ref, monto: antes ? antes.monto : 0, antes: antes ? antes.estado : '',
+      ahora: r.ok ? r.estado : (antes ? antes.estado : ''), corregido: !!(r.ok && r.cambio), mercadoPago: r.ok ? r.texto : 'sin respuesta',
+      pagos: r.ok ? r.pagos : [] });
+  });
+  return { ok:true, revisados: lista.length, corregidos: lista.filter(function(x) { return x.corregido; }).length, lista: lista };
+}
+
+// ─── CANCELADOS: SE BORRAN SOLOS A LOS 7 DÍAS DE CANCELADOS ──
+// «Borrar» es lo mismo que el tacho del CRM: el pedido pasa a «Eliminado» y deja de verse. No se toca el stock
+// (al cancelar ya se repuso), la facturación (un cancelado no cuenta) ni la ficha del cliente. Solo se tocan
+// pedidos cuyo estado es exactamente «Cancelado». Queda apagado hasta que el dueño lo active (BORRAR_CANCELADOS).
+var CANCELADOS_DIAS = 7;
+function _canceladosActivo() { return PropertiesService.getScriptProperties().getProperty('BORRAR_CANCELADOS') === '1'; }
+function _fechaMs(v) {
+  if (v instanceof Date) return isNaN(v.getTime()) ? 0 : v.getTime();
+  var t = v ? new Date(v).getTime() : 0;
+  return isNaN(t) ? 0 : t;
+}
+function _seBorraEl(fecha) {
+  var t = _fechaMs(fecha);
+  return t ? Utilities.formatDate(new Date(t + CANCELADOS_DIAS * 86400000), 'GMT-3', 'yyyy-MM-dd') : '';
+}
+// Columna «canceladoEl» de los pedidos web (se agrega al final la primera vez) y su valor para una fila
+function _colCancelWeb(sh) {
+  var headers = sh.getRange(1, 1, 1, Math.max(1, sh.getLastColumn())).getValues()[0];
+  var mapa = _mapaPedidos(headers);
+  if (mapa.canceladoEl !== undefined) return mapa.canceladoEl + 1;
+  sh.getRange(1, headers.length + 1).setValue('canceladoEl');
+  return headers.length + 1;
+}
+function _fechaCancelWeb(sh, row, valor) { sh.getRange(row, _colCancelWeb(sh)).setValue(valor); }
+// Recorre las dos pestañas de pedidos. Al cancelado sin fecha le anota la de ahora (desde ahí corre la semana: así
+// quedan cubiertas todas las formas de cancelar, y los que ya estaban cancelados arrancan hoy); al que dejó de
+// estar cancelado se la borra; y, si está activado, pasa a «Eliminado» los que llevan 7 días cancelados.
+function _canceladosBarrer() {
+  var ahora = Date.now(), plazo = CANCELADOS_DIAS * 86400000, activo = _canceladosActivo();
+  var lista = [], borrados = [];
+  var fmt = function(t) { return Utilities.formatDate(new Date(t), 'GMT-3', 'yyyy-MM-dd HH:mm'); };
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(15000)) return { lista: lista, borrados: borrados, ocupado: true };
+  try {
+    _olvidarHojas(['Pedidos', 'Pedidos externos']);
+    var paso = function(sh, i, cEstado, cFecha, estado, fechaCelda, item, alBorrar) {
+      if (!/^cancelado$/i.test(estado)) {
+        if (fechaCelda !== '' && fechaCelda !== undefined && fechaCelda !== null && !/^eliminado$/i.test(estado)) sh.getRange(i + 1, cFecha + 1).setValue('');
+        return;
+      }
+      var t = _fechaMs(fechaCelda);
+      if (!t) { t = ahora; sh.getRange(i + 1, cFecha + 1).setValue(new Date(ahora)); }
+      item.canceladoEl = fmt(t); item.seBorraEl = fmt(t + plazo);
+      if (activo && t + plazo <= ahora) { sh.getRange(i + 1, cEstado + 1).setValue('Eliminado'); if (alBorrar) alBorrar(); borrados.push(item); }
+      else lista.push(item);
+    };
+    // Pedidos (Mercado Pago y cargados a mano)
+    var sh = hoja('Pedidos');
+    var cols = TABS['Pedidos'].map(function(c) { return c.k; });
+    var cE = cols.indexOf('estado'), cF = cols.indexOf('canceladoel'), cN = cols.indexOf('notas');
+    var d = sh.getDataRange().getValues();
+    for (var i = 1; i < d.length; i++) {
+      if (!d[i][0]) continue;
+      (function(i) {
+        var notas = String(d[i][cN] || '');
+        paso(sh, i, cE, cF, String(d[i][cE] || '').trim(), d[i][cF],
+          { cliente: String(d[i][cols.indexOf('cliente')] || ''), pedido: (notas.match(/ref: ([\w\-]+)/) || [])[1] || String(d[i][0]),
+            fecha: d[i][cols.indexOf('fecha')] instanceof Date ? fmt(d[i][cols.indexOf('fecha')].getTime()) : String(d[i][cols.indexOf('fecha')] || ''),
+            total: Number(d[i][cols.indexOf('monto')]) || 0 },
+          function() { sh.getRange(i + 1, cN + 1).setValue(notas + ' · Borrado solo: ' + CANCELADOS_DIAS + ' días cancelado'); });
+      })(i);
+    }
+    // Pedidos web (transferencia y efectivo)
+    var shW = ss().getSheetByName('Pedidos externos') || ss().getSheetByName('Pedidos Externos');
+    if (shW && shW.getLastRow() >= 2) {
+      var cFW = _colCancelWeb(shW) - 1;
+      var dw = shW.getDataRange().getValues(), mapa = _mapaPedidos(dw[0]);
+      if (mapa.estado !== undefined) for (var r = 1; r < dw.length; r++) {
+        if (!dw[r][0]) continue;
+        var val = function(k) { return mapa[k] === undefined ? '' : dw[r][mapa[k]]; };
+        paso(shW, r, mapa.estado, cFW, String(dw[r][mapa.estado] || '').trim(), dw[r][cFW],
+          { cliente: [val('nombre'), val('apellido')].filter(function(x) { return String(x || '').trim(); }).join(' '), pedido: String(val('orderNumber') || ''),
+            fecha: val('timestamp') instanceof Date ? fmt(val('timestamp').getTime()) : String(val('timestamp') || ''), total: _numPrecio(val('total')) || 0 });
+      }
+    }
+  } finally { lock.releaseLock(); }
+  return { lista: lista, borrados: borrados };
+}
+// Desde el CRM: muestra qué pedidos se borrarían y cuándo; con activar=1 / activar=0 lo prende o lo apaga.
+function canceladosAuto(p) {
+  var v = String(p && p.activar !== undefined ? p.activar : '');
+  if (v === '1' || v === '0') PropertiesService.getScriptProperties().setProperty('BORRAR_CANCELADOS', v);
+  var r = _canceladosBarrer();
+  return { ok:true, activo: _canceladosActivo(), dias: CANCELADOS_DIAS, borrados: r.borrados, lista: r.lista, ocupado: !!r.ocupado };
 }
 
 // Reembolso total o contracargo: el pedido pasa a Cancelado con la nota (así no cuenta en facturación).
@@ -3959,7 +4217,8 @@ function conciliarDesdeCRM(p) {
   var dias = Math.max(1, Math.min(15, parseInt(p && p.dias, 10) || 7));
   var r = conciliarPagosMP(null, dias * 24);
   if (r && r.ok === false) return r;
-  return { ok:true, revisados: r.revisados, confirmados: r.confirmados, reembolsos: r.reembolsos };
+  return { ok:true, revisados: r.revisados, confirmados: r.confirmados, reembolsos: r.reembolsos,
+    vencidos: r.vencidos || 0, canceladosBorrados: r.canceladosBorrados || 0 };
 }
 
 // Búsqueda de pagos de MP de a 100 (lo máximo por pedido) hasta cubrir todo el período (v38: antes solo los 100
@@ -4029,6 +4288,15 @@ function conciliarPagosMP(e, horas) {
     });
   });
   try { res.vencidos = _cancelarPendientesVencidos(); } catch(ex) { _registrarError('mp_vencidos', ex); }
+  // Pedidos de Mercado Pago que siguen sin cobrar (últimos 15 días): se le pregunta a Mercado Pago por cada uno.
+  // Cubre el aviso que no llegó, el pago en partes que quedó a medias y el «en proceso / rechazado» al día.
+  try {
+    _pendientesMP(12, 15).forEach(function(ref) {
+      var x = _revisarPedidoMP(ref);
+      if (x && x.ok && x.cambio && x.pagado) res.confirmados++;
+    });
+  } catch(ex) { _registrarError('mp_pendientes', ex); }
+  try { res.canceladosBorrados = _canceladosBarrer().borrados.length; } catch(ex) { _registrarError('cancelados', ex); }
   return res;
 }
 
@@ -4834,7 +5102,7 @@ function extPedidoActualizar(p) {
     var filaV = sh.getRange(row, 1, 1, sh.getLastColumn()).getValues()[0];
     var yaCobrado = mapa.estado !== undefined && COBRADOS.indexOf(String(filaV[mapa.estado] || '').trim()) >= 0;
     if (!yaCobrado && /transfer/i.test(String(filaV[mapa.metodoPago] || '')) && !_filaTieneComprobante(headers, filaV, mapa))
-      return { ok:false, error:'Falta el comprobante de la transferencia. Adjuntalo y después marcá el pago.' };
+      return { ok:false, error:'Falta el comprobante de la transferencia. Tocá «Confirmar pago» para adjuntarlo.', falta:'comprobante' };
   }
 
   // Lock: si el dueño y la oficina cambian el mismo pedido a la vez, no se pisan
@@ -4846,6 +5114,11 @@ function extPedidoActualizar(p) {
       return { ok:false, error:'El pedido cambió de lugar en la planilla. Tocá actualizar y volvé a intentar.' };
     var anterior = canon === 'estado' ? String(sh.getRange(row, colIdx).getValue() || '').trim() : '';
     sh.getRange(row, colIdx).setValue(valor);
+    // Fecha de cancelación: se anota al cancelar y se borra si el pedido vuelve a otro estado
+    var esCanc = /^cancelado$/i.test(String(valor).trim());
+    if (canon === 'estado' && esCanc !== /^cancelado$/i.test(anterior)) {
+      try { _fechaCancelWeb(sh, row, esCanc ? new Date() : ''); } catch (exF) { _registrarError('cancelado_fecha', exF); }
+    }
     if (canon === 'estado' && mapa.orderNumber !== undefined) _stockPorEstado(sh.getRange(row, mapa.orderNumber + 1).getValue(), valor, anterior);
   } finally { lock.releaseLock(); }
   return { ok:true };
@@ -4906,7 +5179,7 @@ function loginPanel(p) {
   _falloLimpiar(contador);
   if (dev) { try { dev.sh.getRange(dev.fila, 6).setValue(_ingresosDispositivo(dev) + 1); } catch (e) {} }
   var token = Utilities.getUuid();
-  cache.put('panel_' + token, '1', 28800); // 8 horas
+  cache.put('panel_' + token, '1', SESION_PANEL_SEG);
   var out = { ok:true, token: token };
   // Desde el 1er ingreso correcto el navegador queda reconocido (llave secreta). El ingreso
   // automático sin clave lo decide el navegador recién a partir del 3er ingreso.
@@ -4920,7 +5193,11 @@ function loginPanel(p) {
 // Un navegador de confianza guarda una llave larga y aleatoria (nunca la contraseña).
 // En la pestaña "Dispositivos" solo queda el hash de la llave. Se invalida sola si cambia
 // PANEL_PASS, si no se usa en DISP_DIAS días, o con "Salir" en ese navegador.
-var DISP_DIAS = 60, DISP_MAX = 30, DISP_INGRESOS_PARA_CONFIAR = 3;
+// Pedido del dueño (28/12/2026): la sesión queda abierta en el celu y en la compu a la vez y se renueva sola;
+// se cierra solo con «Salir», al cambiar la clave o a los 90 días sin usar ese navegador. Por eso el navegador
+// queda reconocido desde el primer ingreso correcto con la clave (antes: desde el tercero) y vence a los 90 días.
+// El pase de cada ingreso dura 6 h (lo máximo que guarda CacheService); al vencer, el navegador pide otro con su llave.
+var DISP_DIAS = 90, DISP_MAX = 30, DISP_INGRESOS_PARA_CONFIAR = 1, SESION_PANEL_SEG = 21600;
 // Ingresos con clave de una llave (filas creadas antes de esta columna ya eran de confianza)
 function _ingresosDispositivo(d) {
   var v = d.datos[5];
@@ -4975,7 +5252,7 @@ function loginDispositivo(p) {
   if (_ingresosDispositivo(d) < DISP_INGRESOS_PARA_CONFIAR) return { ok:false, error:'pocos_ingresos' };
   d.sh.getRange(d.fila, 3).setValue(new Date());
   var token = Utilities.getUuid();
-  CacheService.getScriptCache().put('panel_' + token, '1', 28800);
+  CacheService.getScriptCache().put('panel_' + token, '1', SESION_PANEL_SEG);
   return { ok:true, token: token };
 }
 function olvidarDispositivo(p) {

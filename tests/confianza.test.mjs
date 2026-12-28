@@ -1,5 +1,5 @@
-// Dispositivos de confianza del panel (Apps Script): se crean desde el 3er ingreso,
-// entran sin clave, y dejan de valer al cambiar PANEL_PASS, al vencer o con "Salir".
+// Dispositivos de confianza del panel (Apps Script): se crean con el primer ingreso correcto con la clave,
+// entran sin clave, y dejan de valer al cambiar PANEL_PASS, a los 90 días sin uso o con "Salir".
 //   node tests/confianza.test.mjs
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -54,7 +54,7 @@ function cargar() {
   const fila = hojas.Dispositivos.filas[1];
   assert.notEqual(fila[0], r3.dispositivo); assert.equal(fila[0].length, 64);
   assert.ok(!JSON.stringify(hojas.Dispositivos.filas).includes("clave-buena-123"));
-  ok("al 3er ingreso devuelve una llave larga; la planilla guarda solo su hash (nunca la clave)");
+  ok("al pedir confianza devuelve una llave larga; la planilla guarda solo su hash (nunca la clave)");
 
   assert.equal(gs.loginPanel({ clave: "mal", confiar: "1" }).dispositivo, undefined);
   ok("con la clave equivocada no se crea ningún dispositivo");
@@ -62,7 +62,7 @@ function cargar() {
   for (let i = 0; i < 2; i++) gs.loginPanel({ clave: "clave-buena-123", dispositivo: r3.dispositivo });
   const d = gs.loginDispositivo({ dispositivo: r3.dispositivo });
   assert.equal(d.ok, true); assert.ok(gs.verifyPanel({ token: d.token }).ok);
-  ok("tras 3 ingresos con clave, con la llave entra directo y recibe una sesión válida");
+  ok("con la llave entra directo y recibe una sesión válida");
 
   assert.equal(gs.loginDispositivo({ dispositivo: "f".repeat(64) }).error, "dispositivo");
   assert.equal(gs.loginDispositivo({ dispositivo: "<script>" }).error, "dispositivo");
@@ -76,9 +76,13 @@ function cargar() {
 {
   const { gs, hojas } = cargar();
   const r = gs.loginPanel({ clave: "clave-buena-123", confiar: "1" });
-  hojas.Dispositivos.filas[1][2] = new Date(Date.now() - 61 * 86400000);
+  hojas.Dispositivos.filas[1][2] = new Date(Date.now() - 89 * 86400000);
+  assert.equal(gs.loginDispositivo({ dispositivo: r.dispositivo }).ok, true);
+  assert.ok(Date.now() - new Date(hojas.Dispositivos.filas[1][2]).getTime() < 60000);
+  ok("a los 89 días sin uso todavía entra, y al entrar se renueva la fecha de último uso");
+  hojas.Dispositivos.filas[1][2] = new Date(Date.now() - 91 * 86400000);
   assert.equal(gs.loginDispositivo({ dispositivo: r.dispositivo }).error, "dispositivo");
-  ok("un dispositivo sin usar por más de 60 días vence");
+  ok("un dispositivo sin usar por más de 90 días vence");
 
   const r2 = gs.loginPanel({ clave: "clave-buena-123", confiar: "1" });
   assert.equal(gs.olvidarDispositivo({ dispositivo: r2.dispositivo }).ok, true);
@@ -110,16 +114,22 @@ function cargar() {
   ok("una llave inventada no saltea el bloqueo general");
 }
 {
-  // El ingreso sin clave lo habilita el SERVIDOR recién al 3er ingreso con clave de esa llave
+  // Pedido del dueño (28/12/2026): la sesión no se corta. El navegador queda reconocido desde el primer ingreso
+  // correcto con la clave y renueva solo su pase; dos navegadores (celu y compu) valen a la vez.
   const { gs } = cargar();
   const llave = gs.loginPanel({ clave: "clave-buena-123", confiar: "1" }).dispositivo;
-  assert.equal(gs.loginDispositivo({ dispositivo: llave }).error, "pocos_ingresos");
-  gs.loginPanel({ clave: "clave-buena-123", dispositivo: llave });
-  assert.equal(gs.loginDispositivo({ dispositivo: llave }).error, "pocos_ingresos");
-  ok("con la llave sola no se entra sin clave en el 1er ni 2do ingreso (aunque se borre el contador del navegador)");
-  gs.loginPanel({ clave: "clave-buena-123", dispositivo: llave });
+  const a = gs.loginDispositivo({ dispositivo: llave });
+  assert.equal(a.ok, true); assert.ok(gs.verifyPanel({ token: a.token }).ok);
+  ok("desde el 1er ingreso con la clave, ese navegador renueva la sesión solo (sin pedir la clave)");
+  const celu = gs.loginPanel({ clave: "clave-buena-123", confiar: "1", navegador: "Safari en iPhone/iPad" }).dispositivo;
+  const b = gs.loginDispositivo({ dispositivo: celu });
+  assert.equal(b.ok, true); assert.ok(gs.verifyPanel({ token: a.token }).ok); assert.ok(gs.verifyPanel({ token: b.token }).ok);
   assert.equal(gs.loginDispositivo({ dispositivo: llave }).ok, true);
-  ok("desde el 3er ingreso con clave, ese navegador entra directo");
+  ok("el celu y la compu quedan abiertos a la vez: entrar en uno no cierra el otro");
+  gs.olvidarDispositivo({ dispositivo: celu });
+  assert.equal(gs.loginDispositivo({ dispositivo: celu }).error, "dispositivo");
+  assert.equal(gs.loginDispositivo({ dispositivo: llave }).ok, true);
+  ok("«Salir» en el celu cierra solo el celu");
   gs.loginPanel({ clave: "mal", dispositivo: llave });
   ok("las claves equivocadas no suman ingresos");
 }

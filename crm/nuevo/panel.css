@@ -1530,8 +1530,10 @@ button.prod-vendidos:active{transform:scale(.96)}
 .panel-modal{max-height:min(92dvh,calc(100dvh - 2 * var(--sat) - 16px))}
 
 /* ══ Sesión vencida con el CRM abierto: la clave se pide ENCIMA de todo (formularios, menús y carteles incluidos),
-   sin cerrar nada de lo que estaba en pantalla ══ */
-body.relogin .panel-lock{display:flex;z-index:10050;background:rgba(12,12,14,.95);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px)}
+   sin cerrar nada de lo que estaba en pantalla. Mientras no se entra, lo de atrás queda oculto de verdad
+   (no se ve ni se puede tocar o recorrer con el teclado), pero sigue ahí: al entrar reaparece tal cual estaba. ══ */
+body.relogin .panel-lock{display:flex;z-index:10050}
+body.relogin > *:not(.panel-lock){visibility:hidden!important}
 
 /* ══ Pago: el medio en gris y, al lado, el estado en su color ══ */
 .pg-medio{background:rgba(255,255,255,.06);color:#dcdcdc;border:1px solid rgba(255,255,255,.14)}

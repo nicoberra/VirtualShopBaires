@@ -4021,3 +4021,44 @@ body { background: #f4f5f7; }
    Sobre fondo claro pasa a #5F6673; en el pie (fondo oscuro) queda un gris claro legible. */
 :root { --gray-light: #5F6673; }
 footer, .ml-rep-section { --gray-light: #A9B0BC; }
+
+/* ===================================================================
+   CELULAR · Zonas de toque, área segura y comprar al alcance del pulgar (29/12/2026)
+   =================================================================== */
+
+/* Área segura del iPhone (las páginas usan viewport-fit=cover): lo que va pegado abajo sube lo que mide
+   la barra de inicio. Con margin-bottom no hay que tocar el bottom de cada corte de pantalla. */
+.wa-float, .back-to-top, .vsb-volviste { margin-bottom: env(safe-area-inset-bottom, 0px); }
+
+@media (max-width: 768px) {
+  /* Paneles que suben desde abajo: su último renglón no queda detrás de la barra de inicio */
+  .cart-footer { padding-bottom: calc(16px + env(safe-area-inset-bottom, 0px)); }
+  .sidebar { padding-bottom: calc(20px + env(safe-area-inset-bottom, 0px)); }
+  #product-modal .modal-info { padding-bottom: calc(22px + env(safe-area-inset-bottom, 0px)); }
+
+  /* Zonas de toque de 44 px sin cambiar el diseño: un área invisible centrada sobre cada link o botón chico */
+  :is(footer li a, .pie-legal a, .seo-crumbs a, .category a, .seo-ver-todo, nav .container > a, .nav-cats-btn,
+      .cart-empty a, .hamburger, .header-search-form button, .cart-close, .mobile-cat-chip, .variant-btn,
+      .filtros-abrir, .product-card .btn-add, .qty-btn, .remove-item, .of-cat, .iv-chip, .vc-link,
+      .co-sug-btn, .co-item-remove, .co-cupon-abrir, .co-ofertas) { position: relative; }
+  :is(footer li a, .pie-legal a, .seo-crumbs a, .category a, .seo-ver-todo, nav .container > a, .nav-cats-btn,
+      .cart-empty a, a.logo, .hamburger, .header-search-form button, .cart-action-btn, .cart-close, .modal-close,
+      .fav-btn, .mobile-cat-chip, .variant-btn, .filtros-abrir, .product-card .btn-add, .qty-btn, .remove-item,
+      .of-cat, .iv-chip, .vc-link, .vsb-ojo, .co-sug-btn, .co-item-remove, .co-cupon-abrir, .co-ofertas)::after {
+    content: ""; position: absolute; left: 50%; top: 50%;
+    width: max(100%, 44px); height: max(100%, 44px); transform: translate(-50%, -50%);
+  }
+  /* Los campos no admiten ese truco: crecen ellos */
+  .header-search-form #search-input, #sort-select, .form-group :is(input, select), #iv-precio { min-height: 44px; }
+
+  /* Comprar al alcance del pulgar: en la ficha, «Agregar al carrito» queda pegado abajo mientras se lee el
+     producto, al lado del botón flotante de WhatsApp (por eso no ocupa todo el ancho). En la ventana rápida
+     del catálogo no: su zona de texto es chica y el botón taparía lo que se lee. */
+  .pdp-info .modal-actions { display: contents; }
+  .pdp-info .modal-actions .btn-add {
+    order: 99; position: sticky; z-index: 5; min-height: 48px; flex-shrink: 0;
+    width: calc(100% - 62px); align-self: flex-start;
+    bottom: calc(14px + env(safe-area-inset-bottom, 0px));
+    box-shadow: 0 8px 22px rgba(17, 24, 39, .28);
+  }
+}

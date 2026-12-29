@@ -133,4 +133,30 @@ function cargar() {
   gs.loginPanel({ clave: "mal", dispositivo: llave });
   ok("las claves equivocadas no suman ingresos");
 }
+// Tope de 30 navegadores: sale el que hace más que no se usa, no el más antiguo
+{
+  const { gs, hojas } = cargar();
+  const llaves = [];
+  for (let i = 0; i < 30; i++) llaves.push(gs.loginPanel({ clave: "clave-buena-123", confiar: "1", navegador: "N" + i }).dispositivo);
+  const filas = hojas.Dispositivos.filas, DIA = 86400000;
+  assert.equal(filas.length, 31);
+  // El primero que se registró (la compu de todos los días) se usó recién; el 6.º hace 40 días; el 11.º venció (95 días)
+  for (let i = 1; i <= 30; i++) filas[i][2] = new Date(Date.now() - 5 * DIA);
+  filas[1][2] = new Date(); filas[6][2] = new Date(Date.now() - 40 * DIA); filas[11][2] = new Date(Date.now() - 95 * DIA);
+  const n1 = gs.loginPanel({ clave: "clave-buena-123", confiar: "1", navegador: "nuevo 1" }).dispositivo;
+  assert.equal(filas.length, 31);
+  assert.equal(gs.loginDispositivo({ dispositivo: llaves[10] }).error, "dispositivo");
+  assert.equal(gs.loginDispositivo({ dispositivo: llaves[0] }).ok, true);
+  assert.equal(gs.loginDispositivo({ dispositivo: n1 }).ok, true);
+  ok("con el tope lleno, primero sale un navegador vencido; el más antiguo en uso y el recién creado siguen entrando");
+
+  const n2 = gs.loginPanel({ clave: "clave-buena-123", confiar: "1", navegador: "nuevo 2" }).dispositivo;
+  assert.equal(filas.length, 31);
+  assert.equal(gs.loginDispositivo({ dispositivo: llaves[5] }).error, "dispositivo");
+  assert.equal(gs.loginDispositivo({ dispositivo: llaves[0] }).ok, true);
+  assert.equal(gs.loginDispositivo({ dispositivo: llaves[1] }).ok, true);
+  assert.equal(gs.loginDispositivo({ dispositivo: n2 }).ok, true);
+  ok("sin vencidos, sale el que hace más que no se usa (no el que se registró primero)");
+}
+
 console.log(`\n${n} pruebas OK`);

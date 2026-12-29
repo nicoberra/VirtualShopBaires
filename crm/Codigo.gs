@@ -231,7 +231,7 @@ function manejar(e) {
     else if (accion === 'stock_revisado')       out = stockMarcarRevisado(p);
     else if (accion === 'arrepentimiento')      out = arrepentimientoCrear(p);
     else if (accion === 'capi_probar')          out = _capiProbar(p);
-    else if (accion === 'version')              out = { ok:true, version: 'v46-pagos-en-partes-sesion' };
+    else if (accion === 'version')              out = { ok:true, version: 'v47-tope-dispositivos-por-uso' };
     else if (accion === 'aviso_stock')          out = avisoStockGuardar(p);
     else if (accion === 'loginPanel')           out = loginPanel(p);
     else if (accion === 'verifyPanel')          out = verifyPanel(p);
@@ -5221,10 +5221,26 @@ function _crearDispositivo(navegador) {
   try {
     var sh = _hojaDispositivos();
     sh.appendRow([_sha256(llave), new Date(), new Date(), _claveHashPanel(), String(navegador || '').slice(0, 120), 1]);
-    var sobran = sh.getLastRow() - 1 - DISP_MAX;          // se borran los más viejos
-    if (sobran > 0) sh.deleteRows(2, sobran);
+    _podarDispositivos(sh);
   } finally { lock.releaseLock(); }
   return llave;
+}
+// Tope de navegadores reconocidos (DISP_MAX). Antes salían los más viejos por fecha de alta, así que un celu o
+// una compu de uso diario podía quedar afuera solo por ser el primero que se registró. Ahora salen primero los
+// que ya no valen (vencidos o de una clave anterior) y después los que hace más que no se usan. El que se acaba
+// de crear (última fila) nunca se toca.
+function _podarDispositivos(sh) {
+  var sobran = sh.getLastRow() - 1 - DISP_MAX;
+  if (sobran <= 0) return;
+  var datos = sh.getDataRange().getValues(), clave = _claveHashPanel(), limite = Date.now() - DISP_DIAS * 86400000, cand = [];
+  for (var i = 1; i < datos.length - 1; i++) {
+    var uso = new Date(datos[i][2]).getTime() || 0;
+    cand.push({ fila: i + 1, uso: uso, muerto: (uso < limite || String(datos[i][3]) !== clave) ? 1 : 0 });
+  }
+  cand.sort(function (a, b) { return (b.muerto - a.muerto) || (a.uso - b.uso); });
+  cand.slice(0, sobran).map(function (c) { return c.fila; })
+      .sort(function (a, b) { return b - a; })               // de abajo hacia arriba: no se corren las filas
+      .forEach(function (f) { sh.deleteRow(f); });
 }
 function _buscarDispositivo(llave) {
   if (!/^[a-f0-9]{64}$/.test(String(llave || ''))) return null;

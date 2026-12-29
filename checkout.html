@@ -381,14 +381,38 @@
   </style>
   <script>
   // Aviso de errores del checkout: si algo se rompe acá (un error de JavaScript o un archivo que no cargó), nos
-  // enteramos sin que nadie tenga que contarlo. No manda datos personales: solo el mensaje técnico, el archivo, la
-  // línea, la página y el tipo de navegador. Máximo 3 por visita y nunca dos veces el mismo. Va primero y con la
-  // dirección escrita acá (la misma que CRM_URL de más abajo) para poder avisar aunque falle todo lo demás.
+  // enteramos sin que nadie tenga que contarlo. No manda datos personales: solo el tipo de error, el archivo, la
+  // línea, la página y el tipo de navegador. El texto del error viaja únicamente si lo escribió el navegador
+  // (TypeError, ReferenceError…) y antes se le tapan mails, números largos, claves y lo que siga al ? de una
+  // dirección; de un error armado por nuestro código (que puede repetir un mensaje del servidor) va solo el tipo.
+  // Máximo 3 por visita y nunca dos veces el mismo. Va primero y con la dirección escrita acá (la misma que
+  // CRM_URL de más abajo) para poder avisar aunque falle todo lo demás.
   (function () {
     var DESTINO = "https://script.google.com/macros/s/AKfycbwovdDoOyb7WN-Hw-WpThWqpTCOWVHxuzaaTt1PH3lwiJ8ju_PigCFVgsEiRrbgE3dN/exec";
     var IGNORAR = /^Script error\.?$|ResizeObserver loop|Failed to fetch|Load failed|NetworkError|AbortError|aborted|cancelled|canceled/i;
+    var DEL_NAVEGADOR = /^(TypeError|ReferenceError|RangeError|SyntaxError|URIError|EvalError)$/;
     var vistos = {}, enviados = 0;
     try { enviados = parseInt(sessionStorage.getItem("vsb_err_n") || "0", 10) || 0; } catch (e) {}
+    function limpiar(s) {
+      return String(s || "").replace(/[\w.+-]+@[\w-]+\.[\w.-]+/g, "[mail]")
+        .replace(/(https?:\/\/[^\s?#"')]+)[?#][^\s"')]*/g, "$1")
+        .replace(/\d[\d\s.\-()]{4,}\d/g, "[n]")
+        .replace(/[A-Za-z0-9_\-]{24,}/g, "[clave]")
+        .slice(0, 200);
+    }
+    // Qué se cuenta de un error: su tipo y, solo si el texto es del navegador, el texto ya limpio
+    function describir(err, texto) {
+      var tipo = err && typeof err.name === "string" ? err.name : "";
+      if (tipo && !DEL_NAVEGADOR.test(tipo)) return tipo.slice(0, 40);
+      return limpiar(texto || (err && err.message) || tipo);
+    }
+    // Archivo y línea de nuestro sitio dentro de la pila del error (si no hay, no es nuestro)
+    function lugar(err) {
+      var pila = err && typeof err.stack === "string" ? err.stack : "", i = pila.indexOf(location.origin);
+      if (i < 0) return null;
+      var m = /^([^\s:?#)]*)[^\s:)]*:(\d+)/.exec(pila.slice(i + location.origin.length)) || [];
+      return { archivo: m[1] || "", linea: parseInt(m[2], 10) || 0 };
+    }
     function nav() {
       var u = navigator.userAgent || "";
       var so = /iPhone|iPad/.test(u) ? "iOS" : /Android/.test(u) ? "Android" : /Windows/.test(u) ? "Windows" : /Mac OS/.test(u) ? "Mac" : "otro";
@@ -397,13 +421,13 @@
     }
     function avisar(mensaje, archivo, linea) {
       try {
-        mensaje = String(mensaje || "").slice(0, 200);
+        mensaje = limpiar(mensaje);
         if (!mensaje || IGNORAR.test(mensaje) || enviados >= 3) return;
-        var clave = mensaje + "|" + (archivo || "") + "|" + (linea || "");
+        archivo = String(archivo || "").split(/[?#]/)[0].split("/").pop().slice(0, 40);
+        var clave = mensaje + "|" + archivo + "|" + (linea || "");
         if (vistos[clave]) return; vistos[clave] = 1;
         enviados++; try { sessionStorage.setItem("vsb_err_n", String(enviados)); } catch (e) {}
-        var cuerpo = JSON.stringify({ action: "error_web", mensaje: mensaje, archivo: String(archivo || "").split(/[?#]/)[0].split("/").pop(),
-          linea: linea || 0, pagina: location.pathname, nav: nav() });
+        var cuerpo = JSON.stringify({ action: "error_web", mensaje: mensaje, archivo: archivo, linea: linea || 0, pagina: location.pathname, nav: nav() });
         if (!(navigator.sendBeacon && navigator.sendBeacon(DESTINO, cuerpo)))
           fetch(DESTINO, { method: "POST", body: cuerpo, keepalive: true, redirect: "follow" }).catch(function () {});
       } catch (e) {}
@@ -416,12 +440,13 @@
         return;
       }
       if (!ev || !ev.message) return;
-      if (ev.filename && ev.filename.indexOf(location.origin) !== 0) return;                  // extensiones y scripts de terceros
-      avisar(ev.message, ev.filename, ev.lineno);
+      if (!ev.filename || ev.filename.indexOf(location.origin) !== 0) return;                 // extensiones y scripts de terceros
+      avisar(describir(ev.error, ev.message), ev.filename, ev.lineno);
     }, true);
     window.addEventListener("unhandledrejection", function (ev) {
-      var r = ev && ev.reason;
-      avisar("Promesa sin atender: " + (r && r.message ? r.message : String(r)), "", 0);
+      var r = ev && ev.reason, donde = lugar(r);
+      if (!donde) return;                                                                     // solo errores de verdad y de nuestro código
+      avisar("Promesa sin atender: " + describir(r, ""), donde.archivo, donde.linea);
     });
   })();
   </script>

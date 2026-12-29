@@ -1463,7 +1463,10 @@ function _registrarError(accion, err) {
 // acá se recorta, se tapan mails y números largos por las dudas y se anota en «Errores» (que avisa por Telegram
 // una vez cada 15 minutos por tipo de error). Tope de 30 por hora en total: es público y no puede inundar.
 function _errWebLimpio(s, n) {
-  return String(s == null ? '' : s).replace(/[\w.+-]+@[\w-]+\.[\w.-]+/g, '[mail]').replace(/\d{6,}/g, '[n]')
+  return String(s == null ? '' : s).replace(/[\w.+-]+@[\w-]+\.[\w.-]+/g, '[mail]')
+    .replace(/(https?:\/\/[^\s?#"')]+)[?#][^\s"')]*/g, '$1')            // lo que sigue al ? o # de una dirección
+    .replace(/\d[\d\s.\-()]{4,}\d/g, '[n]')                                    // números largos, también separados
+    .replace(/[A-Za-z0-9_\-]{24,}/g, '[clave]')                                // cadenas con pinta de clave o token
     .replace(/[\u0000-\u001f<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, n);
 }
 function errorWeb(p) {

@@ -36,12 +36,12 @@ function cargar() {
   assert.equal(hojas.Errores, undefined);
   ok("sin mensaje no se anota nada");
 
-  gs.errorWeb({ mensaje: "Cannot read properties of undefined (reading 'qty') de juan.perez@gmail.com tel 1149457266",
+  gs.errorWeb({ mensaje: "Cannot read properties of undefined (reading 'qty') de juan.perez@gmail.com tel 11 4945-7266 dni 30.123.456",
     archivo: "https://virtualshopbaires.com.ar/js/cart.js?v=11", linea: "120", pagina: "/checkout.html?email=juan@x.com#paso2", nav: "Chrome en Android" });
   const f = hojas.Errores.filas[1];
   assert.equal(f[1], "web /checkout.html");
   assert.match(f[2], /Cannot read properties/); assert.match(f[2], /\(cart\.js:120\)/); assert.match(f[2], /Chrome en Android/);
-  assert.ok(!/gmail|juan|1149457266|email=/.test(f[1] + f[2]));
+  assert.ok(!/gmail|juan|4945|7266|30\.123|email=/.test(f[1] + f[2]));
   ok("anota el error con archivo y línea, sin mails, números largos ni lo que venga después del ? de la página");
 
   gs.errorWeb({ mensaje: "x".repeat(900), archivo: "a".repeat(300) + ".js", pagina: "/checkout.html" });
@@ -70,26 +70,49 @@ function cargar() {
     sessionStorage: { getItem: k => ses[k] || null, setItem: (k, v) => { ses[k] = v; } }, fetch: () => Promise.resolve() };
   vm.runInNewContext(src, ctx);
   const O = "https://virtualshopbaires.com.ar";
+  const err = (name, message, donde) => ({ name, message, stack: `${name}: ${message}\n    at f (${donde})` });
   oyentes.error({ message: "Script error." });
   oyentes.error({ message: "boom", filename: "chrome-extension://abc/x.js", lineno: 1 });
-  oyentes.unhandledrejection({ reason: new TypeError("Failed to fetch") });
+  oyentes.unhandledrejection({ reason: err("TypeError", "Failed to fetch", O + "/checkout.html:10:2") });
+  oyentes.unhandledrejection({ reason: err("TypeError", "x is null", "chrome-extension://abc/x.js:1:1") });
+  oyentes.unhandledrejection({ reason: "el mail juan@x.com ya existe" });
+  oyentes.unhandledrejection({ reason: { message: "objeto suelto con datos" } });
   assert.equal(enviados.length, 0);
-  ok("no avisa por errores de extensiones, de otros sitios ni por cortes de conexión");
+  ok("no avisa por extensiones, otros sitios, cortes de conexión ni rechazos que no son errores de nuestro código");
 
-  oyentes.error({ message: "ReferenceError: x is not defined", filename: O + "/checkout.html", lineno: 900 });
-  oyentes.error({ message: "ReferenceError: x is not defined", filename: O + "/checkout.html", lineno: 900 });
+  const e1 = { message: "Uncaught ReferenceError: x is not defined", filename: O + "/checkout.html", lineno: 900, error: { name: "ReferenceError", message: "x is not defined" } };
+  oyentes.error(e1); oyentes.error(e1);
   assert.equal(enviados.length, 1);
-  assert.deepEqual(enviados[0][1], { action: "error_web", mensaje: "ReferenceError: x is not defined", archivo: "checkout.html", linea: 900, pagina: "/checkout.html", nav: "Safari en iOS" });
+  assert.deepEqual(enviados[0][1], { action: "error_web", mensaje: "Uncaught ReferenceError: x is not defined", archivo: "checkout.html", linea: 900, pagina: "/checkout.html", nav: "Safari en iOS" });
   ok("avisa una sola vez el mismo error, con mensaje, archivo, línea, página y tipo de navegador (nada más)");
 
-  oyentes.error({ target: { tagName: "SCRIPT", src: O + "/js/cart.js?v=11" } });
-  oyentes.error({ target: { tagName: "SCRIPT", src: "https://connect.facebook.net/en_US/fbevents.js" } });
-  assert.equal(enviados.length, 2); assert.equal(enviados[1][1].mensaje, "No cargó el archivo"); assert.equal(enviados[1][1].archivo, "cart.js");
-  ok("avisa si no carga un archivo nuestro (no los de terceros)");
+  oyentes.unhandledrejection({ reason: err("Error", "El mail juan.perez@gmail.com ya tiene cuenta, DNI 30.123.456", O + "/js/cart.js?v=11:120:9") });
+  assert.equal(enviados.length, 2);
+  assert.equal(enviados[1][1].mensaje, "Promesa sin atender: Error"); assert.equal(enviados[1][1].archivo, "cart.js"); assert.equal(enviados[1][1].linea, 120);
+  ok("de un error armado por nuestro código manda solo el tipo, el archivo y la línea: nunca su texto");
 
-  oyentes.unhandledrejection({ reason: new Error("uno") }); oyentes.unhandledrejection({ reason: new Error("dos") });
+  oyentes.unhandledrejection({ reason: err("SyntaxError", 'Unexpected token j, "juan@x.com tel 11 4945-7266 https://a.b/c?token=abc" is not valid JSON', O + "/checkout.html:700:5") });
+  const m3 = enviados[2][1].mensaje;
+  assert.match(m3, /^Promesa sin atender: Unexpected token/); assert.ok(!/juan|4945|7266|token=/.test(m3)); assert.match(m3, /\[mail\]/); assert.match(m3, /\[n\]/);
+  ok("del texto que escribe el navegador tapa mails, números (aunque vengan separados) y lo que sigue al ? de una dirección");
+
+  oyentes.error({ target: { tagName: "SCRIPT", src: O + "/js/cart.js?v=11" } });
+  oyentes.error({ message: "otro", filename: O + "/checkout.html", lineno: 1 });
   assert.equal(enviados.length, 3);
   ok("máximo 3 avisos por visita");
+}
+
+{
+  // Archivo que no carga: solo los nuestros
+  const h = readFileSync(join(root, "checkout.html"), "utf8");
+  const src = (h.match(/<script>\s*\/\/ Aviso de errores del checkout[\s\S]*?<\/script>/) || [""])[0].replace(/^<script>|<\/script>$/g, "");
+  const enviados = [], oyentes = {};
+  vm.runInNewContext(src, { window: { addEventListener: (t, f) => { oyentes[t] = f; } }, navigator: { userAgent: "Chrome/130 Android", sendBeacon: (u, c) => { enviados.push(JSON.parse(c)); return true; } },
+    location: { origin: "https://virtualshopbaires.com.ar", pathname: "/checkout.html" }, sessionStorage: { getItem: () => null, setItem() {} }, fetch: () => Promise.resolve() });
+  oyentes.error({ target: { tagName: "SCRIPT", src: "https://connect.facebook.net/en_US/fbevents.js" } });
+  oyentes.error({ target: { tagName: "SCRIPT", src: "https://virtualshopbaires.com.ar/js/cart.js?v=11" } });
+  assert.equal(enviados.length, 1); assert.equal(enviados[0].mensaje, "No cargó el archivo"); assert.equal(enviados[0].archivo, "cart.js"); assert.equal(enviados[0].nav, "Chrome en Android");
+  ok("avisa si no carga un archivo nuestro (no los de terceros)");
 }
 
 console.log(`\n${n} pruebas OK`);

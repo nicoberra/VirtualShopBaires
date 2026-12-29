@@ -1,6 +1,6 @@
 {
  "_formato": "slug de /producto/<slug>/ → datos. activo=true: la ficha existe (la sirve el archivo). activo=false: ya no está; responder 301 a 'destino' (ficha nueva si se renombró, si no su categoría o /productos.html). Lo actualiza tools/generar_seo.py en cada corrida; nunca se borran slugs.",
- "actualizado": "2026-12-28",
+ "actualizado": "2026-12-29",
  "slugs": {
   "124-motormax-lamborghini-gallardo-lp5604-color-gris-super-trofeo": {
    "nombre": "1:24 Motormax Lamborghini Gallardo Lp560-4 Color Gris Super Trofeo",
@@ -1213,8 +1213,8 @@
    "nombre": "Bote inflable Bestway Hydro-Force 228 x 121 cm con remos",
    "tab": "Inflables",
    "categoria": "inflables",
-   "destino": "/producto/bote-inflable-bestway-hydroforce-228-x-121-cm-con-remos/",
-   "activo": true
+   "destino": "/inflables/",
+   "activo": false
   },
   "bote-inflable-bestway-hydroforce-con-2-remos-e-inflador": {
    "nombre": "Bote inflable Bestway Hydro-Force con 2 remos e inflador",
@@ -1245,7 +1245,7 @@
    "categoria": "inflables",
    "redirige_a": "bote-inflable-bestway-hydroforce-228-x-121-cm-con-remos",
    "renombrado_a": "Bote inflable Bestway Hydro-Force 228 x 121 cm con remos",
-   "destino": "/producto/bote-inflable-bestway-hydroforce-228-x-121-cm-con-remos/",
+   "destino": "/inflables/",
    "activo": false
   },
   "bote-inflable-infantil-narval-bestway-34120-turquesa": {

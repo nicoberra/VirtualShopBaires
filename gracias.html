@@ -150,7 +150,7 @@ function mostrar(icono, clase, titulo, sub, pasos, wa) {
   document.getElementById('gracias-sub').textContent = sub;
   const ol = document.getElementById('gracias-pasos-lista');
   ol.replaceChildren(...pasos.map(p => { const li = document.createElement('li'); li.textContent = p; return li; }));
-  document.getElementById('wa-link').href = 'https://wa.me/5491149457266?text=' + encodeURIComponent(wa + (ref ? ' Mi referencia es ' + ref + '.' : ''));
+  document.getElementById('wa-link').href = 'https://api.whatsapp.com/send?phone=5491149457266&text=' + encodeURIComponent(wa + (ref ? ' Mi referencia es ' + ref + '.' : ''));
   document.title = titulo + ' | Virtual Shop Baires';
 }
 

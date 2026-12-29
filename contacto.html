@@ -284,7 +284,8 @@
       "Nombre: " + v("nombre") + " " + v("apellido") + "\n" +
       "Email: " + v("email") + (v("telefono") ? "\nTeléfono: " + v("telefono") : "") + "\n" +
       "Asunto: " + asunto + "\n\n" + v("mensaje");
-    const url = "https://wa.me/5491149457266?text=" + encodeURIComponent(texto);
+    // api.whatsapp.com y no el atajo wa.me: ese redirige y cambia los emojis que escriba el cliente por «�»
+    const url = "https://api.whatsapp.com/send?phone=5491149457266&text=" + encodeURIComponent(texto);
     if (typeof window.vsbContacto === "function") window.vsbContacto("formulario");   // Contact en Meta y GA4
     // Sin "noopener" en las opciones: con él window.open devuelve siempre null y la página saltaba igual a WhatsApp
     const w = window.open(url, "_blank");

@@ -770,7 +770,7 @@
             <li><i class="fa-solid fa-box" aria-hidden="true"></i><span><b>Importador directo</b>Sin intermediarios · Envío a todo el país</span></li>
             <li><i class="fa-solid fa-rotate-left" aria-hidden="true"></i><span><b>Garantía y devoluciones</b>6 meses de garantía · 10 días para arrepentirte</span></li>
           </ul>
-          <a class="co-dudas" href="https://wa.me/5491149457266?text=Hola!%20Tengo%20una%20duda%20antes%20de%20pagar%20mi%20pedido." target="_blank" rel="noopener"><i class="fa-brands fa-whatsapp" aria-hidden="true"></i> ¿Dudas antes de pagar? Escribinos por WhatsApp</a>
+          <a class="co-dudas" href="https://api.whatsapp.com/send?phone=5491149457266&amp;text=Hola!%20Tengo%20una%20duda%20antes%20de%20pagar%20mi%20pedido." target="_blank" rel="noopener"><i class="fa-brands fa-whatsapp" aria-hidden="true"></i> ¿Dudas antes de pagar? Escribinos por WhatsApp</a>
 
           <!-- Sugeridos: al final del resumen, compactos -->
           <div id="co-sugeridos" class="co-sugeridos" hidden></div>
@@ -842,7 +842,7 @@ document.addEventListener("DOMContentLoaded", () => {
         <p style="color:#6B7280;max-width:420px;margin:0 auto 24px;">Estamos terminando de configurar el sistema de pagos. ¡Volvé en breve!</p>
         <p style="color:#6B7280;max-width:420px;margin:0 auto 28px;font-size:0.95rem;">Por ahora podés hacer tu compra directamente por WhatsApp.</p>
         <div style="display:flex;flex-direction:column;align-items:center;gap:14px;">
-          <a href="https://wa.me/5491149457266?text=${waMsg}" target="_blank"
+          <a href="https://api.whatsapp.com/send?phone=5491149457266&amp;text=${waMsg}" target="_blank"
             style="display:inline-flex;align-items:center;gap:10px;background:#1B2B4B;color:#fff;padding:14px 32px;border-radius:50px;font-weight:700;text-decoration:none;font-size:1rem;">
             <i class="fa-brands fa-whatsapp"></i> Hacer la compra por WhatsApp
           </a>
@@ -875,7 +875,7 @@ document.addEventListener("DOMContentLoaded", () => {
   ["f-nombre", "f-apellido", "f-email", "f-phone"].forEach(id => document.getElementById(id).addEventListener("blur", revisarPasoDatos));
   // WhatsApp con el pedido ya escrito (muchos prefieren terminar la compra hablando)
   const dudas = document.querySelector(".co-dudas");
-  if (dudas) dudas.href = "https://wa.me/5491149457266?text=" + encodeURIComponent("Hola! Quiero comprar esto de la web: " +
+  if (dudas) dudas.href = "https://api.whatsapp.com/send?phone=5491149457266&text=" + encodeURIComponent("Hola! Quiero comprar esto de la web: " +
     cartItems.map(i => `${i.qty} x ${i.nombre}${[i.color, i.talle].filter(Boolean).length ? " (" + [i.color, i.talle].filter(Boolean).join(" / ") + ")" : ""}`).join(", ") + ". ¿Me ayudan a terminar el pedido?");
   // Errores al salir del campo (solo si ya escribió algo): el cliente se entera antes de tocar «Pago seguro»
   ["f-email", "f-phone", "f-dni", "f-pass"].forEach(id => {
@@ -1457,7 +1457,7 @@ function mostrarErrorEnvio(tipo, detalle, metodoPago) {
     ? "Parece un problema de conexión. Tus datos siguen cargados: revisá tu internet y tocá «Reintentar» (no se duplica el pedido). No se te cobró nada."
     : (detalle || "Intentá de nuevo en un momento.") + " Si sigue sin funcionar, escribinos por WhatsApp y te ayudamos a terminar la compra.";
   const resumen = cartItems.map(i => `${i.qty} x ${i.nombre}${[i.color, i.talle].filter(Boolean).length ? " (" + [i.color, i.talle].filter(Boolean).join(" / ") + ")" : ""}`).join(", ");
-  document.getElementById("co-error-wa").href = "https://wa.me/5491149457266?text=" +
+  document.getElementById("co-error-wa").href = "https://api.whatsapp.com/send?phone=5491149457266&text=" +
     encodeURIComponent(`Hola! Quise comprar en la web y me dio un error al confirmar. Mi pedido: ${resumen}. Pago con ${esMP ? "Mercado Pago" : metodoPago === "efectivo" ? "efectivo" : "transferencia"}.`);
   caja.hidden = false;
   caja.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "center" });

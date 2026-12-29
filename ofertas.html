@@ -403,7 +403,13 @@
   function ofLinkWa(nombre, cats) {
     const txt = `Hola! Soy ${nombre}. Quiero que me avisen cuando entre mercadería` +
       (cats.length ? ` de: ${cats.join(", ")}` : "") + ". (Lo pedí desde la página de ofertas)";
-    return `https://wa.me/${OF_WA}?text=${encodeURIComponent(txt)}`;
+    return `https://api.whatsapp.com/send?phone=${OF_WA}&text=${encodeURIComponent(txt)}`;   // no wa.me: ese atajo rompe los emojis
+  }
+  // El mensaje lleva el nombre: no va en el href (Google Analytics registra la dirección de los links de salida),
+  // el link completo se abre recién al tocar.
+  function ofPonerWa(a, url) {
+    a.href = `https://api.whatsapp.com/send?phone=${OF_WA}`;
+    a.onclick = ev => { ev.preventDefault(); const w = window.open(url, "_blank"); if (w) { try { w.opener = null; } catch (x) {} } else location.href = url; };
   }
 
   document.getElementById("of-form").addEventListener("submit", async e => {
@@ -417,7 +423,7 @@
     if (!wa) { err.textContent = "Revisá el WhatsApp: código de área + número (por ejemplo 11 2345 6789)."; document.getElementById("of-wa").focus(); return; }
 
     const listo = () => {
-      document.getElementById("of-wa-link").href = ofLinkWa(nombre, cats);
+      ofPonerWa(document.getElementById("of-wa-link"), ofLinkWa(nombre, cats));
       document.getElementById("of-form").hidden = true;
       document.getElementById("of-listo").hidden = false;
       document.getElementById("of-wa-link").focus();
@@ -441,7 +447,8 @@
       listo();
     } catch (ex) {
       // No se pudo guardar: igual se ofrece el WhatsApp para no perder el contacto
-      err.innerHTML = `No pudimos guardar tus datos. <a href="${ofLinkWa(nombre, cats)}" target="_blank" rel="noopener noreferrer">Escribinos por WhatsApp</a> y te agendamos.`;
+      err.innerHTML = `No pudimos guardar tus datos. <a href="" target="_blank" rel="noopener noreferrer">Escribinos por WhatsApp</a> y te agendamos.`;
+      ofPonerWa(err.querySelector("a"), ofLinkWa(nombre, cats));
     } finally {
       btn.disabled = false; btn.textContent = "Quiero que me avisen";
     }

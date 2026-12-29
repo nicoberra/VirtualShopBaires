@@ -262,9 +262,14 @@
       ok.innerHTML = "Recibimos tu pedido de arrepentimiento.<br>Tu código de identificación es <b></b>.<br>También te lo mandamos por email. Te vamos a escribir para coordinar la devolución.";
       ok.querySelector("b").textContent = j.codigo;
     } catch (x) {
-      const url = "https://wa.me/5491149457266?text=" + encodeURIComponent(textoWA(d));
+      // api.whatsapp.com y no el atajo wa.me: ese redirige y cambia los emojis del mensaje por «�».
+      // El mensaje lleva nombre, email y teléfono: no va en el href (Google Analytics registra la dirección
+      // de los links de salida); el link completo se abre recién al tocar.
+      const url = "https://api.whatsapp.com/send?phone=5491149457266&text=" + encodeURIComponent(textoWA(d));
       err.innerHTML = "No pudimos registrarlo ahora. <a href=\"\" target=\"_blank\" rel=\"noopener\">Mandalo por WhatsApp</a> y te respondemos con tu código.";
-      err.querySelector("a").href = url; err.hidden = false;
+      const a = err.querySelector("a"); a.href = "https://api.whatsapp.com/send?phone=5491149457266";
+      a.addEventListener("click", function (ev) { ev.preventDefault(); const w = window.open(url, "_blank"); if (w) { try { w.opener = null; } catch (x) {} } else location.href = url; });
+      err.hidden = false;
     } finally { clearTimeout(t); btn.disabled = false; btn.textContent = "Enviar pedido de arrepentimiento"; }
   });
 })();

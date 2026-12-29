@@ -399,7 +399,7 @@
            `• Precio: ${ivPrecioFinal(pr.precio)}`, `• Entrega: retiro por el lote 707 / me lo traen a mi lote (N° ___)`, `¿Está disponible?`]
         : [`Hola! Quiero comprar este inflable y saber el precio:`, `• ${ivNombre(p.nombre)}`, ...det];
     lineas.push(`${IV_PAGINA}#${ivSlug(p.nombre)}`);
-    return `https://wa.me/${IV_WA}?text=${encodeURIComponent(lineas.join("\n"))}`;
+    return `https://api.whatsapp.com/send?phone=${IV_WA}&text=${encodeURIComponent(lineas.join("\n"))}`;
   }
 
   const ivPrecioFinal = (precio) => formatPrecio(Math.round(precioTransferencia(precio)));
@@ -651,7 +651,7 @@
       const inp = ivCarroDlg.querySelector("#iv-nombre"), nombre = inp.value.trim();
       if (nombre.length < 2) { ivCarroDlg.querySelector(".iv-carro-error").hidden = false; inp.focus(); return; }
       try { localStorage.setItem("iv_nombre", nombre); } catch (ex) {}
-      window.open(`https://wa.me/${IV_WA}?text=${encodeURIComponent(ivMensaje(lista, nombre))}`, "_blank", "noopener");
+      window.open(`https://api.whatsapp.com/send?phone=${IV_WA}&text=${encodeURIComponent(ivMensaje(lista, nombre))}`, "_blank", "noopener");
     }
   });
   ivCarroDlg.addEventListener("input", e => { if (e.target.id === "iv-nombre") { const er = ivCarroDlg.querySelector(".iv-carro-error"); if (er) er.hidden = true; } });
@@ -866,7 +866,7 @@
 
   let ivT = null;
   document.getElementById("iv-buscar").addEventListener("input", () => { clearTimeout(ivT); ivT = setTimeout(ivPintar, 180); });
-  document.getElementById("iv-consulta").href = `https://wa.me/${IV_WA}?text=${encodeURIComponent("Hola! Tengo una consulta sobre los inflables: ")}`;
+  document.getElementById("iv-consulta").href = `https://api.whatsapp.com/send?phone=${IV_WA}&text=${encodeURIComponent("Hola! Tengo una consulta sobre los inflables: ")}`;
 
   // Este catálogo siempre lee los datos frescos: si se cambia una foto o un precio en el CRM, se ve al recargar
   try { localStorage.removeItem(_CACHE_DATA); } catch (e) {}

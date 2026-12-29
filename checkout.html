@@ -379,6 +379,52 @@
       .co-btn-submit:active { transform: none; }
     }
   </style>
+  <script>
+  // Aviso de errores del checkout: si algo se rompe acá (un error de JavaScript o un archivo que no cargó), nos
+  // enteramos sin que nadie tenga que contarlo. No manda datos personales: solo el mensaje técnico, el archivo, la
+  // línea, la página y el tipo de navegador. Máximo 3 por visita y nunca dos veces el mismo. Va primero y con la
+  // dirección escrita acá (la misma que CRM_URL de más abajo) para poder avisar aunque falle todo lo demás.
+  (function () {
+    var DESTINO = "https://script.google.com/macros/s/AKfycbwovdDoOyb7WN-Hw-WpThWqpTCOWVHxuzaaTt1PH3lwiJ8ju_PigCFVgsEiRrbgE3dN/exec";
+    var IGNORAR = /^Script error\.?$|ResizeObserver loop|Failed to fetch|Load failed|NetworkError|AbortError|aborted|cancelled|canceled/i;
+    var vistos = {}, enviados = 0;
+    try { enviados = parseInt(sessionStorage.getItem("vsb_err_n") || "0", 10) || 0; } catch (e) {}
+    function nav() {
+      var u = navigator.userAgent || "";
+      var so = /iPhone|iPad/.test(u) ? "iOS" : /Android/.test(u) ? "Android" : /Windows/.test(u) ? "Windows" : /Mac OS/.test(u) ? "Mac" : "otro";
+      var br = /Edg\//.test(u) ? "Edge" : /SamsungBrowser/.test(u) ? "Samsung" : /Firefox\//.test(u) ? "Firefox" : /Chrome\//.test(u) ? "Chrome" : /Safari\//.test(u) ? "Safari" : "otro";
+      return br + " en " + so;
+    }
+    function avisar(mensaje, archivo, linea) {
+      try {
+        mensaje = String(mensaje || "").slice(0, 200);
+        if (!mensaje || IGNORAR.test(mensaje) || enviados >= 3) return;
+        var clave = mensaje + "|" + (archivo || "") + "|" + (linea || "");
+        if (vistos[clave]) return; vistos[clave] = 1;
+        enviados++; try { sessionStorage.setItem("vsb_err_n", String(enviados)); } catch (e) {}
+        var cuerpo = JSON.stringify({ action: "error_web", mensaje: mensaje, archivo: String(archivo || "").split(/[?#]/)[0].split("/").pop(),
+          linea: linea || 0, pagina: location.pathname, nav: nav() });
+        if (!(navigator.sendBeacon && navigator.sendBeacon(DESTINO, cuerpo)))
+          fetch(DESTINO, { method: "POST", body: cuerpo, keepalive: true, redirect: "follow" }).catch(function () {});
+      } catch (e) {}
+    }
+    window.addEventListener("error", function (ev) {
+      var t = ev && ev.target;
+      if (t && t !== window && (t.tagName === "SCRIPT" || t.tagName === "LINK")) {          // un archivo que no cargó
+        var src = t.src || t.href || "";
+        if (src.indexOf(location.origin) === 0) avisar("No cargó el archivo", src, 0);        // solo los nuestros
+        return;
+      }
+      if (!ev || !ev.message) return;
+      if (ev.filename && ev.filename.indexOf(location.origin) !== 0) return;                  // extensiones y scripts de terceros
+      avisar(ev.message, ev.filename, ev.lineno);
+    }, true);
+    window.addEventListener("unhandledrejection", function (ev) {
+      var r = ev && ev.reason;
+      avisar("Promesa sin atender: " + (r && r.message ? r.message : String(r)), "", 0);
+    });
+  })();
+  </script>
   <script src="js/meta-pixel.js?v=6"></script>
 </head>
 <body>

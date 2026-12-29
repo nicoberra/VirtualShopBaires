@@ -231,7 +231,7 @@ function manejar(e) {
     else if (accion === 'stock_revisado')       out = stockMarcarRevisado(p);
     else if (accion === 'arrepentimiento')      out = arrepentimientoCrear(p);
     else if (accion === 'capi_probar')          out = _capiProbar(p);
-    else if (accion === 'version')              out = { ok:true, version: 'v47-tope-dispositivos-por-uso' };
+    else if (accion === 'version')              out = { ok:true, version: 'v48-errores-de-la-tienda' };
     else if (accion === 'aviso_stock')          out = avisoStockGuardar(p);
     else if (accion === 'loginPanel')           out = loginPanel(p);
     else if (accion === 'verifyPanel')          out = verifyPanel(p);
@@ -246,6 +246,7 @@ function manejar(e) {
     else if (accion === 'mis_pedidos')          out = tiendaMisPedidos(p);
     else if (accion === 'mi_actividad')         out = tiendaMiActividad(p);
     else if (accion === 'visita')               out = tiendaVisita(p);
+    else if (accion === 'error_web')            out = errorWeb(p);
     else if (accion === 'visitas_resumen')      out = visitasResumen(p);
     else if (accion === 'catalogo')             out = catalogoPublico();
     // Cuentas de clientes y seguimiento (antes en otro script: ahora todo vive acá)
@@ -1451,9 +1452,31 @@ function _registrarError(accion, err) {
     var c = CacheService.getScriptCache();
     if (!c.get(k)) {
       c.put(k, '1', 900);
-      avisarTelegram('⚠️ Error en el CRM (' + (accion || '—') + ')\n' + msg.slice(0, 300));
+      avisarTelegram((/^web /.test(String(accion)) ? '⚠️ Error en la tienda (' : '⚠️ Error en el CRM (') + (accion || '—') + ')\n' + msg.slice(0, 300));
     }
   } catch(e) {}
+}
+
+// ─── ERRORES DEL NAVEGADOR EN LA TIENDA ──────────────────────
+// El checkout avisa cuando se le rompe algo (error de JavaScript o un archivo que no cargó), para enterarnos
+// antes de perder ventas. Sin datos personales: llega solo el mensaje técnico, el archivo, la línea y la página;
+// acá se recorta, se tapan mails y números largos por las dudas y se anota en «Errores» (que avisa por Telegram
+// una vez cada 15 minutos por tipo de error). Tope de 30 por hora en total: es público y no puede inundar.
+function _errWebLimpio(s, n) {
+  return String(s == null ? '' : s).replace(/[\w.+-]+@[\w-]+\.[\w.-]+/g, '[mail]').replace(/\d{6,}/g, '[n]')
+    .replace(/[\u0000-\u001f<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, n);
+}
+function errorWeb(p) {
+  p = p || {};
+  var msg = _errWebLimpio(p.mensaje, 200);
+  if (!msg) return { ok:true };
+  if (!_limite('errweb_' + Math.floor(Date.now() / 3600000), 30, 3600)) return { ok:true, limite:true };
+  var pagina = _errWebLimpio(String(p.pagina || '').split(/[?#]/)[0], 60) || '/';
+  var archivo = _errWebLimpio(String(p.archivo || '').split(/[?#]/)[0].split('/').pop(), 40);
+  var linea = parseInt(p.linea, 10) || 0;
+  var nav = _errWebLimpio(p.nav, 40);
+  _registrarError('web ' + pagina, msg + (archivo ? ' (' + archivo + (linea ? ':' + linea : '') + ')' : '') + (nav ? ' · ' + nav : ''));
+  return { ok:true };
 }
 
 // ─── PRECIOS EN EL SERVIDOR ──────────────────────────────────

@@ -76,6 +76,8 @@
   .beneficios i { flex: none; width: 30px; height: 30px; border-radius: 9px; display: grid; place-items: center;
     background: rgba(204,18,18,.08); color: var(--red, #CC1212); font-size: .85rem; }
   .beneficios b { display: block; color: #1A1A1A; font-size: .82rem; margin-bottom: 1px; }
+  .ben-costo { display: block; font-style: normal; margin-top: 4px; color: #374151; }
+  .ben-costo a { color: var(--red, #CC1212); font-weight: 700; white-space: nowrap; }
   @media (max-width: 520px) { .beneficios { grid-template-columns: 1fr; gap: 10px; } }
   .seo-ver-todo { display: inline-block; margin-top: 18px; color: var(--red); font-weight: 700; text-decoration: none; }
   @media (max-width: 760px) { .seo-wrap { padding-left: 16px; padding-right: 16px; } .pdp { grid-template-columns: 1fr; gap: 18px; }
@@ -156,7 +158,7 @@
   <div class="pdp">
     <div class="pdp-galeria">
       <div class="pdp-img" id="pdp-caja" style="--fondo:url('https://virtualshopbaires.com.ar/img/min/productos/mascotas/correa-perros-cadena-120cm-25mm-gancho-blindado-1794862977843.webp')"><img id="pdp-main" src="https://virtualshopbaires.com.ar/img/min/productos/mascotas/correa-perros-cadena-120cm-25mm-gancho-blindado-1794862977843.webp" data-hd="https://virtualshopbaires.com.ar/img/productos/mascotas/correa-perros-cadena-120cm-25mm-gancho-blindado-1794862977843.jpg" alt="Correa cadena para perros 120 cm x 2,5 mm gancho blindado" width="600" height="750" fetchpriority="high" onerror="typeof fotoRespaldo==='function'&&fotoRespaldo(this)" /></div>
-      <div class="pdp-thumbs"><button type="button" data-full="https://virtualshopbaires.com.ar/img/productos/mascotas/correa-perros-cadena-120cm-25mm-gancho-blindado-1794862977843.jpg" aria-label="Ver foto 1" aria-current="true"><img data-src="https://virtualshopbaires.com.ar/img/min/productos/mascotas/correa-perros-cadena-120cm-25mm-gancho-blindado-1794862977843.webp" alt="" loading="lazy" decoding="async" width="64" height="64" /></button><button type="button" data-full="https://virtualshopbaires.com.ar/img/productos/mascotas/correa-perros-cadena-120cm-25mm-gancho-blindado-1794862973451.jpg" aria-label="Ver foto 2" aria-current="false"><img data-src="https://virtualshopbaires.com.ar/img/min/productos/mascotas/correa-perros-cadena-120cm-25mm-gancho-blindado-1794862973451.webp" alt="" loading="lazy" decoding="async" width="64" height="64" /></button><button type="button" data-full="https://virtualshopbaires.com.ar/img/productos/mascotas/correa-perros-cadena-120cm-25mm-gancho-blindado-azul-1794862997103.jpg" aria-label="Ver foto 3" aria-current="false"><img data-src="https://virtualshopbaires.com.ar/img/min/productos/mascotas/correa-perros-cadena-120cm-25mm-gancho-blindado-azul-1794862997103.webp" alt="" loading="lazy" decoding="async" width="64" height="64" /></button></div>
+      <div class="pdp-thumbs"><button type="button" data-full="https://virtualshopbaires.com.ar/img/productos/mascotas/correa-perros-cadena-120cm-25mm-gancho-blindado-1794862977843.jpg" aria-label="Ver foto 1" aria-current="true"><img data-src="https://virtualshopbaires.com.ar/img/min/productos/mascotas/correa-perros-cadena-120cm-25mm-gancho-blindado-1794862977843.webp" alt="Correa cadena para perros 120 cm x 2,5 mm gancho blindado, foto 1" loading="lazy" decoding="async" width="64" height="64" /></button><button type="button" data-full="https://virtualshopbaires.com.ar/img/productos/mascotas/correa-perros-cadena-120cm-25mm-gancho-blindado-1794862973451.jpg" aria-label="Ver foto 2" aria-current="false"><img data-src="https://virtualshopbaires.com.ar/img/min/productos/mascotas/correa-perros-cadena-120cm-25mm-gancho-blindado-1794862973451.webp" alt="Correa cadena para perros 120 cm x 2,5 mm gancho blindado, foto 2" loading="lazy" decoding="async" width="64" height="64" /></button><button type="button" data-full="https://virtualshopbaires.com.ar/img/productos/mascotas/correa-perros-cadena-120cm-25mm-gancho-blindado-azul-1794862997103.jpg" aria-label="Ver foto 3" aria-current="false"><img data-src="https://virtualshopbaires.com.ar/img/min/productos/mascotas/correa-perros-cadena-120cm-25mm-gancho-blindado-azul-1794862997103.webp" alt="Correa cadena para perros 120 cm x 2,5 mm gancho blindado, foto 3" loading="lazy" decoding="async" width="64" height="64" /></button></div>
     </div>
     <div class="modal-info pdp-info">
       <div class="category"><a href="mascotas/">Mascotas</a></div>
@@ -172,7 +174,7 @@
       <p class="pdp-segura"><i class="fa-solid fa-lock" aria-hidden="true"></i> Compra segura con Mercado Pago o transferencia</p>
       <h2 class="pdp-desc-tit">Descripción</h2><div class="modal-desc"><p>Correa de cadena para perros, con gancho blindado.</p><p class="desc-tit">Características:</p><ul><li>Largo: 120 cm</li><li>Espesor: 2.5 mm</li><li>Gancho blindado</li><li>Colores disponibles: azul y rojo</li></ul></div>
       <ul class="beneficios" aria-label="Envío, pagos y garantía">
-        <li><i class="fa-solid fa-truck-fast" aria-hidden="true"></i><span><b>Envío a todo el país</b>AMBA en 24 a 48 h hábiles · Interior en 3 a 7 días hábiles</span></li>
+        <li><i class="fa-solid fa-truck-fast" aria-hidden="true"></i><span><b>Envío a todo el país</b>AMBA en 24 a 48 h hábiles · Interior en 3 a 7 días hábiles<em class="ben-costo">Costo: CABA $5.500 · GBA 1 $7.000 · GBA 2 $9.000 · GBA 3 $15.000 · Interior por Vía Cargo, lo cotizamos por WhatsApp · Retiro en Versalles gratis. <a href="faq.html#envios">Ver zonas</a></em></span></li>
         <li><i class="fa-solid fa-credit-card" aria-hidden="true"></i><span><b>Pagá como prefieras</b>Mercado Pago con tarjeta o en cuotas · Precio de contado por transferencia o efectivo</span></li>
         <li><i class="fa-solid fa-rotate-left" aria-hidden="true"></i><span><b>Garantía y devoluciones</b>6 meses de garantía · 10 días para arrepentirte</span></li>
         <li><i class="fa-brands fa-whatsapp" aria-hidden="true"></i><span><b>Te asesoramos por WhatsApp</b>Antes y después de tu compra</span></li>
@@ -227,7 +229,7 @@
             <li><i class="fa-solid fa-location-dot"></i> <a href="https://maps.google.com/?q=Marcelo+Gamboa+6306,+Versalles,+Buenos+Aires" target="_blank" style="color:inherit;">Marcelo Gamboa 6306, Versalles, Buenos Aires</a></li>
             <li><i class="fa-solid fa-phone"></i> <a href="tel:+5491149457266">+54 9 11 4945-7266</a></li>
             <li><i class="fa-solid fa-envelope"></i> <a href="mailto:virtualshopbuenosaires@gmail.com">virtualshopbuenosaires@gmail.com</a></li>
-            <li><i class="fa-solid fa-clock"></i> Lun–Vie 9:00 a 17:00</li>
+            <li><i class="fa-solid fa-clock"></i> Lun–Vie 9:00 a 16:30</li>
           </ul>
           <div class="social-links-vertical">
             <a href="https://wa.me/5491149457266" target="_blank" rel="noopener" aria-label="WhatsApp"><i class="fa-brands fa-whatsapp" aria-hidden="true"></i></a>
@@ -265,7 +267,7 @@
 </div>
 
 <script src="js/sheets.js?v=25"></script>
-<script src="js/productos.js?v=33"></script>
+<script src="js/productos.js?v=34"></script>
 <script src="js/cart.js?v=11"></script>
 <script src="js/main.js?v=15"></script>
 <script src="js/mejoras-ui.js?v=7"></script>

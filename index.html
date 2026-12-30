@@ -58,7 +58,7 @@
           "@type": "OpeningHoursSpecification",
           "dayOfWeek": ["Monday","Tuesday","Wednesday","Thursday","Friday"],
           "opens": "09:00",
-          "closes": "17:00"
+          "closes": "16:30"
         },
         "sameAs": [
           "https://www.instagram.com/virtualshopbaires",
@@ -203,6 +203,10 @@
     .hero-confianza { flex-direction: column; gap: 2px; }
     .hero-confianza > span { white-space: nowrap; }
   }
+  /* Destacados escritos en la página (con precio) hasta que carga el catálogo */
+  #featured-products[hidden] { display: none; }
+  a.product-card.pc-fija { text-decoration: none; color: inherit; }
+  .pc-fija .btn-add { display: flex; align-items: center; justify-content: center; }
   /* Videos en uso: solo en el celular (en la compu los videos están en la portada) */
   .videos-uso { display: none; }
   @media (max-width: 480px) {
@@ -364,7 +368,19 @@
       <h2>Productos importados <span>destacados</span></h2>
       <p>Los favoritos de nuestros clientes</p>
     </div>
-    <div class="products-grid" id="featured-products"></div>
+    <div class="products-grid" id="featured-fijo">
+      <!-- destacados:inicio (los escribe tools/generar_seo.py, no editar a mano) -->
+      <a class="product-card pc-fija" href="producto/colchoneta-de-yoga-de-neoprene-10-mm-con-bolso/"><div class="product-img"><img src="https://virtualshopbaires.com.ar/img/min/productos/pilates-y-yoga/yoga-colchoneta-neoprene-10mm-fitness-gym-fitness-mat-bolso-1794835630745.webp" alt="Colchoneta de yoga de neoprene 10 mm con bolso" loading="lazy" decoding="async" width="300" height="375" /></div><div class="product-info"><div class="product-info-top"><div class="category">Pilates y Yoga</div><h3>Colchoneta de yoga de neoprene 10 mm con bolso</h3></div><div class="product-info-bottom"><div class="product-price"><span class="price-main">$31.899</span></div><div class="precio-transfer"><span class="precio-mp-txt">con Mercado Pago</span> · <strong>$28.999</strong> por transferencia o efectivo</div><div class="card-actions"><span class="btn-add">Ver producto</span></div></div></div></a>
+      <a class="product-card pc-fija" href="producto/auto-a-escala-164-maisto-fresh-metal-de-coleccion/"><div class="product-img"><img src="https://virtualshopbaires.com.ar/img/min/productos/autos-a-escala/auto-maisto-fresh-metal-coleccion-escala-164-originales-1794835887294.webp" alt="Auto a escala 1:64 Maisto Fresh Metal de colección" loading="lazy" decoding="async" width="300" height="375" /></div><div class="product-info"><div class="product-info-top"><div class="category">Autos a escala</div><h3>Auto a escala 1:64 Maisto Fresh Metal de colección</h3></div><div class="product-info-bottom"><div class="product-price"><span class="price-main">$6.049</span></div><div class="precio-transfer"><span class="precio-mp-txt">con Mercado Pago</span> · <strong>$5.499</strong> por transferencia o efectivo</div><div class="card-actions"><span class="btn-add">Ver producto</span></div></div></div></a>
+      <a class="product-card pc-fija" href="producto/sombrilla-de-playa-reforzada-2-m-con-soporte-saca-arena/"><div class="product-img"><img src="https://virtualshopbaires.com.ar/img/min/productos/playa/sombrilla-playa-2-m-reforzada-soporte-arena-1794972645317.webp" alt="Sombrilla de playa reforzada 2 m con soporte saca arena" loading="lazy" decoding="async" width="300" height="375" /></div><div class="product-info"><div class="product-info-top"><div class="category">Playa</div><h3>Sombrilla de playa reforzada 2 m con soporte saca arena</h3></div><div class="product-info-bottom"><div class="product-price"><span class="price-main">$47.299</span></div><div class="precio-transfer"><span class="precio-mp-txt">con Mercado Pago</span> · <strong>$42.999</strong> por transferencia o efectivo</div><div class="card-actions"><span class="btn-add">Ver producto</span></div></div></div></a>
+      <a class="product-card pc-fija" href="producto/rueda-abdominal-doble-de-silicona-2-en-1-con-alfombra/"><div class="product-img"><img src="https://virtualshopbaires.com.ar/img/min/productos/fitness-y-musculacion/rueda-abdominales-doble-silicona-2-en-1-alfombra-31-1794838765925.webp" alt="Rueda abdominal doble de silicona 2 en 1 con alfombra" loading="lazy" decoding="async" width="300" height="375" /></div><div class="product-info"><div class="product-info-top"><div class="category">Fitness y musculacion</div><h3>Rueda abdominal doble de silicona 2 en 1 con alfombra</h3></div><div class="product-info-bottom"><div class="product-price"><span class="price-main">$16.499</span></div><div class="precio-transfer"><span class="precio-mp-txt">con Mercado Pago</span> · <strong>$14.999</strong> por transferencia o efectivo</div><div class="card-actions"><span class="btn-add">Ver producto</span></div></div></div></a>
+      <a class="product-card pc-fija" href="producto/colchoneta-de-yoga-de-neoprene-15-mm-con-bolso/"><div class="product-img"><img src="https://virtualshopbaires.com.ar/img/min/productos/pilates-y-yoga/yoga-colchoneta-neoprene-15-mm-fitness-gym-fitness-mat-bolso-1794855936329.webp" alt="Colchoneta de yoga de neoprene 15 mm con bolso" loading="lazy" decoding="async" width="300" height="375" /></div><div class="product-info"><div class="product-info-top"><div class="category">Pilates y Yoga</div><h3>Colchoneta de yoga de neoprene 15 mm con bolso</h3></div><div class="product-info-bottom"><div class="product-price"><span class="price-main">$41.799</span></div><div class="precio-transfer"><span class="precio-mp-txt">con Mercado Pago</span> · <strong>$37.999</strong> por transferencia o efectivo</div><div class="card-actions"><span class="btn-add">Ver producto</span></div></div></div></a>
+      <a class="product-card pc-fija" href="producto/sombrilla-de-playa-2-m-con-soporte-saca-arena-y-funda/"><div class="product-img"><img src="https://virtualshopbaires.com.ar/img/min/productos/playa/sombrilla-playa-2-metros-soporte-saca-arena-funda-1794980141005.webp" alt="Sombrilla de playa 2 m con soporte saca arena y funda" loading="lazy" decoding="async" width="300" height="375" /></div><div class="product-info"><div class="product-info-top"><div class="category">Playa</div><h3>Sombrilla de playa 2 m con soporte saca arena y funda</h3></div><div class="product-info-bottom"><div class="product-price"><span class="price-main">$58.299</span></div><div class="precio-transfer"><span class="precio-mp-txt">con Mercado Pago</span> · <strong>$52.999</strong> por transferencia o efectivo</div><div class="card-actions"><span class="btn-add">Ver producto</span></div></div></div></a>
+      <a class="product-card pc-fija" href="producto/soporte-saca-arena-para-sombrilla-de-playa/"><div class="product-img"><img src="https://virtualshopbaires.com.ar/img/min/productos/playa/soporte-anclaje-importado-saca-arena-p-sombrillas-playa-1794972675491.webp" alt="Soporte saca arena para sombrilla de playa" loading="lazy" decoding="async" width="300" height="375" /></div><div class="product-info"><div class="product-info-top"><div class="category">Playa</div><h3>Soporte saca arena para sombrilla de playa</h3></div><div class="product-info-bottom"><div class="product-price"><span class="price-main">$5.499</span></div><div class="precio-transfer"><span class="precio-mp-txt">con Mercado Pago</span> · <strong>$4.999</strong> por transferencia o efectivo</div><div class="card-actions"><span class="btn-add">Ver producto</span></div></div></div></a>
+      <a class="product-card pc-fija" href="producto/molde-sendero-para-jardin-parrillas-piletas-nylon-455-x-44-cm/"><div class="product-img"><img src="https://virtualshopbaires.com.ar/img/min/productos/jardin-y-aire-libre/molde-sendero-para-jardin-parrillas-piletas-nylon-455-x-44-c-1797602678680.webp" alt="Molde Sendero Para Jardin Parrillas Piletas Nylon 45.5 X 44 Cm" loading="lazy" decoding="async" width="300" height="375" /></div><div class="product-info"><div class="product-info-top"><div class="category">Jardin y aire libre</div><h3>Molde Sendero Para Jardin Parrillas Piletas Nylon 45.5 X 44 Cm</h3></div><div class="product-info-bottom"><div class="product-price"><span class="price-main">$29.699</span></div><div class="precio-transfer"><span class="precio-mp-txt">con Mercado Pago</span> · <strong>$26.999</strong> por transferencia o efectivo</div><div class="card-actions"><span class="btn-add">Ver producto</span></div></div></div></a>
+      <!-- destacados:fin -->
+    </div>
+    <div class="products-grid" id="featured-products" hidden></div>
     <div style="text-align:center; margin-top: 8px;">
       <a href="productos.html" class="btn-primary">Ver todos los productos →</a>
     </div>
@@ -580,7 +596,7 @@
             <li><i class="fa-solid fa-location-dot"></i> <a href="https://maps.google.com/?q=Marcelo+Gamboa+6306,+Versalles,+Buenos+Aires" target="_blank" style="color:inherit;">Marcelo Gamboa 6306, Versalles, Buenos Aires</a></li>
             <li><i class="fa-solid fa-phone"></i> <a href="tel:+5491149457266">+54 9 11 4945-7266</a></li>
             <li><i class="fa-solid fa-envelope"></i> <a href="mailto:virtualshopbuenosaires@gmail.com">virtualshopbuenosaires@gmail.com</a></li>
-            <li><i class="fa-solid fa-clock"></i> Lun–Vie 9:00 a 17:00</li>
+            <li><i class="fa-solid fa-clock"></i> Lun–Vie 9:00 a 16:30</li>
           </ul>
           <div class="social-links-vertical">
             <a href="https://wa.me/5491149457266" target="_blank" rel="noopener" aria-label="WhatsApp"><i class="fa-brands fa-whatsapp" aria-hidden="true"></i></a>
@@ -669,7 +685,7 @@
 <script>
 </script>
 <script src="js/sheets.js?v=25"></script>
-<script src="js/productos.js?v=33"></script>
+<script src="js/productos.js?v=34"></script>
 <script src="js/cart.js?v=11"></script>
 <script src="js/main.js?v=15"></script>
 <script src="js/mejoras-ui.js?v=7"></script>
@@ -960,6 +976,10 @@
            <p>Mientras tanto, mirá todo el catálogo.</p>
            <a href="productos.html" class="estado-vacio-btn">Ver todos los productos</a>
          </div>`;
+    // Los destacados que ya venían escritos en la página dejan su lugar a los interactivos
+    const fijo = document.getElementById("featured-fijo");
+    if (fijo) fijo.remove();
+    document.getElementById("featured-products").hidden = false;
   });
 </script>
 <script>

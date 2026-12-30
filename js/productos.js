@@ -293,7 +293,7 @@ function formatPrecioExacto(n) {
 }
 // Garantías de compra en la ficha: mismos datos que faq.html (envíos, pagos, cambios). Si cambian ahí, cambiar acá.
 const BENEFICIOS_HTML = `<ul class="beneficios" aria-label="Envío, pagos y cambios">
-  <li><i class="fa-solid fa-truck-fast" aria-hidden="true"></i><span><b>Envío a todo el país</b>AMBA en 24 a 48 h hábiles · Interior en 3 a 7 días hábiles</span></li>
+  <li><i class="fa-solid fa-truck-fast" aria-hidden="true"></i><span><b>Envío a todo el país</b>AMBA en 24 a 48 h hábiles · Interior en 3 a 7 días hábiles · <a href="faq.html#envios" style="color:var(--red,#CC1212);font-weight:700;white-space:nowrap;">Ver costo por zona</a></span></li>
   <li><i class="fa-solid fa-credit-card" aria-hidden="true"></i><span><b>Pagá como prefieras</b>Mercado Pago con tarjeta o en cuotas · Precio de contado por transferencia o efectivo</span></li>
   <li><i class="fa-solid fa-rotate-left" aria-hidden="true"></i><span><b>Garantía y devoluciones</b>6 meses de garantía · 10 días para arrepentirte</span></li>
   <li><i class="fa-brands fa-whatsapp" aria-hidden="true"></i><span><b>Te asesoramos por WhatsApp</b>Antes y después de tu compra</span></li>

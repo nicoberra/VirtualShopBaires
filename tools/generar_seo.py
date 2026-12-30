@@ -28,11 +28,29 @@ WA_NUMERO = "5491149457266"
 # Garantías de compra (mismos datos que faq.html y que BENEFICIOS_HTML en js/productos.js).
 # Ley 24.240: 6 meses de garantía legal y 10 días corridos para arrepentirse (devolución sin costo).
 BENEFICIOS = """<ul class="beneficios" aria-label="Envío, pagos y garantía">
-        <li><i class="fa-solid fa-truck-fast" aria-hidden="true"></i><span><b>Envío a todo el país</b>AMBA en 24 a 48 h hábiles · Interior en 3 a 7 días hábiles</span></li>
+        <li><i class="fa-solid fa-truck-fast" aria-hidden="true"></i><span><b>Envío a todo el país</b>AMBA en 24 a 48 h hábiles · Interior en 3 a 7 días hábiles{{COSTO_ENVIO}}</span></li>
         <li><i class="fa-solid fa-credit-card" aria-hidden="true"></i><span><b>Pagá como prefieras</b>Mercado Pago con tarjeta o en cuotas · Precio de contado por transferencia o efectivo</span></li>
         <li><i class="fa-solid fa-rotate-left" aria-hidden="true"></i><span><b>Garantía y devoluciones</b>6 meses de garantía · 10 días para arrepentirte</span></li>
         <li><i class="fa-brands fa-whatsapp" aria-hidden="true"></i><span><b>Te asesoramos por WhatsApp</b>Antes y después de tu compra</span></li>
       </ul>"""
+# ─── costo de envío: sale del checkout (única fuente), nunca se escribe a mano ───
+def zonas_envio():
+    """[(id, nombre, precio)] de ZONAS_ENVIO en checkout.html: lo mismo que se cobra al pagar."""
+    try:
+        co = open(os.path.join(RAIZ, "checkout.html"), encoding="utf-8").read()
+    except OSError:
+        return []
+    return [(i, n, int(p)) for i, n, p in re.findall(r'\{\s*id:\s*"(\w+)",\s*nombre:\s*"([^"]+)",\s*precio:\s*(\d+)', co)]
+
+def costo_envio_html():
+    """Renglón de costos para la ficha. Sin zonas leídas no se muestra nada (no se inventa)."""
+    z = zonas_envio()
+    if not z:
+        return ""
+    partes = " · ".join(f"{'CABA' if i == 'capital' else n} {precio_txt(p)}" for i, n, p in z)
+    return (f'<em class="ben-costo">Costo: {partes} · Interior por Vía Cargo, lo cotizamos por WhatsApp · '
+            f'Retiro en Versalles gratis. <a href="faq.html#envios">Ver zonas</a></em>')
+
 GARANTIA_LEGAL = "6 meses de garantía legal por fallas de fabricación (o la del fabricante si es mayor)"
 HOY = date.today().isoformat()
 CACHE = os.path.join(RAIZ, "tools", ".cache_supabase.json")
@@ -248,6 +266,7 @@ def productos_de(datos, manifest):
             continue
         precios = [v["precio"] for v in variantes]
         p["precio_min"], p["precio_max"] = min(precios), max(precios)
+        p["orden"] = f.get("orden") if isinstance(f.get("orden"), (int, float)) and not isinstance(f.get("orden"), bool) else None
         galeria = [x for x in (f.get("imagenes") or []) if isinstance(x, str)]
         if not galeria:                               # respaldo: el manifest viejo (igual que la tienda)
             cat_man = next((manifest[k] for k in manifest if norm(k) == norm(tab)), {})
@@ -506,6 +525,8 @@ ESTILOS = """<style>
   .beneficios i { flex: none; width: 30px; height: 30px; border-radius: 9px; display: grid; place-items: center;
     background: rgba(204,18,18,.08); color: var(--red, #CC1212); font-size: .85rem; }
   .beneficios b { display: block; color: #1A1A1A; font-size: .82rem; margin-bottom: 1px; }
+  .ben-costo { display: block; font-style: normal; margin-top: 4px; color: #374151; }
+  .ben-costo a { color: var(--red, #CC1212); font-weight: 700; white-space: nowrap; }
   @media (max-width: 520px) { .beneficios { grid-template-columns: 1fr; gap: 10px; } }
   .seo-ver-todo { display: inline-block; margin-top: 18px; color: var(--red); font-weight: 700; text-decoration: none; }
   @media (max-width: 760px) { .seo-wrap { padding-left: 16px; padding-right: 16px; } .pdp { grid-template-columns: 1fr; gap: 18px; }
@@ -537,6 +558,38 @@ def tarjeta(p, diferir=False):
     attr = "data-src" if diferir else "src"   # diferir: la ficha la carga recién cuando terminó la foto principal
     return (f'<a class="seo-card" href="producto/{p["slug"]}/"><img {attr}="{esc(img)}" alt="{esc(nombre_visible(p["nombre"]))}" loading="lazy" decoding="async" width="300" height="375" />'
             f'<span>{esc(nombre_visible(p["nombre"]))}</span><b>{desde}{precio_txt(precio_mp(p["precio_min"]))}</b></a>')
+
+
+# ─── destacados de la portada ────────────────────────────────────────────────
+# La portada los dibuja con JavaScript; acá se dejan escritos en el HTML (con precio) para que se vean
+# al instante y los lea Google. Misma regla que index.html: los 8 primeros del ranking («orden») con stock.
+DEST_INI = "<!-- destacados:inicio (los escribe tools/generar_seo.py, no editar a mano) -->"
+DEST_FIN = "<!-- destacados:fin -->"
+
+def tarjeta_portada(p):
+    nom = esc(nombre_visible(p["nombre"]))
+    img = esc(url_miniatura(p["imagenes"][0])) if p["imagenes"] else "logo.png"
+    desde = "Desde " if p["precio_max"] > p["precio_min"] else ""
+    return (f'<a class="product-card pc-fija" href="producto/{p["slug"]}/">'
+            f'<div class="product-img"><img src="{img}" alt="{nom}" loading="lazy" decoding="async" width="300" height="375" /></div>'
+            f'<div class="product-info"><div class="product-info-top"><div class="category">{esc(p["categoria"])}</div><h3>{nom}</h3></div>'
+            f'<div class="product-info-bottom"><div class="product-price"><span class="price-main">{desde}{precio_txt(precio_mp(p["precio_min"]))}</span></div>'
+            f'<div class="precio-transfer"><span class="precio-mp-txt">con Mercado Pago</span> · <strong>{desde}{precio_transferencia_txt(p["precio_min"])}</strong> por transferencia o efectivo</div>'
+            f'<div class="card-actions"><span class="btn-add">Ver producto</span></div></div></div></a>')
+
+def escribir_destacados(productos):
+    f = os.path.join(RAIZ, "index.html")
+    txt = open(f, encoding="utf-8", newline="").read()
+    top = sorted((p for p in productos if p.get("orden") is not None), key=lambda p: p["orden"])[:8]
+    if DEST_INI not in txt or DEST_FIN not in txt or len(top) < 4:
+        print("Destacados de la portada: no se tocan (faltan las marcas o hay menos de 4 con ranking)")
+        return
+    nl = "\r\n" if "\r\n" in txt else "\n"
+    a, b = txt.index(DEST_INI) + len(DEST_INI), txt.index(DEST_FIN)
+    nuevo = txt[:a] + nl + nl.join("      " + tarjeta_portada(p) for p in top) + nl + "      " + txt[b:]
+    if nuevo != txt:
+        with open(f, "w", encoding="utf-8", newline="") as fh:
+            fh.write(nuevo)
 
 
 # ─── ficha de producto ───────────────────────────────────────────────────────
@@ -798,7 +851,7 @@ def ficha(p, head, footer, por_cat, envio):
     principal_hd = principal.split("#")[0]
     principal_min = url_miniatura(principal) if imgs else principal
     thumbs = "".join(f'<button type="button" data-full="{esc(i)}" aria-label="Ver foto {n + 1}" aria-current="{str(n == 0).lower()}">'
-                     f'<img data-src="{esc(url_miniatura(i))}" alt="" loading="lazy" decoding="async" width="64" height="64" /></button>'
+                     f'<img data-src="{esc(url_miniatura(i))}" alt="{esc(nom)}, foto {n + 1}" loading="lazy" decoding="async" width="64" height="64" /></button>'
                      for n, i in enumerate(imgs)) if len(imgs) > 1 else ""
     etq = etiquetas(p)
     v_min = next(v for v in p["variantes"] if v["precio"] == p["precio_min"])
@@ -829,7 +882,7 @@ def ficha(p, head, footer, por_cat, envio):
       </div>
       <p class="pdp-segura"><i class="fa-solid fa-lock" aria-hidden="true"></i> Compra segura con Mercado Pago o transferencia</p>
       {desc_html}
-      {BENEFICIOS}
+      {BENEFICIOS.replace("{{COSTO_ENVIO}}", costo_envio_html())}
     </div>
   </div>
   {aviso_guias(guias_de(p))}
@@ -972,6 +1025,7 @@ def main():
                 shutil.rmtree(os.path.join(dir_prod, slug))
     for slug, txt in paginas.items():
         escribir(os.path.join(dir_prod, slug, "index.html"), txt)
+    escribir_destacados(productos)
 
     # categorías
     cats_activas = set()
